@@ -1,5 +1,5 @@
 --- ../../LuongHAK_Offline/tests/fixtures/hak-capphep/HAK-CapPhep.html	2026-11-29 10:45:33.465197877 +0000
-+++ HAK-CapPhep.TinhLuong.html	2026-11-29 10:46:36.988939729 +0000
++++ HAK-CapPhep.TinhLuong.html	2026-11-29 10:56:30.030282283 +0000
 @@ -46,7 +46,7 @@
      <h3>2. Cấp phép cho một máy</h3>
      <ol>
@@ -24,7 +24,7 @@
 +        <label>Tên công ty <input id="L_TenCty" maxlength="200"></label>
 +        <label>Mã công ty (2–20 ký tự: chữ không dấu, số, _ hoặc -) <input id="L_MaCty" maxlength="20"></label>
 +        <label>Địa chỉ công ty <input id="L_DiaChi" maxlength="300"></label>
-+        <label>Mã số thuế <input id="L_MST" maxlength="40"></label>
++        <label>Mã số thuế (bắt buộc: app đối chiếu với dữ liệu khi cập nhật và khi phục hồi mật khẩu) <input id="L_MST" maxlength="40"></label>
 +        <label>Số điện thoại <input id="L_SDT" maxlength="40"></label>
 +        <label>Người đại diện pháp luật <input id="L_NguoiDaiDien" maxlength="200"></label>
 +        <button class="secondary" id="luongSave" type="button">Lưu công ty</button>
@@ -74,7 +74,7 @@
 +  TenCty: { label: 'Tên công ty', max: 200, required: true },
 +  MaCty: { label: 'Mã công ty', max: 20, required: true, pattern: /^[A-Za-z0-9_-]{2,20}$/, patternMessage: 'Mã công ty 2–20 ký tự: chữ không dấu, số, _ hoặc -.' },
 +  DiaChi: { label: 'Địa chỉ công ty', max: 300 },
-+  MST: { label: 'Mã số thuế', max: 40 },
++  MST: { label: 'Mã số thuế', max: 40, required: true },
 +  SDT: { label: 'Số điện thoại', max: 40 },
 +  NguoiDaiDien: { label: 'Người đại diện pháp luật', max: 200 }
 +};

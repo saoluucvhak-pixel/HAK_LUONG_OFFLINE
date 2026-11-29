@@ -40,6 +40,8 @@ function createStore(dir, protector, files) {
     clearPending: () => { try { fs.unlinkSync(pendingFile); } catch (e) { /* chưa có */ } },
     // Dấu "bộ cài mới cần phê duyệt": Setup (có giao diện) ghi file này; mọi lần mở app sau đó đều đòi kích hoạt lại cho tới khi phê duyệt xong.
     installMarkerTime: () => { try { return Math.floor(fs.statSync(markerFile).mtimeMs / 1000); } catch (e) { return 0; } },
+    // Chế độ Setup chọn: "new" (cài mới: thông tin công ty theo giấy phép) | "update" (cập nhật: đối chiếu mã số thuế với dữ liệu hiện có). Dấu rỗng/cũ = update.
+    installMarkerMode: () => { try { return fs.readFileSync(markerFile, "utf8").trim() === "new" ? "new" : "update"; } catch (e) { return ""; } },
     clearInstallMarker: () => { try { fs.unlinkSync(markerFile); } catch (e) { /* chưa có */ } }
   };
 }

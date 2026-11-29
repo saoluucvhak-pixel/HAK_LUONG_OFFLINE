@@ -19,13 +19,15 @@ test("parse: đủ trường → hồ sơ theo tên cột của app; {} hoặc r
   assert.deepEqual(C.parse({ TenCty: "", MaCty: "" }), { ok: true, profile: null });
   assert.deepEqual(C.parse(null), { ok: true, profile: null });
   assert.equal(C.parse({ ...FULL, GhiChuLa: "x" }).ok, true);
-  assert.equal(C.parse({ TenCty: " A ", MaCty: "AB" }).profile["Tên công ty"], "A", "cắt khoảng trắng");
-  assert.equal(C.parse({ TenCty: "A", MaCty: "AB" }).profile["Địa chỉ"], "", "trường không cấp → rỗng (cấp lại để xóa)");
+  assert.equal(C.parse({ TenCty: " A ", MaCty: "AB", MST: "1234567890" }).profile["Tên công ty"], "A", "cắt khoảng trắng");
+  assert.equal(C.parse({ TenCty: "A", MaCty: "AB", MST: "1234567890" }).profile["Địa chỉ"], "", "trường không cấp → rỗng (cấp lại để xóa)");
+  assert.match(C.parse({ TenCty: "A", MaCty: "AB" }).error, /mã số thuế/);
 });
 
 test("parse: từ chối thiếu tên/mã, sai kiểu, ký tự điều khiển, quá dài, mã sai định dạng", () => {
   assert.match(C.parse({ MaCty: "HAKQN" }).error, /tên công ty/);
   assert.match(C.parse({ TenCty: "A" }).error, /mã công ty/);
+  assert.match(C.parse({ ...FULL, MST: "" }).error, /mã số thuế/);
   assert.match(C.parse({ ...FULL, MST: 123 }).error, /MST/);
   assert.match(C.parse({ ...FULL, DiaChi: "a\nb" }).error, /ký tự không hợp lệ/);
   assert.match(C.parse({ ...FULL, TenCty: "x".repeat(201) }).error, /quá dài/);
@@ -123,4 +125,22 @@ test("đồng hồ đặt nhầm sang ngày xa rồi sửa lại không khóa oa
   m.c.t = exp + 100 * 86400; assert.equal(m.svc.status().reason, "expired");
   m.c.t = t0; assert.equal(m.svc.status().ok, false, "đã lùi quá dung sai so với lần chạy gần hạn");
   m.c.t = exp - 5 - CLOCK_TOLERANCE_S + 120; assert.equal(m.svc.status().ok, true);
+});
+
+test("mstEqual/mstConflict: bỏ dấu cách/chấm/gạch, không phân biệt hoa thường, 13 số so theo 10 số đầu; một bên trống thì không đối chiếu", () => {
+  assert.equal(C.mstEqual("4000123456", "4000 123 456"), true);
+  assert.equal(C.mstEqual("4000123456-001", "4000123456"), true);
+  assert.equal(C.mstEqual("4000123456-001", "4000123456-002"), true);
+  assert.equal(C.mstEqual("4000123456", "4000123457"), false);
+  assert.equal(C.mstEqual("", "4000123456"), null);
+  assert.equal(C.mstEqual("4000123456", undefined), null);
+  assert.equal(C.mstConflict(FULL, "4000123456"), "");
+  assert.match(C.mstConflict(FULL, "0999888777"), /khác mã số thuế của dữ liệu hiện có \(0999888777\)/);
+  assert.equal(C.mstConflict(FULL, ""), "", "dữ liệu chưa có MST");
+  assert.equal(C.mstConflict({}, "0999888777"), "", "giấy phép cũ {} không có gì để so");
+  assert.equal(C.mstConflict({ TenCty: "A", MaCty: "AB" }, "0999888777"), "", "giấy phép không có MST (không hợp lệ ở khâu kích hoạt)");
+});
+test("nhật ký đồng bộ ghi MST cũ → mới khi MST đổi", () => {
+  const r = C.apply(dbWith({ "Mã công ty": "HAKQN", "Mã số thuế": "111" }), C.parse(FULL).profile);
+  assert.match(r.next.auditlog.at(-1).chiTiet, /MST 111 → 4000123456/);
 });

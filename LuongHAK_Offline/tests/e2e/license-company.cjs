@@ -72,6 +72,9 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   const badCo = issue(issuer, wire, { config: { ...CO2, MaCty: "!!" } });
   await h.page.fill("[data-license-response]", badCo.response); await pickFile(badCo.file); await submit();
   assert.match(await modalWarn(), /Mã công ty 2–20/);
+  const otherMst = issue(issuer, wire, { config: { ...CO2, MST: "0999888777" } });
+  await h.page.fill("[data-license-response]", otherMst.response); await pickFile(otherMst.file); await submit();
+  assert.match(await modalWarn(), /Mã số thuế trong giấy phép \(0999888777\) khác mã số thuế của dữ liệu hiện có \(4000123456\)/);
   assert.equal((await load(h.page)).congty[0]["Tên công ty"], CO1.TenCty, "giấy phép sai không đổi gì");
   const good = issue(issuer, wire, { config: CO2, expiresAt: Math.floor(Date.now() / 1000) + 90 * 86400 });
   await h.page.fill("[data-license-response]", good.response); await pickFile(good.file); await submit();
@@ -126,5 +129,70 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   assert.equal((await load(h.page)).congty[0]["Tên công ty"], "Công ty gõ tay");
   ok("Giấy phép cũ ({} không có công ty) vẫn dùng được: nhập tay như trước, thẻ Giấy phép nhắc xin HAK cấp lại");
   await close(h);
+
+  // 6. Setup: lựa chọn "Cập nhật" đối chiếu mã số thuế với dữ liệu hiện có; "Cài mới" thì thông tin công ty theo giấy phép
+  const launchGate = async (lic, data) => {
+    const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
+      env: { ...process.env, HAK_USER_DATA: data, HAK_LICENSE_DIR: lic, HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain", HAK_NO_SHELL: "1" } });
+    const page = await app.firstWindow(); await page.waitForSelector("#wire");
+    return { app, page };
+  };
+  const submitLicense = async (page, config) => {
+    const out = issue(issuer, await page.locator("#wire").inputValue(), { config });
+    await page.fill("#response", out.response);
+    await page.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(out.file) });
+    await page.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file.");
+    await page.click("#activate");
+  };
+  const existing = (mst) => ({ schemaVersion: 2, nhanvien: [{ "Mã NV": "SETUP-FIXTURE" }], auditlog: [], congty: [{ "Mã công ty": "HAKQN", "Tên công ty": "Công ty cũ", "Mã số thuế": mst, "Quy chế tính lương": "1.7" }] });
+  const CO_B = { TenCty: "Công ty CP Khác", MaCty: "KHAC1", DiaChi: "5 Đường C", MST: "0999888777", SDT: "0900", NguoiDaiDien: "Lê C" };
+  const workWindow = async (app) => { const t = Date.now(); for (;;) { const w = app.windows().find((x) => /index\.html$/.test(x.url())); if (w) return w; if (Date.now() - t > 40000) throw new Error("app không mở"); await sleep(300); } };
+
+  // 6a. Cập nhật + MST khác dữ liệu → từ chối, không lưu giấy phép; MST khớp → nhận
+  LIC = tmp("lic4"); DATA = tmp("data4");
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify(existing("4000123456")));
+  fs.writeFileSync(path.join(LIC, "install-pending"), "update");
+  let g = await launchGate(LIC, DATA);
+  await submitLicense(g.page, CO_B);
+  await g.page.waitForSelector("#error:not([hidden])");
+  assert.match(await g.page.locator("#error").innerText(), /Mã số thuế trong giấy phép \(0999888777\) khác mã số thuế của dữ liệu hiện có \(4000123456\)/);
+  assert.equal(fs.existsSync(path.join(LIC, "license.haklic")), false, "giấy phép của công ty khác không được lưu");
+  assert.equal(g.app.windows().filter((x) => /index\.html$/.test(x.url())).length, 0);
+  await submitLicense(g.page, { ...CO1, MST: "4000 123 456" });
+  const w6 = await workWindow(g.app); await w6.waitForSelector("#main > *");
+  assert.equal(fs.existsSync(path.join(LIC, "install-pending")), false, "dấu Setup được xóa sau khi duyệt");
+  await close(g);
+  ok("Setup chọn Cập nhật: giấy phép khác mã số thuế với dữ liệu bị từ chối (không lưu); đúng MST (khác định dạng) thì nhận");
+
+  // 6b. Cài mới + dữ liệu cũ khác công ty: nhận giấy phép, thông tin công ty trong app = đúng giấy phép, nhật ký ghi MST cũ → mới
+  LIC = tmp("lic5"); DATA = tmp("data5");
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify(existing("4000123456")));
+  fs.writeFileSync(path.join(LIC, "install-pending"), "new");
+  g = await launchGate(LIC, DATA);
+  await submitLicense(g.page, CO_B);
+  const w7 = await workWindow(g.app); await w7.waitForSelector("#main > *");
+  await w7.locator("[data-access-skip]").click();
+  await w7.waitForSelector("#nav button[data-k=home]");
+  data = await load(w7);
+  assert.deepEqual(["Tên công ty", "Mã số thuế", "Địa chỉ", "Người đại diện pháp luật"].map((k) => data.congty[0][k]), [CO_B.TenCty, CO_B.MST, CO_B.DiaChi, CO_B.NguoiDaiDien]);
+  assert.equal(data.congty[0]["Quy chế tính lương"], "1.7"); assert.equal(data.nhanvien[0]["Mã NV"], "SETUP-FIXTURE");
+  assert.match(data.auditlog.find((a) => a.thaoTac === "COMPANY_SYNC_BY_LICENSE").chiTiet, /MST 4000123456 → 0999888777/);
+  ok("Setup chọn Cài mới: không đối chiếu; thông tin công ty trong app đúng theo giấy phép, nhật ký ghi MST cũ → mới");
+  await close(g);
+
+  // 6c. Không có dấu Setup (mở thẳng app/cài im lặng): coi như cập nhật, vẫn đối chiếu MST; chưa có dữ liệu thì nhận
+  LIC = tmp("lic6"); DATA = tmp("data6");
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify(existing("4000123456")));
+  g = await launchGate(LIC, DATA);
+  await submitLicense(g.page, CO_B);
+  await g.page.waitForSelector("#error:not([hidden])");
+  assert.match(await g.page.locator("#error").innerText(), /Mã số thuế trong giấy phép/);
+  await close(g);
+  LIC = tmp("lic7"); DATA = tmp("data7");
+  g = await launchGate(LIC, DATA);
+  await submitLicense(g.page, CO_B);
+  await (await workWindow(g.app)).waitForSelector("#main > *");
+  await close(g);
+  ok("Mở thẳng app khi chưa có dấu Setup: đối chiếu MST như cập nhật; máy chưa có dữ liệu thì nhận");
   process.exit(0);
 })().catch((e) => { console.error("FAIL", e && e.stack || e); process.exit(1); });

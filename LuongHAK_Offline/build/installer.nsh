@@ -1,11 +1,57 @@
 ; Cấp phép offline HAK v4 trong Setup (electron-builder nạp tự động build/installer.nsh).
-; Cài có giao diện: đặt dấu "cần phê duyệt" rồi chạy app ở chế độ --hak-enroll-install để người cài gửi mã yêu cầu và nạp HAKA4 + .haksetup.
-; Dấu này nằm cùng thư mục giấy phép của app (%LOCALAPPDATA%\HAK\LuongOffline): dù người cài hủy hay bước này không chạy, app KHÔNG mở cho tới khi được phê duyệt lại.
-; Cài im lặng (/S, dùng cho triển khai và CI) bỏ qua bước này; app vẫn tự chặn khi chưa có giấy phép hợp lệ.
+;
+; 1) Trang chọn cách cài (chỉ khi cài có giao diện):
+;      - "Cài mới": thông tin công ty trong app = đúng thông tin trong giấy phép HAK, không đối chiếu dữ liệu cũ.
+;      - "Cập nhật / thay đổi": giữ dữ liệu hiện có; app đối chiếu MÃ SỐ THUẾ trong giấy phép với dữ liệu và từ chối nếu khác công ty.
+;    Mặc định: "Cập nhật" nếu thư mục cài đã có app, ngược lại "Cài mới".
+; 2) Sau khi chép file: đặt dấu "cần phê duyệt" (nội dung = lựa chọn) rồi chạy app ở chế độ --hak-enroll-install để người cài gửi mã yêu cầu HAK4. và nạp HAKA4 + .haksetup.
+;    Dấu nằm cùng thư mục giấy phép của app (%LOCALAPPDATA%\HAK\LuongOffline): dù người cài hủy hay bước này không chạy, app KHÔNG mở cho tới khi được phê duyệt lại.
+; Cài im lặng (/S, dùng cho triển khai và CI) bỏ qua cả hai; app vẫn tự chặn khi chưa có giấy phép hợp lệ và đối chiếu mã số thuế như chế độ cập nhật.
+!include "nsDialogs.nsh"
+!include "LogicLib.nsh"
+
+Var HakRadioNew
+Var HakRadioUpdate
+Var HakInstallMode
+
+!macro customPageAfterChangeDir
+  Page custom HakModePageCreate HakModePageLeave
+
+  Function HakModePageCreate
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+      Abort
+    ${EndIf}
+    ${NSD_CreateLabel} 0 0 100% 28u "Chọn cách cài đặt Tính Lương HAK:"
+    Pop $0
+    ${NSD_CreateRadioButton} 0 32u 100% 14u "Cài mới: thông tin công ty trong ứng dụng lấy đúng theo giấy phép HAK"
+    Pop $HakRadioNew
+    ${NSD_CreateRadioButton} 0 52u 100% 24u "Cập nhật / thay đổi: giữ dữ liệu hiện có; ứng dụng đối chiếu mã số thuế trong giấy phép với dữ liệu và từ chối nếu khác công ty"
+    Pop $HakRadioUpdate
+    ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ${NSD_Check} $HakRadioUpdate
+    ${Else}
+      ${NSD_Check} $HakRadioNew
+    ${EndIf}
+    nsDialogs::Show
+  FunctionEnd
+
+  Function HakModePageLeave
+    ${NSD_GetState} $HakRadioNew $0
+    ${If} $0 == ${BST_CHECKED}
+      StrCpy $HakInstallMode "new"
+    ${Else}
+      StrCpy $HakInstallMode "update"
+    ${EndIf}
+  FunctionEnd
+!macroend
+
 !macro customInstall
   ${ifNot} ${Silent}
     CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
     FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\install-pending" w
+    FileWrite $0 "$HakInstallMode"
     FileClose $0
     ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hak-enroll-install' $1
     ${If} $1 != 0

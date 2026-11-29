@@ -827,6 +827,7 @@ function boot() {
   exportsDir = createExports({ readSettings: storage.readSettings, writeSettings: storage.writeSettings, defaultDir: path.join(app.getPath("documents"), "Tinh Luong HAK", "File xuat"), fixedDir: process.env.HAK_DOWNLOAD_DIR || "" });
   try { if (!storage.changedSinceBackup || storage.changedSinceBackup()) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }
   // Thông tin công ty lấy từ giấy phép HAK: mỗi lần mở app đồng bộ vào hồ sơ công ty (không chặn khởi động nếu lỗi)
+  licenseRuntime.useStorage(() => storage); // đối chiếu mã số thuế khi cập nhật giấy phép đọc qua kho đang mở
   try { require("./main/license/company").sync({ service: licenseRuntime.service, storage, sig: () => (storage.sig ? storage.sig() : fileSig(storage.dataFile)()) }); } catch (e) { /* không chặn khởi động */ }
   registerIpc();
   createWindow();

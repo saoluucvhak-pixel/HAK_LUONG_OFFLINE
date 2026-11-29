@@ -50,7 +50,7 @@ Các bước nằm trong `main.js` (`app.whenReady`): tự kiểm SQLite/OCR c�
 
 Thông tin công ty do HAK cấp trong giấy phép (tải trọng cấu hình của `.haksetup`, đã ký và mã hóa), không nhập tay trong app. Đổi thông tin ⇒ HAK sửa trong HTML quản trị rồi **cấp lại mã `HAKA4` và file `.haksetup`**.
 
-Tải trọng (phẳng, trùng tên với Báo cáo ngày ở phần chung): `{"TenCty","MaCty","DiaChi","MST","SDT","NguoiDaiDien"}`. Bắt buộc `TenCty` và `MaCty` (2–20 ký tự: chữ không dấu, số, `_`, `-`); còn lại tùy chọn, tối đa 300/40/40/200 ký tự, không ký tự điều khiển. Trường lạ bị bỏ qua. Giấy phép đã cấp với `{}` (chưa có công ty) vẫn chạy: app cho nhập tay như trước và nhắc xin HAK cấp lại.
+Tải trọng (phẳng, trùng tên với Báo cáo ngày ở phần chung): `{"TenCty","MaCty","DiaChi","MST","SDT","NguoiDaiDien"}`. Bắt buộc `TenCty`, `MaCty` (2–20 ký tự: chữ không dấu, số, `_`, `-`) và `MST`; còn lại tùy chọn, tối đa 300/40/40/200 ký tự, không ký tự điều khiển. Trường lạ bị bỏ qua. Giấy phép đã cấp với `{}` (chưa có công ty) vẫn chạy: app cho nhập tay như trước và nhắc xin HAK cấp lại.
 
 Cách app dùng (`main/license/company.js`):
 - **Thiết lập ban đầu:** hồ sơ công ty tạo từ giấy phép, không còn ô nhập tên/mã.
@@ -60,10 +60,23 @@ Cách app dùng (`main/license/company.js`):
 - **Cập nhật giấy phép trong app** (quyền `system.admin`, kênh `hak-license-update:*`): yêu cầu `HAK4.` mới → HAK cấp → nạp `HAKA4` + `.haksetup`. Giấy phép cũ giữ nguyên cho tới khi bản mới hợp lệ (chữ ký, đúng app và máy, còn hạn, thông tin công ty đúng định dạng).
 - Sửa tay file dữ liệu để đổi thông tin công ty sẽ bị giấy phép đè lại ở lần mở app tiếp theo.
 
+### Setup: Cài mới hay Cập nhật, và đối chiếu mã số thuế
+
+Setup (cài có giao diện) có thêm trang **chọn cách cài** (`build/installer.nsh`, sau bước chọn thư mục); mặc định là *Cập nhật* nếu thư mục cài đã có app, ngược lại *Cài mới*. Lựa chọn ghi vào dấu `install-pending` ("new" | "update").
+
+| Tình huống | Hành vi |
+|---|---|
+| **Cài mới** | Không đối chiếu dữ liệu cũ. Sau khi kích hoạt, thông tin công ty trong app = đúng thông tin trong giấy phép (đồng bộ đè, nhật ký `COMPANY_SYNC_BY_LICENSE` ghi MST cũ → mới nếu có đổi). Dữ liệu lương cũ không bị xóa. |
+| **Cập nhật / thay đổi** (và mở thẳng app, cài im lặng khi chưa có dấu Setup) | Đối chiếu **mã số thuế** trong giấy phép với hồ sơ công ty của dữ liệu hiện có; khác ⇒ từ chối, giấy phép không được lưu ("Mã số thuế trong giấy phép (…) khác mã số thuế của dữ liệu hiện có (…)"). Máy chưa có dữ liệu hoặc dữ liệu chưa có MST thì không có gì để đối chiếu và được nhận. |
+| **Cập nhật giấy phép trong app** (Giấy phép → Cập nhật giấy phép…) | Luôn đối chiếu MST như *Cập nhật*. |
+| **Quên mật khẩu quản trị** | File phục hồi **bắt buộc** có thông tin công ty kèm MST và MST phải khớp dữ liệu; thiếu hoặc khác ⇒ từ chối mà **không tiêu hao quyền** (yêu cầu chờ giữ nguyên). Dữ liệu chưa có MST: cho phép và nhật ký ghi "MST dữ liệu trống nên chưa đối chiếu được". Khớp thì nhật ký `AUTH_RESET_BY_LICENSE` ghi "MST khớp dữ liệu". |
+
+So khớp MST bỏ dấu cách/chấm/gạch, không phân biệt hoa thường; MST 13 số (chi nhánh, ví dụ `0123456789-001`) so theo 10 số đầu của doanh nghiệp. Đọc MST của dữ liệu: qua kho đang mở khi app chạy; trước khi app khởi động (Setup, kích hoạt) đọc chỉ-đọc `data.sqlite` hoặc `data.json` (`main/license/data-probe.js`, không ghi, không tạo file).
+
 ### Thay đổi đề xuất cho HTML quản trị dùng chung (HAK cập nhật)
 Repo này **không sửa** HTML dùng chung. Bản đề xuất nằm ở `docs/hak-capphep/HAK-CapPhep.TinhLuong.html` (diff: `HAK-CapPhep.TinhLuong.diff`, dựa trên `HAK-CapPhep_28012026…html`, SHA-256 `d064dcfd…f05127`). Chỉ **thêm**, không đổi đường Báo cáo ngày:
 1. Khi mã yêu cầu thuộc `com.hakgroup.luongoffline`: hiện khối *Thông tin công ty của Tinh Luong HAK* (6 ô) và danh sách công ty đã lưu riêng (`localStorage` khóa `hak-luong-company-profiles-v1`, không lẫn danh sách Báo cáo ngày).
-2. Khi tạo file: kiểm tra (tên, mã bắt buộc; mã đúng định dạng; độ dài) rồi đưa 6 trường vào tải trọng mã hóa.
+2. Khi tạo file: kiểm tra (tên, mã công ty, mã số thuế bắt buộc; mã đúng định dạng; độ dài) rồi đưa 6 trường vào tải trọng mã hóa.
 3. Một câu hướng dẫn thêm trong phần *Cấp phép cho một máy*.
 Kiểm thử liên thông bản đề xuất: `tests/e2e/license-admin-html-company.cjs`.
 
@@ -105,7 +118,7 @@ Trong Setup, `install-pending` là dấu "cần phê duyệt".
 | `node --test tests/unit/license-protocol.test.js tests/unit/license-service.test.js` | Giao thức, mã máy, chính sách khóa, từ chối (khóa lạ, sửa file/phản hồi, yêu cầu cũ, máy khác, mã app khác, hết hạn), dịch vụ lưu/kiểm lại, dấu cài lại |
 | `xvfb-run -a node tests/e2e/license.cjs` (Windows: không cần xvfb) | Electron thật: mở trực tiếp khi chưa kích hoạt, sao chép mã, kích hoạt qua giao diện, mở lại, đổi máy, sửa file giấy phép, Setup `--hak-enroll-install`, hết hạn |
 | `xvfb-run -a node tests/e2e/license-admin-html.cjs` | Liên thông với `HAK-CapPhep.html` thật (bản sao nguyên văn ở `tests/fixtures/hak-capphep/`) trên Chromium, bằng khóa thử tạo ngay trong HTML |
-| `xvfb-run -a node tests/e2e/license-company.cjs`, `node --test tests/unit/license-company.test.js` | Công ty trong giấy phép: thiết lập, đồng bộ mỗi lần mở, khóa sửa, giữ mã công ty, cập nhật giấy phép trong app, giấy phép cũ `{}`; chống chỉnh lùi đồng hồ |
+| `xvfb-run -a node tests/e2e/license-company.cjs`, `node --test tests/unit/license-company.test.js tests/unit/license-data-probe.test.js` | Công ty trong giấy phép: thiết lập, đồng bộ mỗi lần mở, khóa sửa, giữ mã công ty, cập nhật giấy phép trong app, giấy phép cũ `{}`; Setup Cài mới/Cập nhật và đối chiếu mã số thuế; chống chỉnh lùi đồng hồ |
 | `xvfb-run -a node tests/e2e/license-admin-html-company.cjs` | Liên thông bản HTML đề xuất có công ty; đường Báo cáo ngày không đổi |
 | `xvfb-run -a node tests/e2e/license-reset.cjs`, `node --test tests/unit/license-reset.test.js` | Quên mật khẩu quản trị: yêu cầu mới mỗi lần, từ chối phản hồi sai, đặt lại, mở khóa, nhật ký, dùng một lần |
 | `node tests/e2e/license-packaged.cjs --exe <app đã đóng gói>` | Bản phát hành: chặn khi chưa kích hoạt, `policy.json` trong asar là bản phát hành, bỏ qua mọi biến thử |

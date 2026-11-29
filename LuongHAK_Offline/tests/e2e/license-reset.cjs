@@ -12,7 +12,7 @@ const M = require("../../main/license/machine"), S = require("../../main/license
 const appPath = path.resolve(__dirname, "../..");
 const issuer = newIssuer(), stranger = newIssuer();
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), "hak-reset-" + n + "-"));
-const LIC = tmp("lic"), DATA = tmp("data"), OLD = "MatKhauCu2026", NEWPW = "MatKhauMoi2026", OTHERPW = "KeToan2026ok";
+const LIC = tmp("lic"), DATA = tmp("data"), CO = { TenCty: "Công ty TNHH HAK", MaCty: "HAKQN", MST: "4000123456" }, OLD = "MatKhauCu2026", NEWPW = "MatKhauMoi2026", OTHERPW = "KeToan2026ok";
 const ok = (n) => console.log("PASS " + n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16).toString("hex"), iter = 210000; return Object.assign({ id: user.toUpperCase(), tenDangNhap: user, hoTen: user, vaiTro: role, khoa: false, salt, iter, hash: crypto.pbkdf2Sync(pw, Buffer.from(salt, "hex"), iter, 32, "sha256").toString("hex") }, extra); };
@@ -23,7 +23,7 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   const act = issue(issuer, svc.request({ fresh: true }).wire);
   svc.activate(act.response, Buffer.from(act.file));
   const seeded = [account("admin", "admin", OLD, { khoa: true, phaiDoiMK: true }), account("ketoan", "ketoanluong", OTHERPW)];
-  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "RESET-FIXTURE", "Họ và tên": "Nhân viên kiểm thử" }], auditlog: [], nguoidung: seeded, baomat: [] }));
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "RESET-FIXTURE", "Họ và tên": "Nhân viên kiểm thử" }], auditlog: [], nguoidung: seeded, baomat: [], congty: [{ "Mã công ty": "HAKQN", "Tên công ty": "Công ty TNHH HAK", "Mã số thuế": "4000123456" }] }));
 
   const launch = async () => {
     const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
@@ -57,7 +57,7 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   ok("Mở màn Quên mật khẩu quản trị hiện mã HAK4 mới; tạo lại cho mã khác");
 
   // Phản hồi sai bị từ chối, dữ liệu không đổi
-  const forged = issue(stranger, wire), good = issue(issuer, wire), old = issue(issuer, wire1);
+  const forged = issue(stranger, wire, { config: CO }), good = issue(issuer, wire, { config: CO }), old = issue(issuer, wire1, { config: CO });
   await pickFile(h.page, forged.file); await fill(h.page, forged.response, "admin", NEWPW); await submit(h.page);
   assert.match(await warn(h.page), /chữ ký/);
   await pickFile(h.page, old.file); await fill(h.page, old.response, "admin", NEWPW); await submit(h.page);
@@ -68,6 +68,15 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   assert.match(await warn(h.page), /không khớp/);
   assert.match(fs.readFileSync(path.join(DATA, "data.json"), "utf8"), /"khoa":true/, "chưa đổi gì trên đĩa");
   ok("Từ chối: khóa lạ, yêu cầu cũ, tài khoản không phải Admin, mật khẩu không khớp — không ghi gì");
+
+  // Đối chiếu mã số thuế: file của công ty khác hoặc không có công ty/MST bị từ chối (không tiêu hao quyền)
+  const otherCo = issue(issuer, wire, { config: { ...CO, MST: "0999888777" } }), noCo = issue(issuer, wire);
+  await pickFile(h.page, otherCo.file); await fill(h.page, otherCo.response, "admin", NEWPW); await submit(h.page);
+  assert.match(await warn(h.page), /Mã số thuế trong giấy phép \(0999888777\) khác/);
+  await pickFile(h.page, noCo.file); await fill(h.page, noCo.response, "admin", NEWPW); await submit(h.page);
+  assert.match(await warn(h.page), /thông tin công ty kèm mã số thuế/);
+  assert.match(fs.readFileSync(path.join(DATA, "data.json"), "utf8"), /"khoa":true/, "chưa đổi gì trên đĩa");
+  ok("Đối chiếu mã số thuế khi phục hồi: file công ty khác hoặc thiếu MST bị từ chối, dữ liệu không đổi");
 
   // Thành công: nhập đúng → đặt mật khẩu mới, đăng nhập được, tài khoản mở khóa, dữ liệu và tài khoản khác giữ nguyên, nhật ký AUTH_RESET_BY_LICENSE
   await pickFile(h.page, good.file); await fill(h.page, good.response, "admin", NEWPW); await submit(h.page);
