@@ -17,7 +17,7 @@ const ok = (n) => console.log("PASS " + n);
   // 1. policy.json trong bản đóng gói phải là bản phát hành
   const asarFile = path.join(path.dirname(exe), "resources", "app.asar");
   if (fs.existsSync(asarFile)) {
-    const policy = JSON.parse(require("@electron/asar").extractFile(asarFile, "main/license/policy.json").toString("utf8"));
+    const policy = JSON.parse(require("@electron/asar").extractFile(asarFile, path.join("main", "license", "policy.json")).toString("utf8"));
     assert.deepEqual(policy, { publicKey: OFFICIAL_X, qa: false });
     ok("policy.json trong app.asar: khóa công khai HAK, qa=false");
   }
