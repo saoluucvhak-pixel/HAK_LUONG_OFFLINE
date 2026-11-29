@@ -114,3 +114,15 @@ test("tên hiển thị trong màn kích hoạt khớp build.productName và mã
   assert.equal(require("../../main/license/runtime").DISPLAY_NAME, pkg.build.productName);
   assert.equal(P.PRODUCT, "com.hakgroup.luongoffline");
 });
+
+test("validateConfig trả { message, code }: từ chối kèm mã; truyền opts để người dùng xác nhận", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-lic-conf-")), issuer = newIssuer();
+  const store = createStore(dir, plainProtector);
+  const validate = (config, opts) => (opts && opts.confirm ? "" : { code: "mst-confirm", message: "CẢNH BÁO thử" });
+  const svc = createService({ publicKey: issuer.x, store, machine: () => MACHINE, validateConfig: validate });
+  const { wire } = svc.request(), out = issue(issuer, wire);
+  assert.throws(() => svc.activate(out.response, Buffer.from(out.file)), (e) => e instanceof P.LicenseError && e.code === "mst-confirm" && /CẢNH BÁO thử/.test(e.message));
+  assert.equal(svc.status().ok, false, "chưa xác nhận thì chưa lưu");
+  svc.activate(out.response, Buffer.from(out.file), { confirm: true });
+  assert.equal(svc.status().ok, true);
+});

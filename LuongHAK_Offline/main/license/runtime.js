@@ -40,7 +40,16 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
     return (probe.readCompany(userData()).company || {})["Mã số thuế"];
   };
   const mstGuard = (config) => company.mstConflict(config, existingMst());
-  const validateActivation = (config) => company.validate(config) || (store.installMarkerMode() === "new" ? "" : mstGuard(config));
+  // Cài mới mà MST giấy phép khác dữ liệu cũ: KHÔNG từ chối nhưng phải CẢNH BÁO và chờ người dùng xác nhận (thông tin công ty sẽ đổi theo giấy phép); Cập nhật: từ chối.
+  const validateActivation = (config, opts) => {
+    const bad = company.validate(config);
+    if (bad) return bad;
+    const conflict = mstGuard(config);
+    if (!conflict) return "";
+    if (store.installMarkerMode() !== "new") return conflict;
+    if (opts && opts.confirmMstChange) return "";
+    return { code: "mst-confirm", message: "CẢNH BÁO: " + conflict.replace(/ Giấy phép này thuộc công ty khác\.$/, "") + ". Nếu tiếp tục, thông tin công ty trong ứng dụng sẽ đổi theo giấy phép (dữ liệu lương cũ vẫn giữ nguyên). Đánh dấu ô xác nhận rồi bấm Kích hoạt lần nữa." };
+  };
   const validateUpdate = (config) => company.validate(config) || mstGuard(config);
   const service = createService({ publicKey: policy.publicKey, store, machine, validateConfig: validateActivation });
   // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): yêu cầu chờ lưu riêng; giấy phép cũ giữ nguyên cho tới khi bản mới được xác minh
@@ -78,15 +87,16 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
         if (!pending || text !== pending.session.wire) return false;
         clipboard.writeText(text); return true;
       });
-      ipcMain.handle("hak-license:activate", (ev, response, fileBase64) => {
+      ipcMain.handle("hak-license:activate", (ev, response, fileBase64, confirm) => {
         if (!own(ev)) return { ok: false, error: "Nguồn không hợp lệ." };
         try {
           if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
           if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup do HAK cấp cho bản này.");
-          service.activate(response, Buffer.from(fileBase64, "base64"));
+          service.activate(response, Buffer.from(fileBase64, "base64"), { confirmMstChange: confirm === true });
+          if (confirm === true) { const st = service.status(), pr = st.ok ? company.parse(st.config) : null; if (pr && pr.profile) store.setMstConfirmed(pr.profile["Mã số thuế"]); }
           setImmediate(() => finish({ ok: true, close: () => { if (!win.isDestroyed()) win.destroy(); } }));
           return { ok: true };
-        } catch (err) { return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không kích hoạt được: " + String(err && err.message || err) }; }
+        } catch (err) { return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không kích hoạt được: " + String(err && err.message || err), code: err instanceof P.LicenseError ? err.code : "" }; }
       });
       ipcMain.handle("hak-license:cancel", (ev) => { if (!own(ev)) return false; finish({ ok: false }); setImmediate(() => { if (!win.isDestroyed()) win.destroy(); }); return true; });
       win.on("closed", () => { finish({ ok: false }); });

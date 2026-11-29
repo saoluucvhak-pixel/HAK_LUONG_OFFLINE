@@ -79,10 +79,12 @@ Setup (cài có giao diện) có thêm trang **chọn cách cài** (`build/insta
 
 | Tình huống | Hành vi |
 |---|---|
-| **Cài mới** | Không đối chiếu dữ liệu cũ. Sau khi kích hoạt, thông tin công ty trong app = đúng thông tin trong giấy phép (đồng bộ đè, nhật ký `COMPANY_SYNC_BY_LICENSE` ghi MST cũ → mới nếu có đổi). Dữ liệu lương cũ không bị xóa. |
+| **Cài mới** | Nếu dữ liệu cũ **cùng MST** hoặc chưa có dữ liệu: nhận bình thường. Nếu MST giấy phép **khác** dữ liệu cũ: màn kích hoạt **cảnh báo** và đòi đánh dấu ô xác nhận rồi mới lưu giấy phép (bấm lại không xác nhận vẫn chặn). Xác nhận xong, thông tin công ty trong app = đúng giấy phép (dấu `mst-confirmed` cho phép đồng bộ đè **một lần** cho đúng MST đó; nhật ký `COMPANY_SYNC_BY_LICENSE` ghi MST cũ → mới). Dữ liệu lương cũ không bị xóa. |
 | **Cập nhật / thay đổi** (và mở thẳng app, cài im lặng khi chưa có dấu Setup) | Đối chiếu **mã số thuế** trong giấy phép với hồ sơ công ty của dữ liệu hiện có; khác ⇒ từ chối, giấy phép không được lưu ("Mã số thuế trong giấy phép (…) khác mã số thuế của dữ liệu hiện có (…)"). Máy chưa có dữ liệu hoặc dữ liệu chưa có MST thì không có gì để đối chiếu và được nhận. |
 | **Cập nhật giấy phép trong app** (Giấy phép → Cập nhật giấy phép…) | Luôn đối chiếu MST như *Cập nhật*. |
 | **Quên mật khẩu quản trị** | File phục hồi **bắt buộc** có thông tin công ty kèm MST và MST phải khớp dữ liệu; thiếu hoặc khác ⇒ từ chối mà **không tiêu hao quyền** (yêu cầu chờ giữ nguyên). Dữ liệu chưa có MST: cho phép và nhật ký ghi "MST dữ liệu trống nên chưa đối chiếu được". Khớp thì nhật ký `AUTH_RESET_BY_LICENSE` ghi "MST khớp dữ liệu". |
+
+**Cảnh báo ngoài lúc kích hoạt:** mỗi lần mở app, nếu MST giấy phép khác MST hồ sơ công ty trong dữ liệu (ví dụ vừa khôi phục bản sao của công ty khác) thì app **không tự đè** thông tin công ty; *Hồ sơ công ty* hiện cảnh báo lệch MST kèm hướng dẫn cài lại bằng Cài mới nếu muốn chuyển công ty. Khi MST vừa đổi theo giấy phép (đã xác nhận), *Hồ sơ công ty* hiện "MST đã đổi từ X sang Y" trong 30 ngày.
 
 So khớp MST bỏ dấu cách/chấm/gạch, không phân biệt hoa thường; MST 13 số (chi nhánh, ví dụ `0123456789-001`) so theo 10 số đầu của doanh nghiệp. Đọc MST của dữ liệu: qua kho đang mở khi app chạy; trước khi app khởi động (Setup, kích hoạt) đọc chỉ-đọc `data.sqlite` hoặc `data.json` (`main/license/data-probe.js`, không ghi, không tạo file).
 
@@ -130,7 +132,7 @@ Trong Setup, `install-pending` là dấu "cần phê duyệt".
 | `node --test tests/unit/license-protocol.test.js tests/unit/license-service.test.js` | Giao thức, mã máy, chính sách khóa, từ chối (khóa lạ, sửa file/phản hồi, yêu cầu cũ, máy khác, mã app khác, hết hạn), dịch vụ lưu/kiểm lại, dấu cài lại |
 | `xvfb-run -a node tests/e2e/license.cjs` (Windows: không cần xvfb) | Electron thật: mở trực tiếp khi chưa kích hoạt, sao chép mã, kích hoạt qua giao diện, mở lại, đổi máy, sửa file giấy phép, Setup `--hak-enroll-install`, hết hạn |
 | `xvfb-run -a node tests/e2e/license-admin-html.cjs` | Liên thông với `HAK-CapPhep.html` thật (bản sao nguyên văn ở `tests/fixtures/hak-capphep/`) trên Chromium, bằng khóa thử tạo ngay trong HTML |
-| `xvfb-run -a node tests/e2e/license-company.cjs`, `node --test tests/unit/license-company.test.js tests/unit/license-data-probe.test.js` | Công ty trong giấy phép: thiết lập, đồng bộ mỗi lần mở, khóa sửa, giữ mã công ty, cập nhật giấy phép trong app, giấy phép cũ `{}`; Setup Cài mới/Cập nhật và đối chiếu mã số thuế; chống chỉnh lùi đồng hồ |
+| `xvfb-run -a node tests/e2e/license-company.cjs`, `node --test tests/unit/license-company.test.js tests/unit/license-data-probe.test.js` | Công ty trong giấy phép: thiết lập, đồng bộ mỗi lần mở, khóa sửa, giữ mã công ty, cập nhật giấy phép trong app, giấy phép cũ `{}`; Setup Cài mới/Cập nhật, đối chiếu mã số thuế và cảnh báo MST khác dữ liệu; chống chỉnh lùi đồng hồ |
 | `xvfb-run -a node tests/e2e/license-admin-html-company.cjs` | Liên thông HTML hiện hành: đòi đủ thông tin và MST, cấp công ty, app kích hoạt và suy ra mã công ty, cập nhật khi đổi địa chỉ, từ chối MST khác; đường Báo cáo ngày không đổi |
 | `xvfb-run -a node tests/e2e/license-reset.cjs`, `node --test tests/unit/license-reset.test.js` | Quên mật khẩu quản trị: yêu cầu mới mỗi lần, từ chối phản hồi sai, đặt lại, mở khóa, nhật ký, dùng một lần |
 | `node tests/e2e/license-packaged.cjs --exe <app đã đóng gói>` | Bản phát hành: chặn khi chưa kích hoạt, `policy.json` trong asar là bản phát hành, bỏ qua mọi biến thử |

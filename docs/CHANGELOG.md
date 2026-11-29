@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.41] — 30/11/2026
+- **Cấp phép:** cảnh báo khi mã số thuế trong giấy phép khác thông tin công ty trong dữ liệu: Cài mới đòi ô xác nhận; mở app khi MST khác thì không tự đè thông tin công ty và hiện cảnh báo lệch MST; Hồ sơ công ty cảnh báo MST vừa đổi theo giấy phép. Chi tiết: `docs/releases/v2.1.41.md`.
+
 ## [2.1.40] — 29/11/2026
 - **Cấp phép:** thông tin công ty lấy từ giấy phép HAK (đổi thì cấp lại mã và file), cập nhật giấy phép ngay trong app, Setup chọn Cài mới/Cập nhật và đối chiếu mã số thuế (cả khi phục hồi mật khẩu quản trị), chống chỉnh lùi đồng hồ, tính mã máy một lần mỗi lần mở app. Dùng nguyên HTML cấp phép hiện hành (không cần sửa); trường trùng lấy theo giấy phép và khóa, trường còn lại sửa tay. Chi tiết: `docs/releases/v2.1.40.md`.
 

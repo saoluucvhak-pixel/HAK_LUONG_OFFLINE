@@ -40,3 +40,8 @@ test("dấu Setup: installMarkerMode đọc lựa chọn Cài mới / Cập nh�
   fs.writeFileSync(path.join(d, "install-pending"), "new\r\n"); assert.equal(store.installMarkerMode(), "new");
   assert.ok(store.installMarkerTime() > 0);
 });
+test("dấu xác nhận đổi MST: ghi một lần, đọc một lần rồi xóa", () => {
+  const d = tmp(), store = createStore(d, plainProtector);
+  assert.equal(store.takeMstConfirmed(), "");
+  store.setMstConfirmed("4000123456"); assert.equal(store.takeMstConfirmed(), "4000123456"); assert.equal(store.takeMstConfirmed(), "");
+});

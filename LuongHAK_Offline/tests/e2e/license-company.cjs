@@ -173,6 +173,16 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   fs.writeFileSync(path.join(LIC, "install-pending"), "new");
   g = await launchGate(LIC, DATA);
   await submitLicense(g.page, CO_B);
+  // Cảnh báo (không từ chối): MST giấy phép khác dữ liệu cũ → hiện cảnh báo + ô xác nhận, chưa lưu giấy phép
+  await g.page.waitForSelector("#error:not([hidden])");
+  assert.match(await g.page.locator("#error").innerText(), /CẢNH BÁO: Mã số thuế trong giấy phép \(0999888777\) khác mã số thuế của dữ liệu hiện có \(4000123456\)/);
+  assert.equal(await g.page.locator("#confirm-box").isVisible(), true, "hiện ô xác nhận");
+  assert.equal(fs.existsSync(path.join(LIC, "license.haklic")), false, "chưa xác nhận thì chưa lưu giấy phép");
+  assert.equal(g.app.windows().filter((x) => /index\.html$/.test(x.url())).length, 0);
+  await g.page.click("#activate"); // bấm lại KHÔNG xác nhận → vẫn cảnh báo, vẫn chưa lưu
+  await g.page.waitForSelector("#error:not([hidden])");
+  assert.equal(fs.existsSync(path.join(LIC, "license.haklic")), false);
+  await g.page.check("#confirm"); await g.page.click("#activate");
   const w7 = await workWindow(g.app); await w7.waitForSelector("#main > *");
   await w7.locator("[data-access-skip]").click();
   await w7.waitForSelector("#nav button[data-k=home]");
@@ -180,7 +190,10 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   assert.deepEqual(["Tên công ty", "Mã số thuế", "Địa chỉ", "Người đại diện pháp luật"].map((k) => data.congty[0][k]), [CO_B.TenCty, CO_B.MST, CO_B.DiaChi, CO_B.NguoiDaiDien]);
   assert.equal(data.congty[0]["Quy chế tính lương"], "1.7"); assert.equal(data.nhanvien[0]["Mã NV"], "SETUP-FIXTURE");
   assert.match(data.auditlog.find((a) => a.thaoTac === "COMPANY_SYNC_BY_LICENSE").chiTiet, /MST 4000123456 → 0999888777/);
-  ok("Setup chọn Cài mới: không đối chiếu; thông tin công ty trong app đúng theo giấy phép, nhật ký ghi MST cũ → mới");
+  await openCompanyTab(w7, "ct");
+  const warnText = await w7.locator("[data-mst-warning]").innerText();
+  assert.match(warnText, /đã đổi từ 4000123456 sang 0999888777 theo giấy phép HAK/, "cảnh báo MST đổi hiện ở Hồ sơ công ty");
+  ok("Setup chọn Cài mới: MST khác dữ liệu cũ → cảnh báo + xác nhận; xác nhận rồi thì thông tin công ty theo giấy phép, nhật ký ghi MST cũ → mới, Hồ sơ công ty hiện cảnh báo");
   await close(g);
 
   // 6c. Không có dấu Setup (mở thẳng app/cài im lặng): coi như cập nhật, vẫn đối chiếu MST; chưa có dữ liệu thì nhận
@@ -235,6 +248,24 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   assert.equal(data.congty[0]["Người đại diện pháp luật"], "Nguyễn Văn Tay", "mở lại app: trường sửa tay được giữ, không bị giấy phép đè");
   assert.equal(data.congty[0]["Tên công ty"], "Công ty TNHH HAK Quảng Nam");
   ok("Trường trùng giấy phép (tên, địa chỉ, MST, SĐT) lấy theo giấy phép và khóa; trường còn lại (người đại diện) sửa tay, lưu tay, giữ qua lần mở app");
+  await close(h);
+
+  // 8. Giấy phép đã cài, dữ liệu thuộc MST khác (ví dụ vừa khôi phục bản sao của công ty khác): KHÔNG tự đè thông tin công ty, chỉ cảnh báo
+  LIC = tmp("lic9"); DATA = tmp("data9");
+  provision(LIC, CO_B); // MST 0999888777
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify(existing("4000123456")));
+  h = await launch(LIC, DATA);
+  await h.page.locator("[data-access-skip]").click();
+  await h.page.waitForSelector("#nav button[data-k=home]");
+  data = await load(h.page);
+  assert.equal(data.congty[0]["Tên công ty"], "Công ty cũ", "không đè tên công ty của dữ liệu khác MST");
+  assert.equal(data.congty[0]["Mã số thuế"], "4000123456");
+  assert.equal(data.auditlog.filter((a) => a.thaoTac === "COMPANY_SYNC_BY_LICENSE").length, 0, "không đồng bộ");
+  await openCompanyTab(h.page, "ct");
+  const mm = await h.page.locator("[data-mst-mismatch]").innerText();
+  assert.match(mm, /mã số thuế trong giấy phép \(0999888777\) khác mã số thuế của dữ liệu hiện có \(4000123456\)/);
+  assert.match(mm, /KHÔNG tự đổi/);
+  ok("Giấy phép khác MST dữ liệu khi mở app: không tự đè thông tin công ty, Hồ sơ công ty hiện cảnh báo lệch MST");
   await close(h);
   process.exit(0);
 })().catch((e) => { console.error("FAIL", e && e.stack || e); process.exit(1); });
