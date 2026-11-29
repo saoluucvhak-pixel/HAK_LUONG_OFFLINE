@@ -10,9 +10,12 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 
-Var HakRadioNew
-Var HakRadioUpdate
-Var HakInstallMode
+; Các biến chỉ khai báo ở lượt dựng Setup: lượt dựng trình gỡ cài (BUILD_UNINSTALLER) không dùng chúng, mà electron-builder coi cảnh báo 6001 (biến không dùng) là lỗi.
+!ifndef BUILD_UNINSTALLER
+  Var HakRadioNew
+  Var HakRadioUpdate
+  Var HakInstallMode
+!endif
 
 !macro customPageAfterChangeDir
   Page custom HakModePageCreate HakModePageLeave
