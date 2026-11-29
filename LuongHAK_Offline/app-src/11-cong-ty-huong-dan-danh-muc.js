@@ -1,14 +1,76 @@
   // ---------- Hồ sơ công ty ----------
   var CONGTY_F = [{ k: "Tên công ty", req: 1 }, { k: "Địa chỉ" }, { k: "Mã số thuế" }, { k: "Số điện thoại" }, { k: "Người đại diện pháp luật" }];
   function congTy() { return (db.congty && db.congty[0]) || {}; }
+  /** Thông tin giấy phép HAK (chỉ đọc) do tiến trình chính cấp; null nếu không có (ví dụ chạy trong trình duyệt). */
+  function licenseInfo() { try { return window.hakLicenseInfo ? window.hakLicenseInfo.get() : null; } catch (e) { return null; } }
+  function licenseCompany() { var i = licenseInfo(); return i && i.ok && i.company ? i.company : null; }
   function cardCongTy() {
-    var c = h("div", { class: "card" }), g = h("div", { class: "fgrid" });
+    var c = h("div", { class: "card", "data-company-card": "1" }), g = h("div", { class: "fgrid" }), lic = licenseCompany();
     c.appendChild(h("h3", { text: "🏢 Hồ sơ công ty" }));
-    c.appendChild(h("div", { class: "hint", text: "Tên công ty hiện trên thanh bên trái và trên phiếu lương." }));
+    if (lic) {
+      // Thông tin công ty do HAK cấp trong giấy phép: chỉ xem. Đổi ở HTML cấp phép của HAK rồi nạp lại mã phản hồi + file (thẻ Giấy phép).
+      c.appendChild(h("div", { class: "hint", text: "Thông tin công ty do HAK cấp trong giấy phép, không sửa trong app. Muốn đổi, liên hệ HAK để cấp lại mã phản hồi và file .haksetup, rồi nạp ở mục Giấy phép." }));
+      var cur = congTy(), rows = CONGTY_F.map(function (f) { return h("div", { class: "fld", "data-k": f.k }, [h("label", { text: f.k }), h("div", { "data-license-value": f.k, text: cur[f.k] == null || cur[f.k] === "" ? "—" : String(cur[f.k]) })]); });
+      rows.unshift(h("div", { class: "fld", "data-k": "Mã công ty" }, [h("label", { text: "Mã công ty" }), h("div", { "data-license-value": "Mã công ty", text: cur["Mã công ty"] || "—" })]));
+      rows.forEach(function (r) { g.appendChild(r); });
+      c.appendChild(g);
+      if (cur["Mã công ty"] && lic["Mã công ty"] && cur["Mã công ty"] !== lic["Mã công ty"]) c.appendChild(h("div", { class: "warn", text: "Mã công ty trong giấy phép (" + lic["Mã công ty"] + ") khác mã đang gắn vào dữ liệu (" + cur["Mã công ty"] + "). App giữ mã dữ liệu để không làm lệch dữ liệu cũ; các thông tin khác theo giấy phép." }));
+      return c;
+    }
+    c.appendChild(h("div", { class: "hint", text: "Tên công ty hiện trên thanh bên trái và trên phiếu lương." + (licenseInfo() && licenseInfo().ok ? " Giấy phép HAK hiện chưa có thông tin công ty: xin HAK cấp lại để thông tin tự điền và khóa sửa." : "") }));
     c.appendChild(g);
     var get = fieldInputs(g, CONGTY_F, congTy());
     c.appendChild(h("div", { class: "bar" }, [btn("💾 Lưu hồ sơ công ty", "pri", function () { if (!need("system.admin")) return; db.congty = [Object.assign({}, congTy(), get())]; save(); /* giữ trường ngoài form (VD Quy chế tính lương) */ render(); toast("Đã lưu"); })]));
     return c;
+  }
+  /** Thẻ Giấy phép: hạn dùng, mã máy, thông tin công ty do HAK cấp; cập nhật giấy phép khi HAK đổi thông tin công ty hoặc gia hạn. */
+  function cardGiayPhep() {
+    var c = h("div", { class: "card", "data-license-card": "1" }), info = licenseInfo();
+    c.appendChild(h("h3", { text: "🔑 Giấy phép HAK" }));
+    if (!info || !info.ok) { c.appendChild(h("div", { class: "hint", text: "Không đọc được thông tin giấy phép trên bản chạy này." })); return c; }
+    var row = function (k, v) { return h("div", { class: "fld" }, [h("label", { text: k }), h("div", { text: v })]); };
+    var g = h("div", { class: "fgrid" });
+    g.appendChild(row("Ứng dụng", info.name + " (" + info.product + ")"));
+    g.appendChild(row("Mã máy", info.machine));
+    g.appendChild(row("Hạn dùng", new Date(info.expiresAt * 1000).toLocaleDateString("vi-VN") + " — còn " + info.daysLeft + " ngày"));
+    g.appendChild(row("Thông tin công ty", info.company ? info.company["Tên công ty"] + " · " + info.company["Mã công ty"] : "Giấy phép chưa có thông tin công ty — xin HAK cấp lại"));
+    c.appendChild(g);
+    if (info.daysLeft <= 30) c.appendChild(h("div", { class: "warn", "data-license-warn": "1", text: "Giấy phép sắp hết hạn (còn " + info.daysLeft + " ngày). Hãy xin HAK cấp lại trước khi hết hạn để app không bị khóa." }));
+    c.appendChild(h("div", { class: "hint", text: "Khi HAK đổi thông tin công ty hoặc gia hạn, bấm Cập nhật giấy phép, gửi mã yêu cầu cho HAK rồi nạp mã phản hồi HAKA4 và file .haksetup mới." }));
+    c.appendChild(h("div", { class: "bar" }, [btn("Cập nhật giấy phép…", "pri", openLicenseUpdate)]));
+    return c;
+  }
+  function openLicenseUpdate() {
+    if (!need("system.admin")) return;
+    window.hakLicenseInfo.requestUpdate().then(function (r) {
+      if (!r || !r.ok) { alert((r && r.error) || "Không tạo được mã yêu cầu"); return; }
+      var body = h("div"), file = { data: "" };
+      var wire = h("textarea", { class: "i", readonly: "readonly", rows: "4", "data-license-request": "1", style: "width:100%;font-family:Consolas,monospace;font-size:12px" });
+      wire.value = r.wire;
+      var resp = h("input", { class: "i", style: "width:100%", "data-license-response": "1" });
+      var pick = h("input", { type: "file", accept: ".haksetup", "data-license-file": "1" });
+      var msg = h("div", { class: "warn", style: "display:none", role: "alert" });
+      pick.addEventListener("change", function () {
+        file.data = ""; var f = pick.files[0]; if (!f) return;
+        if (f.size > 32768) { msg.textContent = "File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"; msg.style.display = ""; return; }
+        var fr = new FileReader(); fr.onload = function () { file.data = String(fr.result).split(",")[1] || ""; }; fr.readAsDataURL(f);
+      });
+      body.appendChild(h("div", { class: "hint", text: "Gửi mã yêu cầu này cho HAK. Mã chỉ dùng một lần; tạo mã mới thì phản hồi cũ không còn dùng được. Giấy phép hiện tại giữ nguyên cho tới khi bản mới hợp lệ." }));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã yêu cầu gửi HAK" }), wire]));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã phản hồi HAKA4 do HAK cấp" }), resp]));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "File cấp phép .haksetup" }), pick]));
+      body.appendChild(msg);
+      modal("Cập nhật giấy phép HAK", body, function (close) {
+        return [btn("Hủy", "", close), btn("Cập nhật giấy phép", "pri", function () {
+          msg.style.display = "none";
+          if (!file.data) { msg.textContent = "Chọn file .haksetup do HAK cấp"; msg.style.display = ""; return; }
+          window.hakLicenseInfo.applyUpdate(resp.value.replace(/\s+/g, ""), file.data).then(function (res) {
+            if (!res || !res.ok) { msg.textContent = (res && res.error) || "Không cập nhật được giấy phép"; msg.style.display = ""; return; }
+            close(); alert("Đã cập nhật giấy phép" + (res.changed && res.changed.length ? ". Đã đồng bộ hồ sơ công ty: " + res.changed.join(", ") : "") + (res.codeKept ? ". Mã công ty trong giấy phép khác mã đang gắn vào dữ liệu nên app giữ mã dữ liệu." : "") + "."); window.location.reload();
+          });
+        })];
+      });
+    });
   }
 
   function cardAudit() {

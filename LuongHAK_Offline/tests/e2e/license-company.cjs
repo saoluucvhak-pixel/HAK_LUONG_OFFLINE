@@ -1,0 +1,130 @@
+"use strict";
+// Thông tin công ty lấy từ giấy phép HAK trên Electron THẬT: thiết lập ban đầu, đồng bộ mỗi lần mở, khóa sửa trong app, cập nhật giấy phép khi HAK đổi, giấy phép cũ {} vẫn dùng được.
+// Khóa người cấp THỬ tạo mới mỗi lần chạy. Chạy: xvfb-run -a node tests/e2e/license-company.cjs
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const { _electron } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { newIssuer, issue } = require("../helpers/license-issuer");
+const M = require("../../main/license/machine"), S = require("../../main/license/store"), { createService } = require("../../main/license/service");
+const Co = require("../../main/license/company");
+
+const appPath = path.resolve(__dirname, "../..");
+const issuer = newIssuer(), stranger = newIssuer();
+const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), "hak-co-" + n + "-"));
+const ok = (n) => console.log("PASS " + n);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CO1 = { TenCty: "Công ty TNHH HAK Quảng Nam", MaCty: "HAKQN", DiaChi: "1 Đường A, Quảng Nam", MST: "4000123456", SDT: "0235 123 456", NguoiDaiDien: "Nguyễn Văn A" };
+const CO2 = { ...CO1, TenCty: "Công ty CP HAK Quảng Nam", DiaChi: "99 Đường B, Đà Nẵng", NguoiDaiDien: "Trần Thị B" };
+
+function provision(dir, config) { // cấp giấy phép thử trực tiếp (đã qua cùng bộ kiểm tra của app)
+  const store = S.createStore(dir, S.plainProtector), svc = createService({ publicKey: issuer.x, store, machine: () => M.fingerprint(), validateConfig: Co.validate });
+  const out = issue(issuer, svc.request({ fresh: true }).wire, { config, expiresAt: Math.floor(Date.now() / 1000) + 20 * 86400 });
+  svc.activate(out.response, Buffer.from(out.file));
+}
+async function launch(LIC, DATA) {
+  const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
+    env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain", HAK_NO_SHELL: "1" } });
+  const page = await app.firstWindow(), dialogs = [];
+  page.on("dialog", (d) => { dialogs.push(d.message()); d.accept(); });
+  await page.waitForSelector("#main > *");
+  return { app, page, dialogs };
+}
+const close = (h) => Promise.race([h.app.close(), sleep(15000)]).catch(() => {});
+const load = (page) => page.evaluate(() => JSON.parse(window.hakStore.load().text));
+const openCompanyTab = async (page, sub) => { await page.locator("#nav button[data-k=backup]").click(); await page.locator('[data-sl-tab="' + sub + '"]').click(); };
+
+(async () => {
+  // 1. Thiết lập ban đầu (chưa có hồ sơ công ty): tên/mã lấy từ giấy phép, không có ô nhập tay; bỏ qua → dùng một người
+  let LIC = tmp("lic"), DATA = tmp("data"); provision(LIC, CO1);
+  let h = await launch(LIC, DATA);
+  assert.equal(await h.page.locator('#main [data-f="cty"]').count(), 0, "không còn ô nhập tên công ty khi giấy phép đã có");
+  assert.match(await h.page.locator("#main").innerText(), /Công ty TNHH HAK Quảng Nam \(HAKQN\)/);
+  await h.page.locator("[data-access-skip]").click();
+  await h.page.waitForSelector("#nav button[data-k=home]");
+  let data = await load(h.page);
+  assert.equal(data.congty[0]["Tên công ty"], CO1.TenCty); assert.equal(data.congty[0]["Mã công ty"], "HAKQN");
+  assert.equal(data.congty[0]["Địa chỉ"], CO1.DiaChi); assert.equal(data.congty[0]["Mã số thuế"], CO1.MST);
+  assert.equal(data.congty[0]["Người đại diện pháp luật"], CO1.NguoiDaiDien);
+  ok("Thiết lập ban đầu: hồ sơ công ty tạo từ giấy phép (tên, mã, địa chỉ, MST, SĐT, người đại diện), không cho nhập tay");
+
+  // 2. Màn Hồ sơ công ty chỉ xem + thẻ Giấy phép
+  await openCompanyTab(h.page, "ct");
+  assert.equal(await h.page.locator("[data-company-card] button").count(), 0, "không có nút Lưu khi công ty theo giấy phép");
+  assert.equal(await h.page.locator('[data-license-value="Tên công ty"]').innerText(), CO1.TenCty);
+  assert.match(await h.page.locator("[data-company-card]").innerText(), /do HAK cấp trong giấy phép/);
+  await h.page.locator('[data-sl-tab="gp"]').click();
+  const card = await h.page.locator("[data-license-card]").innerText();
+  assert.match(card, /com\.hakgroup\.luongoffline/); assert.match(card, /còn 20 ngày|còn 19 ngày/); assert.match(card, /HAKQN/);
+  assert.equal(await h.page.locator("[data-license-warn]").count(), 1, "còn ≤ 30 ngày → cảnh báo sắp hết hạn");
+  ok("Hồ sơ công ty chỉ xem, ghi rõ do HAK cấp; thẻ Giấy phép hiện mã máy, hạn dùng, cảnh báo sắp hết hạn");
+
+  // 3. Cập nhật giấy phép trong app: từ chối sai, giữ bản cũ; đúng thì đồng bộ công ty mới + nhật ký
+  await h.page.getByRole("button", { name: "Cập nhật giấy phép…" }).click();
+  await h.page.waitForSelector("[data-license-request]");
+  const wire = await h.page.locator("[data-license-request]").inputValue();
+  assert.ok(wire.startsWith("HAK4."));
+  const pickFile = (text) => h.page.setInputFiles("[data-license-file]", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(text) });
+  const submit = () => h.page.locator("#modal footer button.pri").click();
+  const modalWarn = async () => { await h.page.waitForFunction(() => [...document.querySelectorAll("#modal .warn")].some((e) => e.style.display !== "none" && e.textContent.trim())); return h.page.locator("#modal .warn:visible").first().innerText(); };
+  const forged = issue(stranger, wire, { config: CO2 });
+  await h.page.fill("[data-license-response]", forged.response); await pickFile(forged.file); await submit();
+  assert.match(await modalWarn(), /chữ ký/);
+  const badCo = issue(issuer, wire, { config: { ...CO2, MaCty: "!!" } });
+  await h.page.fill("[data-license-response]", badCo.response); await pickFile(badCo.file); await submit();
+  assert.match(await modalWarn(), /Mã công ty 2–20/);
+  assert.equal((await load(h.page)).congty[0]["Tên công ty"], CO1.TenCty, "giấy phép sai không đổi gì");
+  const good = issue(issuer, wire, { config: CO2, expiresAt: Math.floor(Date.now() / 1000) + 90 * 86400 });
+  await h.page.fill("[data-license-response]", good.response); await pickFile(good.file); await submit();
+  await h.page.waitForSelector("#nav button[data-k=home]", { timeout: 30000 });
+  await sleep(500);
+  assert.ok(h.dialogs.some((d) => /Đã cập nhật giấy phép/.test(d) && /Tên công ty/.test(d)));
+  data = await load(h.page);
+  assert.equal(data.congty[0]["Tên công ty"], CO2.TenCty); assert.equal(data.congty[0]["Địa chỉ"], CO2.DiaChi);
+  assert.equal(data.congty[0]["Người đại diện pháp luật"], CO2.NguoiDaiDien);
+  assert.equal(data.congty[0]["Mã công ty"], "HAKQN");
+  const syncs = data.auditlog.filter((a) => a.thaoTac === "COMPANY_SYNC_BY_LICENSE");
+  assert.equal(syncs.length, 2, "một lần lúc thiết lập, một lần lúc cập nhật giấy phép");
+  assert.match(syncs[1].chiTiet, /Tên công ty/);
+  await openCompanyTab(h.page, "gp");
+  assert.match(await h.page.locator("[data-license-card]").innerText(), /còn (89|90) ngày/);
+  assert.equal(await h.page.locator("[data-license-warn]").count(), 0);
+  ok("Cập nhật giấy phép trong app: từ chối chữ ký lạ và công ty sai định dạng, giữ bản cũ; hợp lệ thì đồng bộ công ty mới, gia hạn, ghi nhật ký");
+  await close(h);
+
+  // 4. Mỗi lần mở app đồng bộ lại: sửa tay file dữ liệu bị giấy phép đè về đúng; Quy chế và mã công ty cũ được giữ
+  LIC = tmp("lic2"); DATA = tmp("data2"); provision(LIC, { ...CO1, MaCty: "MOI" });
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "CO-FIXTURE" }], auditlog: [],
+    congty: [{ "Mã công ty": "HAKQN", "Tên công ty": "Tên gõ tay", "Địa chỉ": "Sai", "Quy chế tính lương": "1.7" }] }));
+  h = await launch(LIC, DATA);
+  await h.page.locator("[data-access-skip]").click();
+  await h.page.waitForSelector("#nav button[data-k=home]");
+  data = await load(h.page);
+  assert.equal(data.congty[0]["Tên công ty"], CO1.TenCty); assert.equal(data.congty[0]["Địa chỉ"], CO1.DiaChi);
+  assert.equal(data.congty[0]["Quy chế tính lương"], "1.7", "trường ngoài giấy phép được giữ");
+  assert.equal(data.congty[0]["Mã công ty"], "HAKQN", "mã công ty đang gắn vào dữ liệu không bị đè");
+  assert.equal(data.nhanvien[0]["Mã NV"], "CO-FIXTURE");
+  await openCompanyTab(h.page, "ct");
+  assert.match(await h.page.locator("[data-company-card] .warn").innerText(), /MOI.*HAKQN/s);
+  ok("Mở app đồng bộ công ty từ giấy phép (đè dữ liệu gõ tay), giữ Quy chế và mã công ty đang dùng, cảnh báo lệch mã");
+  await close(h);
+
+  // 5. Giấy phép cũ cấp với {} (chưa có công ty): app vẫn mở, công ty còn sửa tay, thẻ Giấy phép nhắc xin cấp lại
+  LIC = tmp("lic3"); DATA = tmp("data3"); provision(LIC, {});
+  h = await launch(LIC, DATA);
+  assert.equal(await h.page.locator('#main [data-f="cty"]').count(), 1, "chưa có công ty trong giấy phép → vẫn nhập tay ở thiết lập");
+  await h.page.locator("[data-access-skip]").click();
+  await h.page.waitForSelector("#nav button[data-k=home]");
+  await openCompanyTab(h.page, "ct");
+  assert.ok(await h.page.locator("[data-company-card] button").count() >= 1, "vẫn có nút Lưu");
+  assert.match(await h.page.locator("[data-company-card]").innerText(), /chưa có thông tin công ty/);
+  await h.page.locator('[data-sl-tab="gp"]').click();
+  assert.match(await h.page.locator("[data-license-card]").innerText(), /chưa có thông tin công ty/);
+  await h.page.locator('[data-sl-tab="ct"]').click();
+  await h.page.locator('[data-company-card] [data-k="Tên công ty"] input').fill("Công ty gõ tay");
+  await h.page.getByRole("button", { name: /Lưu hồ sơ công ty/ }).click();
+  await sleep(700);
+  assert.equal((await load(h.page)).congty[0]["Tên công ty"], "Công ty gõ tay");
+  ok("Giấy phép cũ ({} không có công ty) vẫn dùng được: nhập tay như trước, thẻ Giấy phép nhắc xin HAK cấp lại");
+  await close(h);
+  process.exit(0);
+})().catch((e) => { console.error("FAIL", e && e.stack || e); process.exit(1); });

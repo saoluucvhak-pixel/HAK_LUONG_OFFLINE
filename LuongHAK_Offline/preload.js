@@ -123,3 +123,10 @@ contextBridge.exposeInMainWorld("hakReset", {
   request: () => ipcRenderer.invoke("hak-reset:request"),
   apply: (input) => ipcRenderer.invoke("hak-reset:apply", input)
 });
+
+// Thông tin giấy phép (chỉ đọc) và cập nhật giấy phép khi HAK đổi thông tin công ty/gia hạn. Cập nhật: main tự xác minh, cần quyền quản trị.
+contextBridge.exposeInMainWorld("hakLicenseInfo", {
+  get: () => ipcRenderer.sendSync("license-info"),
+  requestUpdate: () => ipcRenderer.invoke("hak-license-update:request"),
+  applyUpdate: (response, fileBase64) => ipcRenderer.invoke("hak-license-update:apply", response, fileBase64)
+});

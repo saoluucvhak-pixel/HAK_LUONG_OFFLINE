@@ -3,8 +3,10 @@
 const P = require("./protocol");
 
 const PENDING_MAX_AGE_S = 14 * 86400; // yêu cầu chưa được duyệt sau 14 ngày thì tạo mã mới
+const CLOCK_TOLERANCE_S = 86400; // đồng hồ lùi quá 1 ngày so với lần chạy trước → chặn (chống chỉnh ngày để kéo dài hạn)
+const SEEN_WRITE_EVERY_S = 3600;
 
-function createService({ publicKey, store, machine, now, product }) {
+function createService({ publicKey, store, machine, now, product, validateConfig }) {
   const clock = now || (() => Math.floor(Date.now() / 1000));
   const productId = product || P.PRODUCT;
   const verifyStored = () => {
@@ -12,6 +14,10 @@ function createService({ publicKey, store, machine, now, product }) {
     if (!stored) return { ok: false, reason: "none", message: "Chưa kích hoạt." };
     if (!stored.session || typeof stored.session.wire !== "string" || typeof stored.session.secret !== "string" || typeof stored.authorization !== "string") return { ok: false, reason: "corrupt", message: "Giấy phép không hợp lệ." };
     const opened = P.openSetup(Buffer.from(stored.authorization, "base64"), publicKey, stored.session, machine(), { now: clock(), product: productId });
+    // Đồng hồ bị chỉnh lùi: so với lần chạy thành công gần nhất (không vượt hạn dùng, nên đặt nhầm ngày xa rồi sửa lại không bị khóa oan)
+    const t = clock(), seen = Math.min(store.readLastSeen(), opened.expiresAt);
+    if (seen && t + CLOCK_TOLERANCE_S < seen) return { ok: false, reason: "clock", message: "Đồng hồ hệ thống đang lùi so với lần chạy trước." };
+    if (!seen || t > seen + SEEN_WRITE_EVERY_S) store.writeLastSeen(t);
     return { ok: true, config: opened.config, expiresAt: opened.expiresAt, issuedAt: opened.issuedAt };
   };
   return {
@@ -42,6 +48,8 @@ function createService({ publicKey, store, machine, now, product }) {
       if (!pending) throw new P.LicenseError("Chưa có mã yêu cầu cho lần kích hoạt này. Hãy tạo mã yêu cầu mới.");
       P.verifyResponse(response, publicKey, pending.session);
       const opened = P.openSetup(file, publicKey, pending.session, machine(), { now: clock(), product: productId });
+      const bad = validateConfig ? validateConfig(opened.config) : "";
+      if (bad) throw new P.LicenseError(bad, "config");
       store.saveLicense(pending.session, file);
       store.clearPending();
       store.clearInstallMarker();
@@ -49,4 +57,4 @@ function createService({ publicKey, store, machine, now, product }) {
     }
   };
 }
-module.exports = { createService, PENDING_MAX_AGE_S };
+module.exports = { createService, PENDING_MAX_AGE_S, CLOCK_TOLERANCE_S };

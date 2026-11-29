@@ -80,7 +80,9 @@
     return submitAccess({ mode: "account", username: v.u, name: v.n, password: v.p, confirmPassword: v.p2, company: v.cty, companyId: v.ma });
   }
   function desktopSetupScreen() {
-    var company = (db.congty || []).length ? [] : [
+    var licCo = licenseCompany();
+    // Thông tin công ty lấy từ giấy phép HAK nếu có (không cho nhập tay); chưa có thì nhập như trước
+    var company = (db.congty || []).length || licCo ? [] : [
       { k: "cty", label: "Tên công ty (dùng trên báo cáo)" },
       { k: "ma", label: "Mã công ty (ví dụ HAKQN)" }
     ];
@@ -88,7 +90,7 @@
       try { submitAccess({ mode: "direct" }); } catch (e) { alert(e.message); }
     });
     skip.setAttribute("data-access-skip", "1");
-    return authCard("Thiết lập ban đầu", "Chọn Bỏ qua để mở ứng dụng trực tiếp. Để bật đăng nhập, nhập thông tin bên dưới và tạo tài khoản.",
+    return authCard("Thiết lập ban đầu", (licCo && !(db.congty || []).length ? "Công ty: " + licCo["Tên công ty"] + " (" + licCo["Mã công ty"] + ") — theo giấy phép HAK. " : "") + "Chọn Bỏ qua để mở ứng dụng trực tiếp. Để bật đăng nhập, nhập thông tin bên dưới và tạo tài khoản.",
       company.concat(accountFields()), "Tạo tài khoản đăng nhập", enableAccount, [skip]);
   }
   function tabAccessMode() {

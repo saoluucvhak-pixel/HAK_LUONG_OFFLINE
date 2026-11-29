@@ -18,6 +18,7 @@
       if (s.fatal) { $("fatal").textContent = s.fatal; show($("fatal"), true); show($("steps"), false); return; }
       fill(s);
       if (s.reason === "expired") setError("Giấy phép trước đã hết hạn. Hãy xin HAK cấp phép mới bằng mã yêu cầu bên dưới.");
+      else if (s.reason === "clock") setError("Đồng hồ hệ thống đang lùi so với lần chạy trước. Chỉnh lại ngày giờ của máy, hoặc xin HAK cấp lại giấy phép.");
       else if (s.reason === "reinstall") setError("Bộ cài mới cần được HAK phê duyệt lại. Hãy gửi mã yêu cầu bên dưới cho HAK.");
       else if (s.reason === "device" || s.reason === "signature" || s.reason === "request" || s.reason === "corrupt") setError("Giấy phép đã lưu không còn hợp lệ trên máy này. Hãy xin HAK cấp lại.");
     });

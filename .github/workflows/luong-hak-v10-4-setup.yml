@@ -215,10 +215,13 @@ jobs:
         run: xvfb-run -a node tests/e2e/license.cjs
       - name: Verify admin password recovery by HAK license response (forgotten password, one-time, audit AUTH_RESET_BY_LICENSE)
         run: xvfb-run -a node tests/e2e/license-reset.cjs
+      - name: Verify company information carried in the license (setup, sync on start, locked fields, in-app license update)
+        run: xvfb-run -a node tests/e2e/license-company.cjs
       - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)
         run: |
           npx playwright install --with-deps chromium
           xvfb-run -a node tests/e2e/license-admin-html.cjs
+          xvfb-run -a node tests/e2e/license-admin-html-company.cjs
       - name: Verify report snapshot cache and app-shell update (never show stale numbers)
         run: xvfb-run -a npm run test:snapshot
       - name: Verify attendance-review cards and flat Excel export (open period, Ban dam, confirm per row)
@@ -272,6 +275,8 @@ jobs:
         run: node scripts/license-test-provision.cjs --github-env
       - name: Verify HAK offline license v4 on Windows (real machine fingerprint, direct launch blocked, activation, reopen)
         run: node tests/e2e/license.cjs
+      - name: Verify company information carried in the license on Windows
+        run: node tests/e2e/license-company.cjs
       - name: Verify admin password recovery by HAK license response on Windows
         run: node tests/e2e/license-reset.cjs
       - name: Verify yearly archive lifecycle on synthetic records

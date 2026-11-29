@@ -46,6 +46,27 @@ Các bước nằm trong `main.js` (`app.whenReady`): tự kiểm SQLite/OCR c�
 - Khóa công khai HAK nhúng ở `main/license/policy.json` (`x` của `HAK-PublicKey.jwk`); SHA-256 32 byte giải mã = `d30874bf…07b34a`,
   được kiểm trong mã (`main/license/policy.js`) và CI. Bản phát hành **không** chấp nhận khóa nào khác.
 
+## Thông tin công ty nằm trong giấy phép
+
+Thông tin công ty do HAK cấp trong giấy phép (tải trọng cấu hình của `.haksetup`, đã ký và mã hóa), không nhập tay trong app. Đổi thông tin ⇒ HAK sửa trong HTML quản trị rồi **cấp lại mã `HAKA4` và file `.haksetup`**.
+
+Tải trọng (phẳng, trùng tên với Báo cáo ngày ở phần chung): `{"TenCty","MaCty","DiaChi","MST","SDT","NguoiDaiDien"}`. Bắt buộc `TenCty` và `MaCty` (2–20 ký tự: chữ không dấu, số, `_`, `-`); còn lại tùy chọn, tối đa 300/40/40/200 ký tự, không ký tự điều khiển. Trường lạ bị bỏ qua. Giấy phép đã cấp với `{}` (chưa có công ty) vẫn chạy: app cho nhập tay như trước và nhắc xin HAK cấp lại.
+
+Cách app dùng (`main/license/company.js`):
+- **Thiết lập ban đầu:** hồ sơ công ty tạo từ giấy phép, không còn ô nhập tên/mã.
+- **Mỗi lần mở app** và **sau khi cập nhật giấy phép:** đồng bộ vào hồ sơ công ty (đè tên, địa chỉ, MST, SĐT, người đại diện), giữ trường ngoài giấy phép (ví dụ Quy chế tính lương). Ghi nhật ký `COMPANY_SYNC_BY_LICENSE`.
+- **Mã công ty** gắn vào từng dòng dữ liệu (`core/company-id.js`), nên chỉ được điền khi hồ sơ chưa có mã; nếu giấy phép đổi mã khác mã đang dùng, app giữ mã dữ liệu và báo lệch trong Hồ sơ công ty.
+- **Giao diện:** Công ty & Sao lưu → *Hồ sơ công ty* chỉ xem, ghi rõ do HAK cấp; *Giấy phép* hiện ứng dụng, mã máy, hạn dùng (cảnh báo khi còn ≤ 30 ngày), thông tin công ty và nút **Cập nhật giấy phép…**.
+- **Cập nhật giấy phép trong app** (quyền `system.admin`, kênh `hak-license-update:*`): yêu cầu `HAK4.` mới → HAK cấp → nạp `HAKA4` + `.haksetup`. Giấy phép cũ giữ nguyên cho tới khi bản mới hợp lệ (chữ ký, đúng app và máy, còn hạn, thông tin công ty đúng định dạng).
+- Sửa tay file dữ liệu để đổi thông tin công ty sẽ bị giấy phép đè lại ở lần mở app tiếp theo.
+
+### Thay đổi đề xuất cho HTML quản trị dùng chung (HAK cập nhật)
+Repo này **không sửa** HTML dùng chung. Bản đề xuất nằm ở `docs/hak-capphep/HAK-CapPhep.TinhLuong.html` (diff: `HAK-CapPhep.TinhLuong.diff`, dựa trên `HAK-CapPhep_28012026…html`, SHA-256 `d064dcfd…f05127`). Chỉ **thêm**, không đổi đường Báo cáo ngày:
+1. Khi mã yêu cầu thuộc `com.hakgroup.luongoffline`: hiện khối *Thông tin công ty của Tinh Luong HAK* (6 ô) và danh sách công ty đã lưu riêng (`localStorage` khóa `hak-luong-company-profiles-v1`, không lẫn danh sách Báo cáo ngày).
+2. Khi tạo file: kiểm tra (tên, mã bắt buộc; mã đúng định dạng; độ dài) rồi đưa 6 trường vào tải trọng mã hóa.
+3. Một câu hướng dẫn thêm trong phần *Cấp phép cho một máy*.
+Kiểm thử liên thông bản đề xuất: `tests/e2e/license-admin-html-company.cjs`.
+
 ## Quên mật khẩu quản trị (khôi phục bằng phản hồi của HAK)
 
 Dành cho trường hợp bật đăng nhập (nhiều tài khoản từ bản cũ, hoặc một tài khoản) mà quên mật khẩu Admin và không còn mã khôi phục.
@@ -84,11 +105,18 @@ Trong Setup, `install-pending` là dấu "cần phê duyệt".
 | `node --test tests/unit/license-protocol.test.js tests/unit/license-service.test.js` | Giao thức, mã máy, chính sách khóa, từ chối (khóa lạ, sửa file/phản hồi, yêu cầu cũ, máy khác, mã app khác, hết hạn), dịch vụ lưu/kiểm lại, dấu cài lại |
 | `xvfb-run -a node tests/e2e/license.cjs` (Windows: không cần xvfb) | Electron thật: mở trực tiếp khi chưa kích hoạt, sao chép mã, kích hoạt qua giao diện, mở lại, đổi máy, sửa file giấy phép, Setup `--hak-enroll-install`, hết hạn |
 | `xvfb-run -a node tests/e2e/license-admin-html.cjs` | Liên thông với `HAK-CapPhep.html` thật (bản sao nguyên văn ở `tests/fixtures/hak-capphep/`) trên Chromium, bằng khóa thử tạo ngay trong HTML |
+| `xvfb-run -a node tests/e2e/license-company.cjs`, `node --test tests/unit/license-company.test.js` | Công ty trong giấy phép: thiết lập, đồng bộ mỗi lần mở, khóa sửa, giữ mã công ty, cập nhật giấy phép trong app, giấy phép cũ `{}`; chống chỉnh lùi đồng hồ |
+| `xvfb-run -a node tests/e2e/license-admin-html-company.cjs` | Liên thông bản HTML đề xuất có công ty; đường Báo cáo ngày không đổi |
 | `xvfb-run -a node tests/e2e/license-reset.cjs`, `node --test tests/unit/license-reset.test.js` | Quên mật khẩu quản trị: yêu cầu mới mỗi lần, từ chối phản hồi sai, đặt lại, mở khóa, nhật ký, dùng một lần |
 | `node tests/e2e/license-packaged.cjs --exe <app đã đóng gói>` | Bản phát hành: chặn khi chưa kích hoạt, `policy.json` trong asar là bản phát hành, bỏ qua mọi biến thử |
 | `node tests/e2e/installed-setup.cjs --setup <Setup QA>` (CI, `HAK_QA_ISSUER_PEM`) | Cài thật NSIS, kích hoạt qua giao diện bằng DPAPI thật, lưu/đóng/mở, nâng cấp đè, gỡ |
 
 Các E2E cũ chạy với `eval "$(node scripts/license-test-provision.cjs)"` (CI tự làm bước này).
+
+## Chống chỉnh đồng hồ và hiệu năng
+
+- Mỗi lần chạy thành công app ghi dấu thời gian (bảo vệ như giấy phép). Đồng hồ lùi quá **1 ngày** so với dấu này thì bị chặn ("Đồng hồ hệ thống đang lùi"); chỉnh lại giờ đúng hoặc nạp giấy phép mới (xóa dấu). Dấu không vượt hạn dùng nên đặt nhầm sang ngày xa rồi sửa lại không bị khóa oan.
+- Mã máy trên Windows (`reg.exe` + PowerShell) chỉ tính **một lần mỗi lần mở app** (trước đây mỗi lệnh kiểm tra gọi lại).
 
 ## Giới hạn đã biết
 
