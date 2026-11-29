@@ -67,6 +67,8 @@ jobs:
           find core main ui tests -type f -name '*.js' -print0 | while IFS= read -r -d '' f; do node --check "$f"; done
       - name: Lint (eslint, không chấp nhận cảnh báo)
         run: npm run lint
+      - name: Chính sách cấp phép trong mã nguồn phải là bản phát hành (khóa công khai HAK, qa=false)
+        run: node scripts/license-policy.cjs --check
       - name: Unit + Integration + Regression
         run: npm test
       - name: Kiểm tra DOM giao diện (focus, ngăn kéo)
@@ -104,6 +106,28 @@ jobs:
         run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Kiểm bản phát hành đã đóng gói chỉ nhận khóa HAK (chưa kích hoạt thì chặn; khóa thử và biến môi trường bị bỏ qua)
+        shell: pwsh
+        run: |
+          node scripts/license-policy.cjs --check
+          if ($LASTEXITCODE -ne 0) { throw 'policy.json không phải bản phát hành' }
+          npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
+          $exe = Get-ChildItem dist/win-unpacked -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          node tests/e2e/license-packaged.cjs --exe $exe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Kiểm cấp phép bản phát hành thất bại (exit $LASTEXITCODE)" }
+      - name: Dựng bản QA (khóa thử, KHÔNG phát hành, không tải lên) cho bộ kiểm cài đặt đầy đủ
+        shell: pwsh
+        run: |
+          node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
+          if ($LASTEXITCODE -ne 0) { throw 'Không tạo được chính sách QA' }
+          npx electron-builder --win nsis --x64 --config.directories.output=dist-qa
+          $build = $LASTEXITCODE
+          node scripts/license-policy.cjs --release
+          if ($build -ne 0) { throw 'Dựng bản QA thất bại' }
+          node scripts/license-policy.cjs --check
+          if ($LASTEXITCODE -ne 0) { throw 'Không khôi phục được chính sách phát hành sau khi dựng bản QA' }
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verify handwriting runtime and weights in packaged app
         run: node scripts/verify-packaged-handwriting.cjs
       - name: Tự kiểm OCR trong bản đóng gói (asarUnpack, worker, dữ liệu ngôn ngữ)
@@ -131,7 +155,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
-          $setup = (Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1).FullName
+          # Kiểm chức năng đầy đủ chạy trên bản QA (khóa thử); bản PHÁT HÀNH (dist/) được giữ nguyên, tính SHA-256 trước/sau để chứng minh không bị đổi.
+          $release = (Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1).FullName
+          $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' | Select-Object -First 1).FullName
+          $env:HAK_QA_ISSUER_PEM = Join-Path $env:RUNNER_TEMP 'qa-issuer.pem'
           $currentTag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version
           $releases = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 20 --json tagName
           if ($LASTEXITCODE -ne 0) { throw 'Could not list previous Windows releases' }
@@ -143,11 +170,11 @@ jobs:
           $previous = @(Get-ChildItem prev -Filter '*Setup*.exe' -File)
           if ($previous.Count -ne 1) { throw "Expected exactly one previous installer ($tag)" }
           $prevArgs = @('--prev', $previous[0].FullName)
-          $testedHash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          Write-Host "Setup: $setup; bản trước: $($prevArgs -join ' ')"
+          $testedHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Setup QA: $setup; bản phát hành: $release; bản trước: $($prevArgs -join ' ')"
           node tests/e2e/installed-setup.cjs --setup $setup @prevArgs
           if ($LASTEXITCODE -ne 0) { throw "Kiểm bộ cài thật thất bại (exit $LASTEXITCODE)" }
-          $afterHash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          $afterHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($afterHash -cne $testedHash) { throw 'Installer changed during acceptance testing' }
           Write-Host "Tested installer SHA-256: $testedHash"
           "sha256=$testedHash" >> $env:GITHUB_OUTPUT
@@ -178,10 +205,18 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
+      - name: Cấp giấy phép THỬ cho máy kiểm thử (khóa người cấp thử tạo mới mỗi lần; chỉ app chạy từ mã nguồn mới nhận)
+        run: node scripts/license-test-provision.cjs --github-env
       - name: Run full Electron suite with isolated synthetic data
         run: xvfb-run -a npm run test:e2e
       - name: Verify first-run access modes and credential-confirmed switching
         run: xvfb-run -a node tests/e2e/access-mode.cjs
+      - name: Verify HAK offline license v4 (direct launch blocked, activation, reopen, refusals, Setup mode)
+        run: xvfb-run -a node tests/e2e/license.cjs
+      - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)
+        run: |
+          npx playwright install --with-deps chromium
+          xvfb-run -a node tests/e2e/license-admin-html.cjs
       - name: Verify report snapshot cache and app-shell update (never show stale numbers)
         run: xvfb-run -a npm run test:snapshot
       - name: Verify attendance-review cards and flat Excel export (open period, Ban dam, confirm per row)
@@ -231,6 +266,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
+      - name: Cấp giấy phép THỬ cho máy kiểm thử (khóa người cấp thử tạo mới mỗi lần; chỉ app chạy từ mã nguồn mới nhận)
+        run: node scripts/license-test-provision.cjs --github-env
+      - name: Verify HAK offline license v4 on Windows (real machine fingerprint, direct launch blocked, activation, reopen)
+        run: node tests/e2e/license.cjs
       - name: Verify yearly archive lifecycle on synthetic records
         run: node tests/e2e/year-archive.cjs
         env:
@@ -325,6 +364,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm install --no-save --package-lock=false playwright@${{ env.PLAYWRIGHT_VERSION }} --no-audit --no-fund
+      - name: Cấp giấy phép THỬ cho máy kiểm thử (khóa người cấp thử tạo mới mỗi lần; chỉ app chạy từ mã nguồn mới nhận)
+        run: node scripts/license-test-provision.cjs --github-env
       - name: Capture V10.3 reference with identical synthetic data
         run: npm run test:workspace
         env:
@@ -389,7 +430,7 @@ jobs:
         # core/smart-filter.js: đồng bộ với HAK_SMART_FILTER e99bb7e (không ghi đè kho bộ lọc đã lưu bị lỗi), chủ sở hữu đồng ý 15/11/2026; nội dung bị khóa bởi shared-modules.lock.json.
         # v2.0.21: quyền lập/duyệt, quy trình phê duyệt và danh sách quyền IPC được kiểm tra bởi các test phân quyền.
         # Hai mô-đun nghiệp vụ mới có kiểm thử riêng cho xác nhận ca dài và định mức phúc lợi.
-        run: git diff --exit-code c389ef4ffcfd13a4f867cb070db2069314617dc7 -- LuongHAK_Offline/engine.js LuongHAK_Offline/hr.js LuongHAK_Offline/core LuongHAK_Offline/main LuongHAK_Offline/main.js LuongHAK_Offline/preload.js ":(exclude)LuongHAK_Offline/engine.js" ":(exclude)LuongHAK_Offline/hr.js" ":(exclude)LuongHAK_Offline/core/integrity.js" ":(exclude)LuongHAK_Offline/core/ocr-learning/rules.js" ":(exclude)LuongHAK_Offline/core/timesheet-parse.js" ":(exclude)LuongHAK_Offline/core/timesheet-ocr.js" ":(exclude)LuongHAK_Offline/core/page-rectify.js" ":(exclude)LuongHAK_Offline/main/write-policy.js" ":(exclude)LuongHAK_Offline/core/identity.js" ":(exclude)LuongHAK_Offline/main/umi-ocr.js" ":(exclude)LuongHAK_Offline/main/ocr-service.js" ":(exclude)LuongHAK_Offline/main/ocr-control.js" ":(exclude)LuongHAK_Offline/main/handwritten-digits.js" ":(exclude)LuongHAK_Offline/core/schema.js" ":(exclude)LuongHAK_Offline/main.js" ":(exclude)LuongHAK_Offline/preload.js" ":(exclude)LuongHAK_Offline/main/fullbackup.js" ":(exclude)LuongHAK_Offline/main/fullbackup-worker.js" ":(exclude)LuongHAK_Offline/main/restore.js" ":(exclude)LuongHAK_Offline/main/pdf.js" ":(exclude)LuongHAK_Offline/main/year-archive.js" ":(exclude)LuongHAK_Offline/main/year-archive-worker.js" ":(exclude)LuongHAK_Offline/main/year-archive-export.js" ":(exclude)LuongHAK_Offline/core/input-batch.js" ":(exclude)LuongHAK_Offline/core/bandam-entry.js" ":(exclude)LuongHAK_Offline/core/input-review.js" ":(exclude)LuongHAK_Offline/core/input-safety.js" ":(exclude)LuongHAK_Offline/core/repository.js" ":(exclude)LuongHAK_Offline/core/payroll-gate.js" ":(exclude)LuongHAK_Offline/core/production-carry.js" ":(exclude)LuongHAK_Offline/core/production-alloc.js" ":(exclude)LuongHAK_Offline/core/validate.js" ":(exclude)LuongHAK_Offline/core/payroll-close.js" ":(exclude)LuongHAK_Offline/main/payroll-gate.js" ":(exclude)LuongHAK_Offline/main/window-close.js" ":(exclude)LuongHAK_Offline/core/bh-report.js" ":(exclude)LuongHAK_Offline/core/pre-close-checklist.js" ":(exclude)LuongHAK_Offline/core/importer.js" ":(exclude)LuongHAK_Offline/core/reporting/payroll-reports.js" ":(exclude)LuongHAK_Offline/core/payment-ledger.js" ":(exclude)LuongHAK_Offline/core/reporting/ops-reports.js" ":(exclude)LuongHAK_Offline/core/reporting/report-html.js" ":(exclude)LuongHAK_Offline/core/reporting/period-reports.js" ":(exclude)LuongHAK_Offline/core/leave-reconciliation.js" ":(exclude)LuongHAK_Offline/core/smart-filter.js" ":(exclude)LuongHAK_Offline/core/reconcile.js" ":(exclude)LuongHAK_Offline/core/payroll-steps.js" ":(exclude)LuongHAK_Offline/core/permissions.js" ":(exclude)LuongHAK_Offline/core/workflow-approval.js" ":(exclude)LuongHAK_Offline/main/ipc-guard.js" ":(exclude)LuongHAK_Offline/core/access-mode.js" ":(exclude)LuongHAK_Offline/main/access-mode.js" ":(exclude)LuongHAK_Offline/core/production-attendance.js" ":(exclude)LuongHAK_Offline/core/benefits.js" ":(exclude)LuongHAK_Offline/core/benefits-rules.js" ":(exclude)LuongHAK_Offline/core/benefits-ledger.js" ":(exclude)LuongHAK_Offline/core/benefits-import.js" ":(exclude)LuongHAK_Offline/main/sqlite-store.js" ":(exclude)LuongHAK_Offline/main/sqlite-migrate.js" ":(exclude)LuongHAK_Offline/main/sqlite-changeset.js" ":(exclude)LuongHAK_Offline/main/sqlite-mirror.js" ":(exclude)LuongHAK_Offline/main/sqlite-storage.js" ":(exclude)LuongHAK_Offline/main/sqlite-selftest.js" ":(exclude)LuongHAK_Offline/main/year-job.js" ":(exclude)LuongHAK_Offline/core/reporting/total-row.js" ":(exclude)LuongHAK_Offline/core/reporting/report-filter.js" ":(exclude)LuongHAK_Offline/core/reporting/internal-payroll.js"
+        run: git diff --exit-code c389ef4ffcfd13a4f867cb070db2069314617dc7 -- LuongHAK_Offline/engine.js LuongHAK_Offline/hr.js LuongHAK_Offline/core LuongHAK_Offline/main LuongHAK_Offline/main.js LuongHAK_Offline/preload.js ":(exclude)LuongHAK_Offline/engine.js" ":(exclude)LuongHAK_Offline/hr.js" ":(exclude)LuongHAK_Offline/core/integrity.js" ":(exclude)LuongHAK_Offline/core/ocr-learning/rules.js" ":(exclude)LuongHAK_Offline/core/timesheet-parse.js" ":(exclude)LuongHAK_Offline/core/timesheet-ocr.js" ":(exclude)LuongHAK_Offline/core/page-rectify.js" ":(exclude)LuongHAK_Offline/main/write-policy.js" ":(exclude)LuongHAK_Offline/core/identity.js" ":(exclude)LuongHAK_Offline/main/umi-ocr.js" ":(exclude)LuongHAK_Offline/main/ocr-service.js" ":(exclude)LuongHAK_Offline/main/ocr-control.js" ":(exclude)LuongHAK_Offline/main/handwritten-digits.js" ":(exclude)LuongHAK_Offline/core/schema.js" ":(exclude)LuongHAK_Offline/main.js" ":(exclude)LuongHAK_Offline/preload.js" ":(exclude)LuongHAK_Offline/main/fullbackup.js" ":(exclude)LuongHAK_Offline/main/fullbackup-worker.js" ":(exclude)LuongHAK_Offline/main/restore.js" ":(exclude)LuongHAK_Offline/main/pdf.js" ":(exclude)LuongHAK_Offline/main/year-archive.js" ":(exclude)LuongHAK_Offline/main/year-archive-worker.js" ":(exclude)LuongHAK_Offline/main/year-archive-export.js" ":(exclude)LuongHAK_Offline/core/input-batch.js" ":(exclude)LuongHAK_Offline/core/bandam-entry.js" ":(exclude)LuongHAK_Offline/core/input-review.js" ":(exclude)LuongHAK_Offline/core/input-safety.js" ":(exclude)LuongHAK_Offline/core/repository.js" ":(exclude)LuongHAK_Offline/core/payroll-gate.js" ":(exclude)LuongHAK_Offline/core/production-carry.js" ":(exclude)LuongHAK_Offline/core/production-alloc.js" ":(exclude)LuongHAK_Offline/core/validate.js" ":(exclude)LuongHAK_Offline/core/payroll-close.js" ":(exclude)LuongHAK_Offline/main/payroll-gate.js" ":(exclude)LuongHAK_Offline/main/window-close.js" ":(exclude)LuongHAK_Offline/core/bh-report.js" ":(exclude)LuongHAK_Offline/core/pre-close-checklist.js" ":(exclude)LuongHAK_Offline/core/importer.js" ":(exclude)LuongHAK_Offline/core/reporting/payroll-reports.js" ":(exclude)LuongHAK_Offline/core/payment-ledger.js" ":(exclude)LuongHAK_Offline/core/reporting/ops-reports.js" ":(exclude)LuongHAK_Offline/core/reporting/report-html.js" ":(exclude)LuongHAK_Offline/core/reporting/period-reports.js" ":(exclude)LuongHAK_Offline/core/leave-reconciliation.js" ":(exclude)LuongHAK_Offline/core/smart-filter.js" ":(exclude)LuongHAK_Offline/core/reconcile.js" ":(exclude)LuongHAK_Offline/core/payroll-steps.js" ":(exclude)LuongHAK_Offline/core/permissions.js" ":(exclude)LuongHAK_Offline/core/workflow-approval.js" ":(exclude)LuongHAK_Offline/main/ipc-guard.js" ":(exclude)LuongHAK_Offline/core/access-mode.js" ":(exclude)LuongHAK_Offline/main/access-mode.js" ":(exclude)LuongHAK_Offline/core/production-attendance.js" ":(exclude)LuongHAK_Offline/core/benefits.js" ":(exclude)LuongHAK_Offline/core/benefits-rules.js" ":(exclude)LuongHAK_Offline/core/benefits-ledger.js" ":(exclude)LuongHAK_Offline/core/benefits-import.js" ":(exclude)LuongHAK_Offline/main/sqlite-store.js" ":(exclude)LuongHAK_Offline/main/sqlite-migrate.js" ":(exclude)LuongHAK_Offline/main/sqlite-changeset.js" ":(exclude)LuongHAK_Offline/main/sqlite-mirror.js" ":(exclude)LuongHAK_Offline/main/sqlite-storage.js" ":(exclude)LuongHAK_Offline/main/sqlite-selftest.js" ":(exclude)LuongHAK_Offline/main/year-job.js" ":(exclude)LuongHAK_Offline/core/reporting/total-row.js" ":(exclude)LuongHAK_Offline/core/reporting/report-filter.js" ":(exclude)LuongHAK_Offline/core/reporting/internal-payroll.js" ":(exclude)LuongHAK_Offline/main/license"
       - uses: actions/cache/restore@v6
         with:
           path: hak-project-memory.jsonl

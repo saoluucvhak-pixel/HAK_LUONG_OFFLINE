@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --bg: #f3f6fa; --card: #fff; --ink: #14202e; --muted: #5b6b7d; --line: #cfd8e3; --acc: #0b6e4f; --accInk: #fff; --err: #a4262c; --errBg: #fdecea; }
+@media (prefers-color-scheme: dark) { :root { --bg: #11181f; --card: #1a232d; --ink: #e8eef5; --muted: #9db0c2; --line: #33424f; --acc: #35b88a; --accInk: #07211a; --err: #ff8a8f; --errBg: #3a1d20; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 620px; margin: 0 auto; padding: 24px 20px 32px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 24px 0 8px; }
+.sub, .hint { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
+label { display: block; font-weight: 600; margin: 12px 0 4px; }
+textarea, input[type=file] { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--card); color: var(--ink); font: 13px/1.4 Consolas, "Courier New", monospace; resize: vertical; }
+code { font-family: Consolas, monospace; user-select: all; }
+.row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+button { min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+button.primary { background: var(--acc); color: var(--accInk); border-color: var(--acc); font-weight: 600; }
+button.ghost { background: transparent; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.note { margin-top: 12px; padding: 10px 12px; border-radius: 8px; }
+.note.err { background: var(--errBg); color: var(--err); border: 1px solid var(--err); }
+#copied { color: var(--acc); font-size: 13px; }

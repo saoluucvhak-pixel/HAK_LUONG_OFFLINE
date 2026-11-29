@@ -1,0 +1,81 @@
+# Cấp phép offline HAK v4 — Tinh Luong HAK
+
+Bàn giao cho HAK. Giao thức tham chiếu: `HAK_BAOCAONGAY` tag `installer-v2.6.0-16.1`
+(`desktop-app/licensing/LicenseProtocol.cs`, `Program.cs`, `HAK-CapPhep.html`). App này dùng **Electron (Node/JavaScript) trên Windows**,
+nên giao thức được viết lại bằng thư viện mật mã chuẩn của Node (`node:crypto`), không thêm thư viện ngoài.
+
+## Định danh app (gửi HAK thêm vào HTML quản trị dùng chung)
+
+| Mục | Giá trị |
+|---|---|
+| Tên hiển thị (`build.productName` trong `LuongHAK_Offline/package.json`) | `Tinh Luong HAK` |
+| Mã app | `com.hakgroup.luongoffline` |
+| Phiên bản mang chức năng | v2.1.39 |
+
+Cặp cần thêm vào `productNames` của HTML dùng chung: **`com.hakgroup.luongoffline` → `Tinh Luong HAK`**.
+(Bản HTML ở tag tham chiếu chưa có bảng `productNames`; nó chỉ nhận ra `com.hakgroup.baocaongay` để hiện ô công ty, còn mã app khác
+tự được cấp với cấu hình `{}` và hiện nguyên mã app ở dòng tóm tắt. Vì vậy **không cần sửa HTML để app này chạy được**;
+việc thêm cặp tên chỉ để hiển thị đẹp hơn. Repo này **không sửa** HTML dùng chung.)
+
+Cấu hình cấp kèm: app chỉ cần kích hoạt nên nhận tải trọng `{}` sau khi xác minh và giải mã. Không cần thêm trường nào vào HTML dùng chung.
+
+## Luồng người dùng
+
+1. **Setup (NSIS, cài có giao diện):** `build/installer.nsh` ghi dấu "cần phê duyệt" rồi chạy `Tinh Luong HAK.exe --hak-enroll-install`.
+   Cửa sổ kích hoạt hiện tên app, mã máy, mã yêu cầu `HAK4.…` và nút **Sao chép mã yêu cầu**. Người cài gửi mã cho HAK, dán `HAKA4.…` và chọn file `.haksetup`.
+   Thoát mã 0 = đã duyệt. Hủy hoặc lỗi → Setup báo, vẫn cài xong nhưng **app không mở** cho tới khi duyệt (dấu "cần phê duyệt" còn).
+   Cài lại (kể cả đè lên bản cũ) luôn sinh yêu cầu mới, dù giấy phép cũ còn hạn. Cài im lặng (`/S`, triển khai/CI) bỏ qua bước này; app vẫn tự chặn khi chưa có giấy phép.
+2. **Mở app (mọi lối: shortcut, exe, `electron .`, `Chay_LuongHAK.bat`):** `main.js` gọi `main/license/runtime.js` trước khi khởi tạo kho dữ liệu,
+   đăng ký IPC hay tạo cửa sổ làm việc. Chưa có giấy phép hợp lệ → chỉ mở cửa sổ kích hoạt; đóng cửa sổ = thoát.
+3. **Mỗi lần chạy** kiểm tra lại toàn bộ (cùng hàm với lúc kích hoạt): chữ ký file, mã app, **mã máy hiện tại**, hạn dùng, yêu cầu khớp, giải mã X25519/AES-GCM.
+   Chép giấy phép sang máy khác, sửa file lưu, hết hạn, đổi khóa người cấp đều bị chặn.
+
+Các bước nằm trong `main.js` (`app.whenReady`): tự kiểm SQLite/OCR của bản đóng gói chạy **trước** cổng (không mở dữ liệu, không có giao diện).
+
+## Giao thức (khớp bản tham chiếu)
+
+- Phiên yêu cầu: `nonce` 16 byte (`crypto.randomBytes`) + cặp X25519 mới (`crypto.generateKeyPairSync`).
+  Mã yêu cầu = `HAK4.` + Base64URL (không đệm) của JSON UTF-8 `{"product","machine","nonce","key"}` theo đúng thứ tự trường.
+- Mã máy: `SHA-256("hak-device-v1\n" + MachineGuid + "\n" + seri)[0..16]`, base64url. Windows: `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` (64-bit) +
+  seri bo mạch → UUID máy → seri đĩa 0 (PowerShell `Get-CimInstance`). Linux/macOS (chỉ phát triển/kiểm thử): `/etc/machine-id`, `IOPlatformUUID`.
+- Cần **cả hai**: mã `HAKA4.<chữ ký Ed25519 64 byte>` trên UTF-8 `"hak-unlock-v4\n" + mã HAK4. đầy đủ`, và file `.haksetup`
+  `{format:"haksetup-ed25519-v4", body, signature}` với chữ ký trên UTF-8 `"hak-setup-v4\n" + body` (body là chuỗi Base64URL gốc, không giải mã lại).
+- `body` = JSON `{request, issuedAt, expiresAt, ephemeral, iv, ciphertext}`; `request` phải đúng bằng mã yêu cầu còn chờ; `issuedAt ≤ now < expiresAt`.
+- Giải mã: X25519(khóa riêng phiên, `ephemeral`) → HKDF-SHA256 (salt = UTF-8 mã `HAK4.` đầy đủ, info = `hak-company-v4`, 32 byte) →
+  AES-256-GCM (iv 12 byte, AAD = UTF-8 mã `HAK4.` đầy đủ, thẻ 16 byte ở cuối `ciphertext`). Base64URL được kiểm nghiêm ngặt như bản tham chiếu.
+- Khóa công khai HAK nhúng ở `main/license/policy.json` (`x` của `HAK-PublicKey.jwk`); SHA-256 32 byte giải mã = `d30874bf…07b34a`,
+  được kiểm trong mã (`main/license/policy.js`) và CI. Bản phát hành **không** chấp nhận khóa nào khác.
+
+## Lưu trữ
+
+`%LOCALAPPDATA%\HAK\LuongOffline\license.haklic` (ngoài thư mục dữ liệu lương nên khôi phục/xóa dữ liệu không mang theo hay làm mất giấy phép),
+được bảo vệ bằng Electron `safeStorage` (DPAPI, gắn với người dùng Windows hiện tại). Nếu hệ điều hành không có kho bảo vệ thì **từ chối lưu** (không hạ xuống dạng rõ).
+Yêu cầu đang chờ duyệt lưu ở `pending.hakreq` (bảo vệ như trên, giữ 14 ngày để người dùng mở lại app trong lúc chờ HAK trả lời). Khóa riêng X25519 chỉ ở máy này, renderer không đọc được.
+Trong Setup, `install-pending` là dấu "cần phê duyệt".
+
+## Khóa thử và bản QA (không bao giờ lên bản phát hành)
+
+- Mã nguồn luôn giữ `policy.json` = bản phát hành. CI kiểm bằng `node scripts/license-policy.cjs --check` ở job `check` và trước khi dựng bản QA, rồi lại sau khi dựng.
+- Chạy từ mã nguồn (app **chưa** đóng gói): `HAK_LICENSE_TEST_PUBKEY` đặt khóa người cấp thử; `HAK_LICENSE_PROTECTOR=plain` dùng kho không mã hóa; `HAK_LICENSE_DIR` đổi thư mục lưu;
+  `HAK_LICENSE_MACHINE_OVERRIDE` (kèm khóa thử) mô phỏng máy khác. **Bản đóng gói bỏ qua toàn bộ các biến này** (có kiểm thử `license-packaged.cjs`).
+- `scripts/license-test-provision.cjs` cấp giấy phép thử cho chính máy kiểm thử để các bộ E2E cũ chạy được.
+- Bản **QA** của CI (`license-policy.cjs --qa`) mang khóa thử sinh mới mỗi lần, dựng ra `dist-qa/` chỉ để chạy bộ kiểm cài đặt đầy đủ; không tải lên, không phát hành.
+  Bản phát hành (`dist/`) dựng trước, được kiểm bằng `license-packaged.cjs` và băm SHA-256 trước/sau như trước đây.
+
+## Kiểm thử
+
+| Lệnh (trong `LuongHAK_Offline/`) | Nội dung |
+|---|---|
+| `node --test tests/unit/license-protocol.test.js tests/unit/license-service.test.js` | Giao thức, mã máy, chính sách khóa, từ chối (khóa lạ, sửa file/phản hồi, yêu cầu cũ, máy khác, mã app khác, hết hạn), dịch vụ lưu/kiểm lại, dấu cài lại |
+| `xvfb-run -a node tests/e2e/license.cjs` (Windows: không cần xvfb) | Electron thật: mở trực tiếp khi chưa kích hoạt, sao chép mã, kích hoạt qua giao diện, mở lại, đổi máy, sửa file giấy phép, Setup `--hak-enroll-install`, hết hạn |
+| `xvfb-run -a node tests/e2e/license-admin-html.cjs` | Liên thông với `HAK-CapPhep.html` thật (bản sao nguyên văn ở `tests/fixtures/hak-capphep/`) trên Chromium, bằng khóa thử tạo ngay trong HTML |
+| `node tests/e2e/license-packaged.cjs --exe <app đã đóng gói>` | Bản phát hành: chặn khi chưa kích hoạt, `policy.json` trong asar là bản phát hành, bỏ qua mọi biến thử |
+| `node tests/e2e/installed-setup.cjs --setup <Setup QA>` (CI, `HAK_QA_ISSUER_PEM`) | Cài thật NSIS, kích hoạt qua giao diện bằng DPAPI thật, lưu/đóng/mở, nâng cấp đè, gỡ |
+
+Các E2E cũ chạy với `eval "$(node scripts/license-test-provision.cjs)"` (CI tự làm bước này).
+
+## Giới hạn đã biết
+
+- App Electron không ký số; `policy.json` và mã nằm trong `app.asar` (không được ký/mã hóa). Người có quyền sửa file cài đặt có thể vá mã kiểm tra.
+  Cấp phép offline ở đây ngăn dùng nhầm, sao chép giữa máy và quá hạn; không phải DRM chống người có quyền quản trị máy.
+- Chưa chạy được trên máy Windows thật trong phiên phát triển này: xem phần "Cần HAK xác nhận" trong `docs/releases/v2.1.39.md`.

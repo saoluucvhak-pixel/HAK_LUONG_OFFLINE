@@ -1,6 +1,6 @@
 {
   "name": "luong-hak",
-  "version": "2.1.38",
+  "version": "2.1.39",
   "description": "Tính lương HAK - chạy offline",
   "main": "main.js",
   "author": "HAK",
@@ -67,6 +67,7 @@
       "installerHeaderIcon": "build/icon.ico",
       "uninstallDisplayName": "Tính Lương HAK ${version}",
       "runAfterFinish": true,
+      "include": "build/installer.nsh",
       "deleteAppDataOnUninstall": false
     },
     "artifactName": "TinhLuongHAK-V10.4-Setup-${version}.${ext}",

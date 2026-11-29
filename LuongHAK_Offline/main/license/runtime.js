@@ -1,0 +1,87 @@
+"use strict";
+// Lớp Electron của cấp phép: nạp chính sách + kho bảo vệ, kiểm tra trước khi mở app, và cửa sổ kích hoạt (cũng dùng cho Setup: --hak-enroll-install).
+const path = require("node:path");
+const { setImmediate } = require("node:timers");
+const policyLib = require("./policy");
+const machineLib = require("./machine");
+const storeLib = require("./store");
+const { createService } = require("./service");
+const P = require("./protocol");
+
+const pkg = require("../../package.json");
+const DISPLAY_NAME = (pkg.build && pkg.build.productName) || pkg.name;
+
+function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, platform }) {
+  const e = env || process.env, packaged = !!app.isPackaged;
+  const policy = policyLib.load({ packaged, env: e });
+  // Kiểm thử từ mã nguồn: cho phép bộ bảo vệ "plain" và ghi đè mã máy; bản đóng gói luôn dùng safeStorage + máy thật.
+  const testing = !packaged && (policy.source === "env-test-key" || e.HAK_LICENSE_TEST === "1");
+  const protector = testing && e.HAK_LICENSE_PROTECTOR === "plain" ? storeLib.plainProtector : storeLib.safeStorageProtector(safeStorage);
+  const machine = () => (testing && e.HAK_LICENSE_MACHINE_OVERRIDE) || machineLib.fingerprint();
+  const store = storeLib.createStore(storeLib.defaultDir(e, platform), protector);
+  const service = createService({ publicKey: policy.publicKey, store, machine });
+  const page = path.join(__dirname, "..", "..", "ui", "license.html");
+
+  function showActivation({ mode }) {
+    return new Promise((resolve) => {
+      let done = false;
+      const win = new BrowserWindow({
+        width: 680, height: 780, minWidth: 560, minHeight: 640, title: "Kích hoạt " + DISPLAY_NAME, backgroundColor: "#f3f6fa", autoHideMenuBar: true, show: false,
+        icon: path.join(__dirname, "..", "..", "ui", "icon.png"),
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js"), devTools: !packaged }
+      });
+      win.removeMenu();
+      win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      win.webContents.on("will-navigate", (ev) => ev.preventDefault());
+      const own = (ev) => ev.sender === win.webContents && !win.isDestroyed();
+      const finish = (result) => { if (done) return; done = true; for (const ch of ["state", "copy", "renew", "activate", "cancel"]) ipcMain.removeHandler("hak-license:" + ch); resolve(result); };
+      const request = (fresh) => service.request({ fresh });
+      let firstState = true; // Setup: yêu cầu mới ở lần mở cửa sổ đầu; tải lại trang không đổi mã đang chờ HAK duyệt
+      ipcMain.handle("hak-license:state", (ev) => {
+        if (!own(ev)) return null;
+        const fresh = mode === "install" && firstState; firstState = false;
+        try { return { name: DISPLAY_NAME, product: service.product, mode, qa: policy.qa, reason: service.status().reason || "", ...request(fresh) }; }
+        catch (err) { return { name: DISPLAY_NAME, product: service.product, mode, fatal: "Không tạo được mã yêu cầu trên máy này. " + (err && err.message || err) }; }
+      });
+      ipcMain.handle("hak-license:renew", (ev) => { if (!own(ev)) return null; try { return { ok: true, ...request(true) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+      ipcMain.handle("hak-license:copy", (ev, text) => {
+        if (!own(ev) || typeof text !== "string") return false;
+        // chỉ sao chép đúng mã yêu cầu hiện tại (renderer không dùng được làm kênh ghi clipboard tùy ý)
+        const pending = store.readPending();
+        if (!pending || text !== pending.session.wire) return false;
+        clipboard.writeText(text); return true;
+      });
+      ipcMain.handle("hak-license:activate", (ev, response, fileBase64) => {
+        if (!own(ev)) return { ok: false, error: "Nguồn không hợp lệ." };
+        try {
+          if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+          if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup do HAK cấp cho bản này.");
+          service.activate(response, Buffer.from(fileBase64, "base64"));
+          setImmediate(() => finish({ ok: true, close: () => { if (!win.isDestroyed()) win.destroy(); } }));
+          return { ok: true };
+        } catch (err) { return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không kích hoạt được: " + String(err && err.message || err) }; }
+      });
+      ipcMain.handle("hak-license:cancel", (ev) => { if (!own(ev)) return false; finish({ ok: false }); setImmediate(() => { if (!win.isDestroyed()) win.destroy(); }); return true; });
+      win.on("closed", () => { finish({ ok: false }); });
+      win.once("ready-to-show", () => win.show());
+      win.loadFile(page);
+    });
+  }
+
+  return {
+    policy, service, store, displayName: DISPLAY_NAME, product: service.product,
+    /** Cổng khởi động: đã kích hoạt hợp lệ → { ok:true }; chưa → mở cửa sổ kích hoạt cho tới khi thành công hoặc người dùng đóng. */
+    async ensure() {
+      const s = service.status();
+      if (s.ok) return { ok: true, config: s.config };
+      return showActivation({ mode: "gate" });
+    },
+    /** Setup (NSIS) gọi `app.exe --hak-enroll-install`: luôn yêu cầu phê duyệt mới, kể cả khi máy đã có giấy phép. Trả mã thoát 0/1. */
+    async enrollInstall() {
+      const r = await showActivation({ mode: "install" });
+      if (r.ok && r.close) r.close();
+      return r.ok ? 0 : 1;
+    }
+  };
+}
+module.exports = { create, DISPLAY_NAME };

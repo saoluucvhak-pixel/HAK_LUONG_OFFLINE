@@ -5,6 +5,7 @@
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), crypto = require("node:crypto"), cp = require("node:child_process");
 const { _electron } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { fixture } = require("../fixtures/production-carry");
+const licenseIssuer = require("../helpers/license-issuer");
 const { createStorage } = require("../../main/storage.js");
 const { DatabaseSync } = require("node:sqlite");
 const XLSX = require("../../xlsx.full.min.js");
@@ -27,10 +28,24 @@ async function waitFor(fn, ms, step) { const t0 = Date.now(); for (;;) { try { c
 const installedExe = (dir) => { const f = fs.existsSync(dir) ? fs.readdirSync(dir).find((n) => /\.exe$/i.test(n) && !/^uninstall/i.test(n)) : null; return f ? path.join(dir, f) : null; };
 const uninstaller = (dir) => { const f = fs.existsSync(dir) ? fs.readdirSync(dir).find((n) => /^uninstall.*\.exe$/i.test(n)) : null; return f ? path.join(dir, f) : null; };
 
+// Bản dựng QA (khóa thử, chỉ CI) cần giấy phép: màn kích hoạt hiện ra thì cấp phép bằng khóa người cấp thử (HAK_QA_ISSUER_PEM) qua chính giao diện — thử luôn kho bảo vệ thật (DPAPI) và bước mở lại.
+const QA_ISSUER = process.env.HAK_QA_ISSUER_PEM ? licenseIssuer.fromPem(fs.readFileSync(process.env.HAK_QA_ISSUER_PEM, "utf8")) : null;
+async function passLicense(app, w) {
+  if (!/license\.html$/.test(w.url())) return w;
+  if (!QA_ISSUER) throw new Error("App đòi kích hoạt nhưng không có HAK_QA_ISSUER_PEM (bản QA)");
+  await w.waitForSelector("#wire");
+  const out = licenseIssuer.issue(QA_ISSUER, await w.locator("#wire").inputValue());
+  await w.fill("#response", out.response);
+  await w.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(out.file) });
+  await w.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file.");
+  await w.click("#activate");
+  const t0 = Date.now();
+  for (;;) { const m = app.windows().find((x) => /index\.html$/.test(x.url())); if (m) return m; if (Date.now() - t0 > 60000) throw new Error("app không mở sau khi kích hoạt (QA)"); await sleep(500); }
+}
 async function launch(exe, dir, extraEnv) {
   const app = await _electron.launch({ executablePath: exe, args: [],
-    env: { ...process.env, HAK_USER_DATA: dir, HAK_DOWNLOAD_DIR: path.join(dir, "downloads"), HAK_NO_SHELL: "1", HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_STORAGE: "", ...extraEnv } });
-  const w = await app.firstWindow(), errs = [], dialogs = []; w.on("pageerror", (e) => errs.push(e.message)); w.on("dialog", (x) => { dialogs.push(x.message()); x.accept(); });
+    env: { ...process.env, HAK_USER_DATA: dir, HAK_LICENSE_DIR: dir + "-license", HAK_DOWNLOAD_DIR: path.join(dir, "downloads"), HAK_NO_SHELL: "1", HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_STORAGE: "", ...extraEnv } });
+  const w = await passLicense(app, await app.firstWindow()), errs = [], dialogs = []; w.on("pageerror", (e) => errs.push(e.message)); w.on("dialog", (x) => { dialogs.push(x.message()); x.accept(); });
   await w.waitForSelector("#main > *"); return { app, w, errs, dialogs };
 }
 async function launchRetry(exe, dir, extraEnv) { let last; for (let i = 0; i < 4; i++) { try { return await launch(exe, dir, extraEnv); } catch (e) { last = e; await sleep(3000); } } throw last; }

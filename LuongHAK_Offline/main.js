@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, shell, dialog } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, dialog, clipboard, safeStorage } = require("electron");
 const path = require("path");
 const os = require("os");
 const { createStorage } = require("./main/storage");
@@ -782,6 +782,19 @@ app.whenReady().then(() => {
     });
     return;
   }
+  // Cấp phép offline HAK v4: không mở dữ liệu, IPC hay cửa sổ làm việc khi chưa có giấy phép hợp lệ (kiểm tra lại chữ ký, mã app, mã máy, hạn dùng ở MỖI lần chạy).
+  // Setup (NSIS) gọi `--hak-enroll-install` để bắt kích hoạt ngay khi cài; lối mở trực tiếp (shortcut, exe, electron .) vẫn đi qua cùng cổng này.
+  let licenseRuntime;
+  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage }); }
+  catch (err) { dialog.showErrorBox("Cấp phép HAK", "Không khởi tạo được bộ kiểm tra giấy phép: " + String(err && err.message || err)); app.exit(1); return; }
+  if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }
+  licenseRuntime.ensure().then((gate) => {
+    if (!gate.ok) { app.quit(); return; }
+    boot();
+    if (gate.close) gate.close(); // đóng cửa sổ kích hoạt SAU khi cửa sổ làm việc đã mở (tránh window-all-closed)
+  }, (err) => { dialog.showErrorBox("Cấp phép HAK", String(err && err.message || err)); app.exit(1); });
+});
+function boot() {
   // Nguồn dữ liệu chính (từ v2.0.29): SQLite (data.sqlite); data.json là bản xuất dẫn xuất. HAK_STORAGE=json quay về kho data.json như các bản trước.
   // Nếu runtime không có node:sqlite thì dùng data.json (không mở SQLite hỏng/thiếu một cách âm thầm trên dữ liệu đã chuyển: xem sqlite-storage.js).
   storage = (() => {
@@ -804,7 +817,7 @@ app.whenReady().then(() => {
   createWindow();
   // Sao lưu định kỳ khi app đang mở (kiểm tra mỗi phút; chỉ sao lưu khi đến giờ VÀ dữ liệu đã đổi). HAK_SCHEDULE_TICK_MS: kiểm thử tự động
   require("timers").setInterval(() => { if(!yearBusy)storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
-});
+}
 app.on("before-quit", e => {if(yearBusy)e.preventDefault();});
 app.on("window-all-closed", () => app.quit());
 // Lịch sao lưu (α17): cửa sổ đã đóng (giao diện đã lưu lần cuối ở beforeunload) → sao lưu "khi-dong" nếu dữ liệu đã đổi.
