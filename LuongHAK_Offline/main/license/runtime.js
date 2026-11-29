@@ -8,8 +8,10 @@ const storeLib = require("./store");
 const { createService } = require("./service");
 const P = require("./protocol");
 
-const pkg = require("../../package.json");
-const DISPLAY_NAME = (pkg.build && pkg.build.productName) || pkg.name;
+// Tên hiển thị = build.productName trong package.json. KHÔNG đọc lúc chạy: electron-builder bỏ mục "build" khỏi package.json của bản đóng gói
+// (CI Windows đã bắt lỗi này: tiêu đề hiện "luong-hak"), và không đổi productName ở cấp gốc vì Electron dùng nó đặt thư mục dữ liệu người dùng.
+// Test tests/unit/license-service.test.js đối chiếu hằng số này với package.json.
+const DISPLAY_NAME = "Tinh Luong HAK";
 
 function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, platform }) {
   const e = env || process.env, packaged = !!app.isPackaged;

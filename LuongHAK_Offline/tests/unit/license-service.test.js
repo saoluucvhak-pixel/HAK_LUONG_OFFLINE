@@ -108,3 +108,9 @@ test("thư mục lưu: biến môi trường, Windows LocalAppData, mặc địn
   assert.equal(defaultDir({ LOCALAPPDATA: "C:\\U\\AppData\\Local" }, "win32"), path.join("C:\\U\\AppData\\Local", "HAK", "LuongOffline"));
   assert.ok(defaultDir({ XDG_DATA_HOME: "/d" }, "linux").endsWith(path.join("HAK", "LuongOffline")));
 });
+
+test("tên hiển thị trong màn kích hoạt khớp build.productName và mã app khớp giao thức", () => {
+  const pkg = require("../../package.json");
+  assert.equal(require("../../main/license/runtime").DISPLAY_NAME, pkg.build.productName);
+  assert.equal(P.PRODUCT, "com.hakgroup.luongoffline");
+});
