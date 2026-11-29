@@ -213,6 +213,8 @@ jobs:
         run: xvfb-run -a node tests/e2e/access-mode.cjs
       - name: Verify HAK offline license v4 (direct launch blocked, activation, reopen, refusals, Setup mode)
         run: xvfb-run -a node tests/e2e/license.cjs
+      - name: Verify admin password recovery by HAK license response (forgotten password, one-time, audit AUTH_RESET_BY_LICENSE)
+        run: xvfb-run -a node tests/e2e/license-reset.cjs
       - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)
         run: |
           npx playwright install --with-deps chromium
@@ -270,6 +272,8 @@ jobs:
         run: node scripts/license-test-provision.cjs --github-env
       - name: Verify HAK offline license v4 on Windows (real machine fingerprint, direct launch blocked, activation, reopen)
         run: node tests/e2e/license.cjs
+      - name: Verify admin password recovery by HAK license response on Windows
+        run: node tests/e2e/license-reset.cjs
       - name: Verify yearly archive lifecycle on synthetic records
         run: node tests/e2e/year-archive.cjs
         env:

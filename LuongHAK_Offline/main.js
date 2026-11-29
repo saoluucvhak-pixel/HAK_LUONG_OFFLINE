@@ -74,6 +74,7 @@ if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
 // Chỉ cho chạy 1 cửa sổ app: 2 bản cùng ghi 1 file dữ liệu sẽ ghi đè lẫn nhau.
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
+let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
 function registerIpc() {
   // Mọi lệnh đồng bộ (ipcMain.on) chỉ nhận từ đúng trang index.html của app; nguồn lạ nhận null/false, không chạm dữ liệu
   const _on = ipcMain.on.bind(ipcMain);
@@ -110,6 +111,9 @@ function registerIpc() {
       e.returnValue = { ok: true, recoveryCode: result.recoveryCode };
     } catch (err) { e.returnValue = fail(String(err.message || err)); }
   });
+  // Quên mật khẩu quản trị bằng phản hồi cấp phép HAK: kênh IPC riêng (main/license/reset-ipc.js), không qua store-save và không nằm trong danh sách lệnh có quyền.
+  require("./main/license/reset-ipc").register({ ipcMain, guard, reset: () => licenseRuntime.reset, storage: () => storage, accessMode: () => readAccessFromDisk().mode,
+    busy: () => syncWriteBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
   // V10.1: main tự xác minh mã khôi phục Admin, cấp phiên khôi phục ngắn hạn (1 tài khoản, 1 lần ghi) — policy chỉ chấp nhận đặt lại Admin khi có phiên này
   ipcMain.on("auth-recover", (e, code, name) => { try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
@@ -784,7 +788,6 @@ app.whenReady().then(() => {
   }
   // Cấp phép offline HAK v4: không mở dữ liệu, IPC hay cửa sổ làm việc khi chưa có giấy phép hợp lệ (kiểm tra lại chữ ký, mã app, mã máy, hạn dùng ở MỖI lần chạy).
   // Setup (NSIS) gọi `--hak-enroll-install` để bắt kích hoạt ngay khi cài; lối mở trực tiếp (shortcut, exe, electron .) vẫn đi qua cùng cổng này.
-  let licenseRuntime;
   try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage }); }
   catch (err) { dialog.showErrorBox("Cấp phép HAK", "Không khởi tạo được bộ kiểm tra giấy phép: " + String(err && err.message || err)); app.exit(1); return; }
   if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }

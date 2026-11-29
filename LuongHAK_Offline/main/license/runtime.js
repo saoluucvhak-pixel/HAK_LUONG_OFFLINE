@@ -6,6 +6,7 @@ const policyLib = require("./policy");
 const machineLib = require("./machine");
 const storeLib = require("./store");
 const { createService } = require("./service");
+const { createReset } = require("./reset");
 const P = require("./protocol");
 
 // Tên hiển thị = build.productName trong package.json. KHÔNG đọc lúc chạy: electron-builder bỏ mục "build" khỏi package.json của bản đóng gói
@@ -22,6 +23,8 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   const machine = () => (testing && e.HAK_LICENSE_MACHINE_OVERRIDE) || machineLib.fingerprint();
   const store = storeLib.createStore(storeLib.defaultDir(e, platform), protector);
   const service = createService({ publicKey: policy.publicKey, store, machine });
+  // Khôi phục mật khẩu quản trị: yêu cầu chờ lưu riêng, không lẫn với yêu cầu kích hoạt
+  const reset = createReset({ publicKey: policy.publicKey, store: storeLib.createStore(storeLib.defaultDir(e, platform), protector, { pending: "reset-pending.hakreq" }), machine });
   const page = path.join(__dirname, "..", "..", "ui", "license.html");
 
   function showActivation({ mode }) {
@@ -71,7 +74,7 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   }
 
   return {
-    policy, service, store, displayName: DISPLAY_NAME, product: service.product,
+    policy, service, store, reset, displayName: DISPLAY_NAME, product: service.product,
     /** Cổng khởi động: đã kích hoạt hợp lệ → { ok:true }; chưa → mở cửa sổ kích hoạt cho tới khi thành công hoặc người dùng đóng. */
     async ensure() {
       const s = service.status();

@@ -4,7 +4,7 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## [2.1.39] — 29/11/2026
-- **Cấp phép:** thêm khóa cấp phép offline HAK v4 (mã app `com.hakgroup.luongoffline`): app chỉ mở khi có mã phản hồi `HAKA4.` và file `.haksetup` hợp lệ cho đúng máy; Setup có bước kích hoạt. Không đổi công thức lương hay dữ liệu. Chi tiết: `docs/releases/v2.1.39.md`, `docs/LICENSING_HAK_V4.md`.
+- **Cấp phép:** thêm khóa cấp phép offline HAK v4 (mã app `com.hakgroup.luongoffline`): app chỉ mở khi có mã phản hồi `HAKA4.` và file `.haksetup` hợp lệ cho đúng máy; Setup có bước kích hoạt. Thêm "Quên mật khẩu quản trị" khôi phục bằng phản hồi cấp phép của HAK (dùng một lần, ghi nhật ký). Không đổi công thức lương hay dữ liệu. Chi tiết: `docs/releases/v2.1.39.md`, `docs/LICENSING_HAK_V4.md`.
 
 ## [2.1.38] — 27/11/2026
 - **Giao diện:** thêm Kính Sương, Kính Lục và Kính Đêm với ảnh rừng ngoại tuyến. Bộ chọn nhanh đồng bộ với Cài đặt → Giao diện.

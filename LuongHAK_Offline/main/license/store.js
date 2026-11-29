@@ -14,8 +14,8 @@ function defaultDir(env, platform) {
   return path.join(e.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "HAK", "LuongOffline");
 }
 
-function createStore(dir, protector) {
-  const licenseFile = path.join(dir, "license.haklic"), pendingFile = path.join(dir, "pending.hakreq"), markerFile = path.join(dir, "install-pending");
+function createStore(dir, protector, files) {
+  const licenseFile = path.join(dir, "license.haklic"), pendingFile = path.join(dir, (files && files.pending) || "pending.hakreq"), markerFile = path.join(dir, "install-pending");
   function write(file, value) {
     fs.mkdirSync(dir, { recursive: true });
     const tmp = path.join(dir, "." + crypto.randomBytes(6).toString("hex") + ".tmp");

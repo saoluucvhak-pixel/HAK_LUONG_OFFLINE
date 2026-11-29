@@ -46,6 +46,21 @@ Các bước nằm trong `main.js` (`app.whenReady`): tự kiểm SQLite/OCR c�
 - Khóa công khai HAK nhúng ở `main/license/policy.json` (`x` của `HAK-PublicKey.jwk`); SHA-256 32 byte giải mã = `d30874bf…07b34a`,
   được kiểm trong mã (`main/license/policy.js`) và CI. Bản phát hành **không** chấp nhận khóa nào khác.
 
+## Quên mật khẩu quản trị (khôi phục bằng phản hồi của HAK)
+
+Dành cho trường hợp bật đăng nhập (nhiều tài khoản từ bản cũ, hoặc một tài khoản) mà quên mật khẩu Admin và không còn mã khôi phục.
+
+1. Màn đăng nhập có nút **Quên mật khẩu quản trị (HAK phục hồi)…** (chỉ hiện khi đang dùng đăng nhập; chế độ một người dùng trực tiếp không có màn này).
+2. Mỗi lần bấm hiện một mã yêu cầu `HAK4.` **mới** (nonce và khóa X25519 mới, lưu riêng ở `reset-pending.hakreq`, không lẫn với yêu cầu kích hoạt). Người dùng gửi mã cho HAK.
+3. HAK cấp `HAKA4.…` và file `.haksetup` **như bình thường bằng HTML dùng chung, không phải sửa HTML**.
+4. Người dùng nhập `HAKA4`, chọn file, gõ tên Admin cần đặt lại và mật khẩu mới. Tiến trình chính xác minh bằng đúng bộ kiểm tra cấp phép (chữ ký HAK, yêu cầu còn chờ, đúng app và máy, còn hạn, giải mã), rồi đặt mật khẩu mới:
+   tài khoản và dữ liệu giữ nguyên, tài khoản bị khóa được mở, bỏ cờ "phải đổi mật khẩu", nhật ký ghi `AUTH_RESET_BY_LICENSE` (người thực hiện `#license`, không ghi mật khẩu).
+5. Quyền đặt lại dùng **một lần**: yêu cầu chờ bị xóa ngay khi xác minh xong; phản hồi cũ không dùng lại được. Đầu vào sai (tên không phải Admin, mật khẩu yếu/không khớp) bị từ chối **trước** khi dùng quyền; phản hồi sai không xóa yêu cầu chờ. Sai 5 lần khóa 30 giây; mã yêu cầu quá 3 ngày phải tạo mới.
+6. Kênh riêng, không qua kênh lưu dữ liệu chung: `hakReset.request/apply` (preload) → `hak-reset:request/apply` (`ipcMain.handle`) → `main/license/reset.js`. Renderer không gửi được dữ liệu người dùng; main tự đọc, sửa và ghi.
+   Chỉ nhận từ trang `index.html` của app. Chế độ một tài khoản chỉ đặt lại được tài khoản chủ.
+
+Mã app dùng cho yêu cầu này vẫn là `com.hakgroup.luongoffline` (HAK thấy cùng mã app và mã máy; HAK nên xác minh danh tính người yêu cầu trước khi cấp, vì phản hồi này đặt lại quyền Admin).
+
 ## Lưu trữ
 
 `%LOCALAPPDATA%\HAK\LuongOffline\license.haklic` (ngoài thư mục dữ liệu lương nên khôi phục/xóa dữ liệu không mang theo hay làm mất giấy phép),
@@ -69,6 +84,7 @@ Trong Setup, `install-pending` là dấu "cần phê duyệt".
 | `node --test tests/unit/license-protocol.test.js tests/unit/license-service.test.js` | Giao thức, mã máy, chính sách khóa, từ chối (khóa lạ, sửa file/phản hồi, yêu cầu cũ, máy khác, mã app khác, hết hạn), dịch vụ lưu/kiểm lại, dấu cài lại |
 | `xvfb-run -a node tests/e2e/license.cjs` (Windows: không cần xvfb) | Electron thật: mở trực tiếp khi chưa kích hoạt, sao chép mã, kích hoạt qua giao diện, mở lại, đổi máy, sửa file giấy phép, Setup `--hak-enroll-install`, hết hạn |
 | `xvfb-run -a node tests/e2e/license-admin-html.cjs` | Liên thông với `HAK-CapPhep.html` thật (bản sao nguyên văn ở `tests/fixtures/hak-capphep/`) trên Chromium, bằng khóa thử tạo ngay trong HTML |
+| `xvfb-run -a node tests/e2e/license-reset.cjs`, `node --test tests/unit/license-reset.test.js` | Quên mật khẩu quản trị: yêu cầu mới mỗi lần, từ chối phản hồi sai, đặt lại, mở khóa, nhật ký, dùng một lần |
 | `node tests/e2e/license-packaged.cjs --exe <app đã đóng gói>` | Bản phát hành: chặn khi chưa kích hoạt, `policy.json` trong asar là bản phát hành, bỏ qua mọi biến thử |
 | `node tests/e2e/installed-setup.cjs --setup <Setup QA>` (CI, `HAK_QA_ISSUER_PEM`) | Cài thật NSIS, kích hoạt qua giao diện bằng DPAPI thật, lưu/đóng/mở, nâng cấp đè, gỡ |
 
