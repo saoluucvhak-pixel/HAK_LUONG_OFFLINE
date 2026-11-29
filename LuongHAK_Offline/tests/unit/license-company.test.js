@@ -26,7 +26,7 @@ test("parse: đủ trường → hồ sơ theo tên cột của app; {} hoặc r
 
 test("parse: từ chối thiếu tên/mã, sai kiểu, ký tự điều khiển, quá dài, mã sai định dạng", () => {
   assert.match(C.parse({ MaCty: "HAKQN" }).error, /tên công ty/);
-  assert.match(C.parse({ TenCty: "A" }).error, /mã công ty/);
+  assert.match(C.parse({ TenCty: "A" }).error, /mã số thuế/);
   assert.match(C.parse({ ...FULL, MST: "" }).error, /mã số thuế/);
   assert.match(C.parse({ ...FULL, MST: 123 }).error, /MST/);
   assert.match(C.parse({ ...FULL, DiaChi: "a\nb" }).error, /ký tự không hợp lệ/);
@@ -143,4 +143,29 @@ test("mstEqual/mstConflict: bỏ dấu cách/chấm/gạch, không phân biệt 
 test("nhật ký đồng bộ ghi MST cũ → mới khi MST đổi", () => {
   const r = C.apply(dbWith({ "Mã công ty": "HAKQN", "Mã số thuế": "111" }), C.parse(FULL).profile);
   assert.match(r.next.auditlog.at(-1).chiTiet, /MST 111 → 4000123456/);
+});
+
+test("MaCty tùy chọn (HTML cấp phép dùng chung không có ô này): tự suy ra từ MST, ổn định giữa các cách viết MST", () => {
+  const h = { TenCty: "Công ty A", DiaChi: "x", MST: "4000123456", SDT: "", DiaChiThuMua: "", MaHS: "", NhaMay: "", PhieuCan: "", DNTT: "", HDNCC: "", Hosokeo: "", XuatHang: "" };
+  const r = C.parse(h);
+  assert.equal(r.ok, true); assert.equal(r.profile["Mã công ty"], "C4000123456");
+  assert.equal(r.profile["Người đại diện pháp luật"], "");
+  assert.equal(C.parse({ ...h, MST: "4000 123 456" }).profile["Mã công ty"], "C4000123456");
+  assert.equal(C.parse({ ...h, MST: "4000123456-001" }).profile["Mã công ty"], "C4000123456");
+  assert.equal(C.parse({ ...h, MaCty: "HAKQN" }).profile["Mã công ty"], "HAKQN", "có MaCty thì dùng MaCty");
+  assert.match(C.parse({ ...h, MST: "" }).error, /mã số thuế/, "MST vẫn bắt buộc");
+  assert.match(C.deriveCode("ABC-1"), /^[A-Za-z0-9_-]{2,20}$/);
+  assert.ok(C.deriveCode("1".repeat(40)).length <= 20);
+});
+
+test("trường trùng theo giấy phép, trường còn lại sửa tay: chỉ đè trường giấy phép CÓ giá trị, không xóa trường người dùng đã nhập tay", () => {
+  const p = C.parse({ TenCty: "Công ty A", DiaChi: "Địa chỉ mới", MST: "4000123456", SDT: "" }).profile;
+  assert.deepEqual(C.lockedFields(p).sort(), ["Mã số thuế", "Tên công ty", "Địa chỉ"].sort(), "SĐT trống và người đại diện không có → không khóa");
+  const db = dbWith({ "Mã công ty": "X", "Tên công ty": "Tên tay", "Địa chỉ": "Cũ", "Số điện thoại": "0901 tay", "Người đại diện pháp luật": "Gõ tay" });
+  const r = C.apply(db, p).next.congty[0];
+  assert.equal(r["Tên công ty"], "Công ty A"); assert.equal(r["Địa chỉ"], "Địa chỉ mới"); assert.equal(r["Mã số thuế"], "4000123456");
+  assert.equal(r["Số điện thoại"], "0901 tay", "giấy phép không có SĐT → giữ SĐT gõ tay");
+  assert.equal(r["Người đại diện pháp luật"], "Gõ tay", "người đại diện không thuộc giấy phép → giữ");
+  assert.deepEqual(C.lockedFields(null), []);
+  assert.deepEqual(C.lockedFields(C.parse(FULL).profile).length, 5, "giấy phép đủ trường → khóa cả 5");
 });

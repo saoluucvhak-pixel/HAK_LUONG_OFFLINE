@@ -10,7 +10,8 @@ function info({ service, machine, displayName, now }) {
   return {
     ok: true, name: displayName, product: service.product, machine: machine(),
     issuedAt: s.issuedAt, expiresAt: s.expiresAt, daysLeft: Math.max(0, Math.ceil((s.expiresAt - t) / 86400)),
-    company: parsed.ok ? parsed.profile : null
+    company: parsed.ok ? parsed.profile : null,
+    locked: parsed.ok ? company.lockedFields(parsed.profile) : []
   };
 }
 module.exports = { info };

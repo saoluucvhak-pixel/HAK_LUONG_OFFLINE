@@ -8,7 +8,7 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
 const { _electron, chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 const HTML = path.resolve(__dirname, "../fixtures/hak-capphep/HAK-CapPhep.html");
-const PINNED_SHA256 = "d064dcfd6ae2b1d01cf512d22feb14e94f16923d03a8bb75a508f2f2a6f05127";
+const PINNED_SHA256 = "c6137861d324f33d7cc4b610c54c9a33425e1809606ad4d01a90dd3649f94713";
 const appPath = path.resolve(__dirname, "../..");
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), "hak-admin-" + n + "-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +39,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (await admin.locator("#unlockIssuerPassword").isVisible()) await admin.fill("#unlockIssuerPassword", "MatKhauThu-HAK-2026"); // khóa vừa tạo đã mở sẵn trong phiên
   await admin.fill("#requestCode", wire);
   assert.match(await admin.locator("#requestSummary").innerText(), /com\.hakgroup\.luongoffline/);
-  assert.equal(await admin.locator("#companyDetails").isHidden(), true, "app không phải Báo cáo ngày → HTML không đòi thông tin công ty (cấu hình {})");
+  // HTML hiện hành (bản "mọi app"): mọi app đều nhận thông tin công ty trong .haksetup; tên công ty bắt buộc, MST để app đối chiếu dữ liệu
+  assert.equal(await admin.locator("#companyDetails").isVisible(), true);
+  await admin.locator("#companyDetails summary").click();
+  for (const [k, v] of Object.entries({ TenCty: "Công ty TNHH HAK Thử", DiaChi: "1 Đường A", MST: "4000123456", SDT: "0235123456", NhaMay: "Nhà máy A" })) await admin.fill("#" + k, v); // HTML đòi đủ các ô này cho mọi app
   const [download] = await Promise.all([admin.waitForEvent("download"), admin.click('#issueForm button[type=submit]')]);
   assert.equal(download.suggestedFilename(), "HAK-CaiDat.haksetup");
   const file = fs.readFileSync(await download.path(), "utf8");

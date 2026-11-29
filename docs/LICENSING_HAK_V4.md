@@ -50,13 +50,26 @@ Các bước nằm trong `main.js` (`app.whenReady`): tự kiểm SQLite/OCR c�
 
 Thông tin công ty do HAK cấp trong giấy phép (tải trọng cấu hình của `.haksetup`, đã ký và mã hóa), không nhập tay trong app. Đổi thông tin ⇒ HAK sửa trong HTML quản trị rồi **cấp lại mã `HAKA4` và file `.haksetup`**.
 
-Tải trọng (phẳng, trùng tên với Báo cáo ngày ở phần chung): `{"TenCty","MaCty","DiaChi","MST","SDT","NguoiDaiDien"}`. Bắt buộc `TenCty`, `MaCty` (2–20 ký tự: chữ không dấu, số, `_`, `-`) và `MST`; còn lại tùy chọn, tối đa 300/40/40/200 ký tự, không ký tự điều khiển. Trường lạ bị bỏ qua. Giấy phép đã cấp với `{}` (chưa có công ty) vẫn chạy: app cho nhập tay như trước và nhắc xin HAK cấp lại.
+Tải trọng là các trường công ty mà HTML cấp phép dùng chung gửi cho **mọi app** (bản `HAK-CapPhep-MoiApp_1`): `TenCty`, `DiaChi`, `MST`, `SDT`, `NhaMay` và các trường riêng của Báo cáo ngày (`DiaChiThuMua`, `MaHS`, link Google Sheets…). HTML đòi đủ tên, địa chỉ, **MST đúng định dạng** (10 số hoặc 10 số-3 số chi nhánh; HTML chuẩn hóa), SĐT, nhà máy trước khi cấp. App chỉ dùng các trường trùng với hồ sơ công ty của app và bỏ qua phần còn lại. App cũng đọc `MaCty` và `NguoiDaiDien` nếu HAK thêm vào HTML sau này.
+
+| Trường trong giấy phép (HTML) | Trường hồ sơ công ty trong app | Khi giấy phép có giá trị |
+|---|---|---|
+| `TenCty` | Tên công ty | **Lấy theo giấy phép, khóa sửa** |
+| `DiaChi` | Địa chỉ | Lấy theo giấy phép, khóa |
+| `MST` | Mã số thuế | Lấy theo giấy phép, khóa; dùng đối chiếu khi cập nhật và khi phục hồi mật khẩu |
+| `SDT` | Số điện thoại | Lấy theo giấy phép, khóa |
+| `NguoiDaiDien` (nếu có) | Người đại diện pháp luật | Lấy theo giấy phép, khóa; nếu giấy phép không có thì **sửa tay, lưu tay** |
+| `MaCty` (nếu có) hoặc suy ra từ MST (`C` + 10 số MST) | Mã công ty | Gắn vào dữ liệu: chỉ điền khi hồ sơ chưa có mã, không đè mã đang dùng |
+| `NhaMay`, `DiaChiThuMua`, `MaHS`, link Google Sheets… | (không có trong app) | Bỏ qua |
+| (không thuộc giấy phép) | Các mục khác của hồ sơ công ty (ví dụ Quy chế tính lương) | Sửa tay, lưu tay như bình thường |
+
+Bắt buộc `TenCty` và `MST`; `MaCty` tùy chọn (HTML không có ô này); độ dài tối đa 200/300/40/40/200, không ký tự điều khiển. Giấy phép đã cấp với `{}` (chưa có công ty) vẫn chạy: nhập tay như trước và nhắc xin HAK cấp lại.
 
 Cách app dùng (`main/license/company.js`):
 - **Thiết lập ban đầu:** hồ sơ công ty tạo từ giấy phép, không còn ô nhập tên/mã.
-- **Mỗi lần mở app** và **sau khi cập nhật giấy phép:** đồng bộ vào hồ sơ công ty (đè tên, địa chỉ, MST, SĐT, người đại diện), giữ trường ngoài giấy phép (ví dụ Quy chế tính lương). Ghi nhật ký `COMPANY_SYNC_BY_LICENSE`.
+- **Mỗi lần mở app** và **sau khi cập nhật giấy phép:** đồng bộ vào hồ sơ công ty: **chỉ đè các trường trùng mà giấy phép có giá trị** (tên, địa chỉ, MST, SĐT, người đại diện nếu có); trường giấy phép để trống hoặc không có và các mục khác (ví dụ Quy chế tính lương) giữ nguyên, người dùng sửa tay và lưu tay. Ghi nhật ký `COMPANY_SYNC_BY_LICENSE`.
 - **Mã công ty** gắn vào từng dòng dữ liệu (`core/company-id.js`), nên chỉ được điền khi hồ sơ chưa có mã; nếu giấy phép đổi mã khác mã đang dùng, app giữ mã dữ liệu và báo lệch trong Hồ sơ công ty.
-- **Giao diện:** Công ty & Sao lưu → *Hồ sơ công ty* chỉ xem, ghi rõ do HAK cấp; *Giấy phép* hiện ứng dụng, mã máy, hạn dùng (cảnh báo khi còn ≤ 30 ngày), thông tin công ty và nút **Cập nhật giấy phép…**.
+- **Giao diện:** Công ty & Sao lưu → *Hồ sơ công ty*: mục trùng giấy phép hiện 🔒 chỉ xem (đổi thì HAK cấp lại mã và file), mục còn lại sửa tay và lưu bằng nút *Lưu hồ sơ công ty*; *Giấy phép* hiện ứng dụng, mã máy, hạn dùng (cảnh báo khi còn ≤ 30 ngày), thông tin công ty và nút **Cập nhật giấy phép…**.
 - **Cập nhật giấy phép trong app** (quyền `system.admin`, kênh `hak-license-update:*`): yêu cầu `HAK4.` mới → HAK cấp → nạp `HAKA4` + `.haksetup`. Giấy phép cũ giữ nguyên cho tới khi bản mới hợp lệ (chữ ký, đúng app và máy, còn hạn, thông tin công ty đúng định dạng).
 - Sửa tay file dữ liệu để đổi thông tin công ty sẽ bị giấy phép đè lại ở lần mở app tiếp theo.
 
@@ -73,12 +86,11 @@ Setup (cài có giao diện) có thêm trang **chọn cách cài** (`build/insta
 
 So khớp MST bỏ dấu cách/chấm/gạch, không phân biệt hoa thường; MST 13 số (chi nhánh, ví dụ `0123456789-001`) so theo 10 số đầu của doanh nghiệp. Đọc MST của dữ liệu: qua kho đang mở khi app chạy; trước khi app khởi động (Setup, kích hoạt) đọc chỉ-đọc `data.sqlite` hoặc `data.json` (`main/license/data-probe.js`, không ghi, không tạo file).
 
-### Thay đổi đề xuất cho HTML quản trị dùng chung (HAK cập nhật)
-Repo này **không sửa** HTML dùng chung. Bản đề xuất nằm ở `docs/hak-capphep/HAK-CapPhep.TinhLuong.html` (diff: `HAK-CapPhep.TinhLuong.diff`, dựa trên `HAK-CapPhep_28012026…html`, SHA-256 `d064dcfd…f05127`). Chỉ **thêm**, không đổi đường Báo cáo ngày:
-1. Khi mã yêu cầu thuộc `com.hakgroup.luongoffline`: hiện khối *Thông tin công ty của Tinh Luong HAK* (6 ô) và danh sách công ty đã lưu riêng (`localStorage` khóa `hak-luong-company-profiles-v1`, không lẫn danh sách Báo cáo ngày).
-2. Khi tạo file: kiểm tra (tên, mã công ty, mã số thuế bắt buộc; mã đúng định dạng; độ dài) rồi đưa 6 trường vào tải trọng mã hóa.
-3. Một câu hướng dẫn thêm trong phần *Cấp phép cho một máy*.
-Kiểm thử liên thông bản đề xuất: `tests/e2e/license-admin-html-company.cjs`.
+### HTML quản trị dùng chung
+
+App này dùng nguyên **HTML hiện hành của HAK** (bản `HAK-CapPhep-MoiApp_1`, nguyên văn ở `tests/fixtures/hak-capphep/`, SHA-256 `c6137861…f94713`); **không cần sửa HTML** và repo này không sửa HTML dùng chung. Đã liên thông bằng `tests/e2e/license-admin-html*.cjs`. Hai điểm HAK nên biết:
+1. HTML không có ô *Mã công ty*: app tự suy ra `C` + 10 số MST (ổn định giữa các lần cấp lại). Muốn mã thân thiện (ví dụ `HAKQN`) thì thêm ô `MaCty` và `NguoiDaiDien` vào `companyFields` của HTML; app tự nhận.
+2. Cặp mã app → tên hiển thị `com.hakgroup.luongoffline` → `Tinh Luong HAK` (HTML hiện chưa có bảng tên, không bắt buộc).
 
 ## Quên mật khẩu quản trị (khôi phục bằng phản hồi của HAK)
 
@@ -119,7 +131,7 @@ Trong Setup, `install-pending` là dấu "cần phê duyệt".
 | `xvfb-run -a node tests/e2e/license.cjs` (Windows: không cần xvfb) | Electron thật: mở trực tiếp khi chưa kích hoạt, sao chép mã, kích hoạt qua giao diện, mở lại, đổi máy, sửa file giấy phép, Setup `--hak-enroll-install`, hết hạn |
 | `xvfb-run -a node tests/e2e/license-admin-html.cjs` | Liên thông với `HAK-CapPhep.html` thật (bản sao nguyên văn ở `tests/fixtures/hak-capphep/`) trên Chromium, bằng khóa thử tạo ngay trong HTML |
 | `xvfb-run -a node tests/e2e/license-company.cjs`, `node --test tests/unit/license-company.test.js tests/unit/license-data-probe.test.js` | Công ty trong giấy phép: thiết lập, đồng bộ mỗi lần mở, khóa sửa, giữ mã công ty, cập nhật giấy phép trong app, giấy phép cũ `{}`; Setup Cài mới/Cập nhật và đối chiếu mã số thuế; chống chỉnh lùi đồng hồ |
-| `xvfb-run -a node tests/e2e/license-admin-html-company.cjs` | Liên thông bản HTML đề xuất có công ty; đường Báo cáo ngày không đổi |
+| `xvfb-run -a node tests/e2e/license-admin-html-company.cjs` | Liên thông HTML hiện hành: đòi đủ thông tin và MST, cấp công ty, app kích hoạt và suy ra mã công ty, cập nhật khi đổi địa chỉ, từ chối MST khác; đường Báo cáo ngày không đổi |
 | `xvfb-run -a node tests/e2e/license-reset.cjs`, `node --test tests/unit/license-reset.test.js` | Quên mật khẩu quản trị: yêu cầu mới mỗi lần, từ chối phản hồi sai, đặt lại, mở khóa, nhật ký, dùng một lần |
 | `node tests/e2e/license-packaged.cjs --exe <app đã đóng gói>` | Bản phát hành: chặn khi chưa kích hoạt, `policy.json` trong asar là bản phát hành, bỏ qua mọi biến thử |
 | `node tests/e2e/installed-setup.cjs --setup <Setup QA>` (CI, `HAK_QA_ISSUER_PEM`) | Cài thật NSIS, kích hoạt qua giao diện bằng DPAPI thật, lưu/đóng/mở, nâng cấp đè, gỡ |

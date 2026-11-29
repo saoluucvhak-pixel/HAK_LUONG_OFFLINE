@@ -49,9 +49,9 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
 
   // 2. Màn Hồ sơ công ty chỉ xem + thẻ Giấy phép
   await openCompanyTab(h.page, "ct");
-  assert.equal(await h.page.locator("[data-company-card] button").count(), 0, "không có nút Lưu khi công ty theo giấy phép");
+  assert.equal(await h.page.locator("[data-company-card] button").count(), 0, "giấy phép có đủ 5 trường → không còn trường nào sửa tay → không có nút Lưu");
   assert.equal(await h.page.locator('[data-license-value="Tên công ty"]').innerText(), CO1.TenCty);
-  assert.match(await h.page.locator("[data-company-card]").innerText(), /do HAK cấp trong giấy phép/);
+  assert.match(await h.page.locator("[data-company-card]").innerText(), /lấy theo giấy phép HAK/);
   await h.page.locator('[data-sl-tab="gp"]').click();
   const card = await h.page.locator("[data-license-card]").innerText();
   assert.match(card, /com\.hakgroup\.luongoffline/); assert.match(card, /còn 20 ngày|còn 19 ngày/); assert.match(card, /HAKQN/);
@@ -194,5 +194,37 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   await (await workWindow(g.app)).waitForSelector("#main > *");
   await close(g);
   ok("Mở thẳng app khi chưa có dấu Setup: đối chiếu MST như cập nhật; máy chưa có dữ liệu thì nhận");
+
+  // 7. Trường trùng với giấy phép thì lấy theo giấy phép và khóa; trường còn lại sửa tay, lưu tay (và giữ qua các lần mở app)
+  LIC = tmp("lic8"); DATA = tmp("data8");
+  provision(LIC, { TenCty: "Công ty TNHH HAK Quảng Nam", DiaChi: "1 Đường A, Quảng Nam", MST: "4000123456", SDT: "0235 123 456" }); // như HTML cấp phép: không có người đại diện
+  fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "PART-FIXTURE" }], auditlog: [],
+    congty: [{ "Mã công ty": "C4000123456", "Tên công ty": "Tên gõ tay", "Địa chỉ": "Sai", "Số điện thoại": "0900 tay", "Người đại diện pháp luật": "Gõ tay cũ" }] }));
+  h = await launch(LIC, DATA);
+  await h.page.locator("[data-access-skip]").click();
+  await h.page.waitForSelector("#nav button[data-k=home]");
+  await openCompanyTab(h.page, "ct");
+  for (const k of ["Tên công ty", "Địa chỉ", "Mã số thuế", "Số điện thoại"]) {
+    assert.equal(await h.page.locator('[data-company-card] [data-locked="1"][data-k="' + k + '"]').count(), 1, k + " bị khóa");
+    assert.equal(await h.page.locator('[data-company-card] [data-editable] [data-k="' + k + '"]').count(), 0, k + " không có ô nhập");
+  }
+  assert.equal(await h.page.locator('[data-company-card] [data-license-value="Địa chỉ"]').innerText(), "1 Đường A, Quảng Nam");
+  assert.equal(await h.page.locator('[data-company-card] [data-license-value="Số điện thoại"]').innerText(), "0235 123 456", "SĐT theo giấy phép, đè SĐT gõ tay");
+  const rep = h.page.locator('[data-company-card] [data-editable] [data-k="Người đại diện pháp luật"] input');
+  assert.equal(await rep.count(), 1, "người đại diện không thuộc giấy phép → sửa tay");
+  assert.equal(await rep.inputValue(), "Gõ tay cũ");
+  await rep.fill("Nguyễn Văn Tay");
+  await h.page.getByRole("button", { name: /Lưu hồ sơ công ty/ }).click();
+  await sleep(700);
+  data = await load(h.page);
+  assert.equal(data.congty[0]["Người đại diện pháp luật"], "Nguyễn Văn Tay");
+  assert.equal(data.congty[0]["Địa chỉ"], "1 Đường A, Quảng Nam"); assert.equal(data.congty[0]["Số điện thoại"], "0235 123 456");
+  await close(h);
+  h = await launch(LIC, DATA);
+  data = await load(h.page);
+  assert.equal(data.congty[0]["Người đại diện pháp luật"], "Nguyễn Văn Tay", "mở lại app: trường sửa tay được giữ, không bị giấy phép đè");
+  assert.equal(data.congty[0]["Tên công ty"], "Công ty TNHH HAK Quảng Nam");
+  ok("Trường trùng giấy phép (tên, địa chỉ, MST, SĐT) lấy theo giấy phép và khóa; trường còn lại (người đại diện) sửa tay, lưu tay, giữ qua lần mở app");
+  await close(h);
   process.exit(0);
 })().catch((e) => { console.error("FAIL", e && e.stack || e); process.exit(1); });
