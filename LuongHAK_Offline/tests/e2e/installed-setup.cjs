@@ -235,10 +235,18 @@ async function verifyInstalledData(exe, dir) {
     ok("Cài bản trước đã phát hành (để thử nâng cấp đè)", !!exeB0, "exit=" + rp.status);
     if (exeB0) {
       lastDir = B; await sleep(3000); killAll();
-      const d2 = freshData(); let p = await launchRetry(exeB0, d2.D); await login(p.w);
-      const closed2 = await closeAll(p.app); diag("sau đóng bản trước (app.close " + (closed2 ? "ok" : "KHÔNG ok") + ")", d2.D);
-      const n1 = fs.existsSync(path.join(d2.D, "data.sqlite")) ? tblCount(d2.D, "auditlog") : -1;
-      ok("Bản trước đã lưu hồ sơ của nó (nhật ký ≥ 1, dữ liệu SQLite)", n1 >= 1, "auditlog=" + n1);
+      // Bản trước từ v2.1.39 có cổng cấp phép với khóa HAK thật: CI không kích hoạt được nên không chạy bản trước, dùng dữ liệu JSON dựng sẵn (bản mới nâng cấp lên SQLite như cài mới).
+      const prevLicensed = (() => { try { return require("@electron/asar").listPackage(path.join(path.dirname(exeB0), "resources", "app.asar")).some((f) => /main[\\/]license[\\/]runtime\.js$/.test(f)); } catch (e) { return false; } })();
+      const d2 = freshData(); let p, n1;
+      if (prevLicensed) {
+        n1 = 0;
+        ok("Bản trước đã có cấp phép (khóa HAK thật, không kích hoạt được trong CI): dùng dữ liệu dựng sẵn thay bước bản trước tự lưu", true);
+      } else {
+        p = await launchRetry(exeB0, d2.D); await login(p.w);
+        const closed2 = await closeAll(p.app); diag("sau đóng bản trước (app.close " + (closed2 ? "ok" : "KHÔNG ok") + ")", d2.D);
+        n1 = fs.existsSync(path.join(d2.D, "data.sqlite")) ? tblCount(d2.D, "auditlog") : -1;
+        ok("Bản trước đã lưu hồ sơ của nó (nhật ký ≥ 1, dữ liệu SQLite)", n1 >= 1, "auditlog=" + n1);
+      }
       const ru = install(SETUP, B); killAll(); await sleep(5000); killAll();
       ok("Cài đè bản ứng viên lên bản trước, cùng thư mục", ru.status === 0 || ru.status === null || !!installedExe(B), "exit=" + ru.status);
       for (const f of fs.readdirSync(d2.D).filter((x) => /^Singleton/.test(x))) fs.rmSync(path.join(d2.D, f), { force: true });
