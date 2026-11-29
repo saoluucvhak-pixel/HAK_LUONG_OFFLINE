@@ -49,9 +49,11 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
 
   // 2. Màn Hồ sơ công ty chỉ xem + thẻ Giấy phép
   await openCompanyTab(h.page, "ct");
-  assert.equal(await h.page.locator("[data-company-card] button").count(), 0, "giấy phép có đủ 5 trường → không còn trường nào sửa tay → không có nút Lưu");
+  assert.equal(await h.page.getByRole("button", { name: /Lưu hồ sơ công ty/ }).count(), 0, "giấy phép có đủ 5 trường → không còn trường nào sửa tay → không có nút Lưu");
+  assert.equal(await h.page.locator("[data-company-card] h4").allInnerTexts().then((a) => a.join("|")), "Sửa thông tin pháp lý", "chỉ có mục pháp lý khi không còn trường sửa tay");
+  assert.match(await h.page.locator('[data-company-card] [data-k="Tên công ty"] label').innerText(), /\(\*\)/, "trường trùng giấy phép đánh dấu (*)");
   assert.equal(await h.page.locator('[data-license-value="Tên công ty"]').innerText(), CO1.TenCty);
-  assert.match(await h.page.locator("[data-company-card]").innerText(), /lấy theo giấy phép HAK/);
+  assert.match(await h.page.locator("[data-company-card]").innerText(), /trùng với giấy phép HAK/);
   await h.page.locator('[data-sl-tab="gp"]').click();
   const card = await h.page.locator("[data-license-card]").innerText();
   assert.match(card, /com\.hakgroup\.luongoffline/); assert.match(card, /còn 20 ngày|còn 19 ngày/); assert.match(card, /HAKQN/);
@@ -118,7 +120,8 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   await h.page.locator("[data-access-skip]").click();
   await h.page.waitForSelector("#nav button[data-k=home]");
   await openCompanyTab(h.page, "ct");
-  assert.ok(await h.page.locator("[data-company-card] button").count() >= 1, "vẫn có nút Lưu");
+  assert.ok(await h.page.getByRole("button", { name: /Lưu hồ sơ công ty/ }).count() >= 1, "vẫn có nút Lưu");
+  assert.equal(await h.page.locator("[data-company-card] [data-locked]").count(), 0, "giấy phép {} → không có trường nào bị khóa");
   assert.match(await h.page.locator("[data-company-card]").innerText(), /chưa có thông tin công ty/);
   await h.page.locator('[data-sl-tab="gp"]').click();
   assert.match(await h.page.locator("[data-license-card]").innerText(), /chưa có thông tin công ty/);
@@ -212,6 +215,13 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   assert.equal(await h.page.locator('[data-company-card] [data-license-value="Số điện thoại"]').innerText(), "0235 123 456", "SĐT theo giấy phép, đè SĐT gõ tay");
   const rep = h.page.locator('[data-company-card] [data-editable] [data-k="Người đại diện pháp luật"] input');
   assert.equal(await rep.count(), 1, "người đại diện không thuộc giấy phép → sửa tay");
+  assert.deepEqual(await h.page.locator("[data-company-card] h4").allInnerTexts(), ["Sửa thông tin pháp lý", "Sửa thông tin khác"]);
+  assert.match(await h.page.locator('[data-company-card] [data-locked="1"][data-k="Mã số thuế"] label').innerText(), /Mã số thuế \(\*\)/);
+  assert.equal(await h.page.locator('[data-company-card] [data-editable] label', { hasText: "(*)" }).count(), 0, "ô sửa tay không chứa trường đánh dấu (*)");
+  await h.page.getByRole("button", { name: "Đề nghị cập nhật từ giấy phép…" }).click();
+  await h.page.waitForSelector("[data-license-request]");
+  assert.ok((await h.page.locator("[data-license-request]").inputValue()).startsWith("HAK4."), "nút Đề nghị cập nhật từ giấy phép mở hộp tạo mã yêu cầu HAK4");
+  await h.page.locator("#modal footer button", { hasText: "Hủy" }).click();
   assert.equal(await rep.inputValue(), "Gõ tay cũ");
   await rep.fill("Nguyễn Văn Tay");
   await h.page.getByRole("button", { name: /Lưu hồ sơ công ty/ }).click();
