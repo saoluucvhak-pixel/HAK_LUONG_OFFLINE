@@ -36,7 +36,8 @@
       ["sl", "Sao lưu & khôi phục", function (p) { p.appendChild(cardBackupNow()); p.appendChild(cardRestore()); p.appendChild(cardBackups()); }],
       ["tm", "Lịch & thư mục sao lưu", function (p) { p.appendChild(cardSchedule()); p.appendChild(cardStorage()); p.appendChild(cardOffsite()); }],
       ["dl", "Dữ liệu & Excel", function (p) { p.appendChild(c); p.appendChild(cardYearArchive()); }],
-      ["ct", "Hồ sơ công ty", function (p) { p.appendChild(cardCongTy()); }]
+      ["ct", "Hồ sơ công ty", function (p) { p.appendChild(cardCongTy()); }],
+      ["gp", "Giấy phép", function (p) { p.appendChild(cardGiayPhep()); }]
     ];
     TABS.push(["kt", "Kiểm tra & nhật ký", function (p) { p.appendChild(cardRaSoatNghi()); p.appendChild(cardIntegrity()); p.appendChild(cardAudit()); }]);
     var cur = TABS.filter(function (t) { return t[0] === st.slTab; })[0] || TABS[0];

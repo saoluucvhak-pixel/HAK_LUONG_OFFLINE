@@ -7,6 +7,8 @@ const machineLib = require("./machine");
 const storeLib = require("./store");
 const { createService } = require("./service");
 const { createReset } = require("./reset");
+const company = require("./company");
+const probe = require("./data-probe");
 const P = require("./protocol");
 
 // Tên hiển thị = build.productName trong package.json. KHÔNG đọc lúc chạy: electron-builder bỏ mục "build" khỏi package.json của bản đóng gói
@@ -20,9 +22,29 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   // Kiểm thử từ mã nguồn: cho phép bộ bảo vệ "plain" và ghi đè mã máy; bản đóng gói luôn dùng safeStorage + máy thật.
   const testing = !packaged && (policy.source === "env-test-key" || e.HAK_LICENSE_TEST === "1");
   const protector = testing && e.HAK_LICENSE_PROTECTOR === "plain" ? storeLib.plainProtector : storeLib.safeStorageProtector(safeStorage);
-  const machine = () => (testing && e.HAK_LICENSE_MACHINE_OVERRIDE) || machineLib.fingerprint();
+  // Tính mã máy một lần mỗi tiến trình (Windows: reg.exe + PowerShell mất vài giây); mỗi lần mở app vẫn tính lại.
+  let fingerprint = "";
+  const machine = () => (testing && e.HAK_LICENSE_MACHINE_OVERRIDE) || fingerprint || (fingerprint = machineLib.fingerprint());
   const store = storeLib.createStore(storeLib.defaultDir(e, platform), protector);
-  const service = createService({ publicKey: policy.publicKey, store, machine });
+  // Đối chiếu mã số thuế của giấy phép với dữ liệu hiện có khi kích hoạt/cập nhật. Cài mới (Setup chọn "Cài mới") thì không đối chiếu: thông tin công ty theo giấy phép.
+  const userData = () => app.getPath("userData");
+  // Khi app đang chạy kho SQLite bị khóa độc quyền (đọc từ tiến trình khác không được) nên đọc qua kho đang mở; trước khi app khởi động (Setup, kích hoạt) thì đọc tệp chỉ-đọc.
+  let liveStorage = null;
+  const existingMst = () => {
+    if (liveStorage) {
+      try {
+        const loaded = liveStorage().load();
+        if (loaded && loaded.ok && loaded.text) { const c = JSON.parse(loaded.text).congty; return Array.isArray(c) && c[0] ? c[0]["Mã số thuế"] : ""; }
+      } catch (err) { /* thử đọc tệp */ }
+    }
+    return (probe.readCompany(userData()).company || {})["Mã số thuế"];
+  };
+  const mstGuard = (config) => company.mstConflict(config, existingMst());
+  const validateActivation = (config) => company.validate(config) || (store.installMarkerMode() === "new" ? "" : mstGuard(config));
+  const validateUpdate = (config) => company.validate(config) || mstGuard(config);
+  const service = createService({ publicKey: policy.publicKey, store, machine, validateConfig: validateActivation });
+  // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): yêu cầu chờ lưu riêng; giấy phép cũ giữ nguyên cho tới khi bản mới được xác minh
+  const update = createService({ publicKey: policy.publicKey, store: storeLib.createStore(storeLib.defaultDir(e, platform), protector, { pending: "update-pending.hakreq" }), machine, validateConfig: validateUpdate });
   // Khôi phục mật khẩu quản trị: yêu cầu chờ lưu riêng, không lẫn với yêu cầu kích hoạt
   const reset = createReset({ publicKey: policy.publicKey, store: storeLib.createStore(storeLib.defaultDir(e, platform), protector, { pending: "reset-pending.hakreq" }), machine });
   const page = path.join(__dirname, "..", "..", "ui", "license.html");
@@ -74,7 +96,8 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   }
 
   return {
-    policy, service, store, reset, displayName: DISPLAY_NAME, product: service.product,
+    useStorage: (fn) => { liveStorage = fn; },
+    policy, service, update, store, reset, machine, displayName: DISPLAY_NAME, product: service.product,
     /** Cổng khởi động: đã kích hoạt hợp lệ → { ok:true }; chưa → mở cửa sổ kích hoạt cho tới khi thành công hoặc người dùng đóng. */
     async ensure() {
       const s = service.status();

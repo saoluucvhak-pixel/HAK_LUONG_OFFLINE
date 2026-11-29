@@ -12,7 +12,8 @@ const MACHINE = Buffer.alloc(16, 3).toString("base64url"), OTHER = Buffer.alloc(
 const GOOD = "MatKhauMoi2026";
 const verify = (u, pw) => crypto.pbkdf2Sync(pw, Buffer.from(u.salt, "hex"), u.iter, 32, "sha256").toString("hex") === u.hash;
 const user = (name, role, pw, extra) => Object.assign({ id: name.toUpperCase(), tenDangNhap: name, hoTen: name, vaiTro: role, khoa: false }, makeCredential(pw), extra);
-const legacyDb = () => ({ schemaVersion: 2, nhanvien: [{ "Mã NV": "A" }], auditlog: [{ luc: "x", nguoi: "a", thaoTac: "cũ" }],
+const CO = { TenCty: "Công ty TNHH HAK", MaCty: "HAKQN", MST: "4000123456" };
+const legacyDb = () => ({ schemaVersion: 2, nhanvien: [{ "Mã NV": "A" }], auditlog: [{ luc: "x", nguoi: "a", thaoTac: "cũ" }], congty: [{ "Mã công ty": "HAKQN", "Tên công ty": "Công ty TNHH HAK", "Mã số thuế": "4000123456" }],
   nguoidung: [user("admin", "admin", "MatKhauCu2026", { khoa: true, phaiDoiMK: true }), user("admin2", "admin", "KhacHan2026"), user("ketoan", "ketoanluong", "KeToan2026")] });
 function mk(opts) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-reset-")), issuer = (opts && opts.issuer) || newIssuer(), c = { t: Math.floor(Date.now() / 1000), machine: MACHINE };
@@ -21,7 +22,7 @@ function mk(opts) {
   return { dir, issuer, c, store, reset };
 }
 const grant = (m, db, over, issueOpts) => {
-  const { wire } = m.reset.request(), out = issue(m.issuer, wire, issueOpts);
+  const { wire } = m.reset.request(), out = issue(m.issuer, wire, Object.assign({ config: CO }, issueOpts));
   return m.reset.apply(db, Object.assign({ response: out.response, file: Buffer.from(out.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD }, over));
 };
 
@@ -55,7 +56,7 @@ test("thành công: đặt mật khẩu Admin mới, mở khóa, giữ nguyên t
 });
 
 test("dùng một lần: xong là hết quyền, phản hồi cũ không dùng lại được", () => {
-  const m = mk(), db = legacyDb(), { wire } = m.reset.request(), out = issue(m.issuer, wire);
+  const m = mk(), db = legacyDb(), { wire } = m.reset.request(), out = issue(m.issuer, wire, { config: CO });
   const input = { response: out.response, file: Buffer.from(out.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD };
   assert.equal(m.reset.apply(db, input).ok, true);
   assert.equal(m.store.readPending(), null);
@@ -65,7 +66,7 @@ test("dùng một lần: xong là hết quyền, phản hồi cũ không dùng l
 });
 
 test("đầu vào sai KHÔNG tiêu hao quyền: tên không phải Admin, mật khẩu yếu, không khớp, sai chế độ", () => {
-  const m = mk(), db = legacyDb(), { wire } = m.reset.request(), out = issue(m.issuer, wire);
+  const m = mk(), db = legacyDb(), { wire } = m.reset.request(), out = issue(m.issuer, wire, { config: CO });
   const base = { response: out.response, file: Buffer.from(out.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD };
   assert.match(m.reset.apply(db, { ...base, username: "ketoan" }).error, /tài khoản quản trị/);
   assert.match(m.reset.apply(db, { ...base, username: "khong-co" }).error, /tài khoản quản trị/);
@@ -86,19 +87,19 @@ test("chế độ một tài khoản: chỉ đặt lại được tài khoản c
 test("từ chối phản hồi không hợp lệ và không xóa yêu cầu chờ: khóa lạ, sửa file/mã, yêu cầu cũ, máy khác, hết hạn", () => {
   const m = mk(), db = legacyDb(), t = m.c.t;
   const stranger = newIssuer();
-  const attempt = (mutate, issueOpts) => { const { wire } = m.reset.request(), out = issue(m.issuer, wire, issueOpts); const input = { response: out.response, file: Buffer.from(out.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD }; return m.reset.apply(db, mutate ? mutate(input, wire) : input); };
-  assert.match(attempt((i, w) => { const o = issue(stranger, w); return { ...i, response: o.response, file: Buffer.from(o.file).toString("base64") }; }).error, /chữ ký/);
+  const attempt = (mutate, issueOpts) => { const { wire } = m.reset.request(), out = issue(m.issuer, wire, Object.assign({ config: CO }, issueOpts)); const input = { response: out.response, file: Buffer.from(out.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD }; return m.reset.apply(db, mutate ? mutate(input, wire) : input); };
+  assert.match(attempt((i, w) => { const o = issue(stranger, w, { config: CO }); return { ...i, response: o.response, file: Buffer.from(o.file).toString("base64") }; }).error, /chữ ký/);
   assert.match(attempt((i) => ({ ...i, response: i.response.slice(0, 20) + (i.response[20] === "A" ? "B" : "A") + i.response.slice(21) })).error, /chữ ký/);
   assert.match(attempt((i) => ({ ...i, file: Buffer.from(Buffer.from(i.file, "base64").toString().replace("haksetup-ed25519-v4", "haksetup-ed25519-v3")).toString("base64") })).error, /haksetup/);
   assert.match(attempt((i) => ({ ...i, file: "" })).error, /haksetup/);
   assert.match(attempt(null, { issuedAt: t - 200, expiresAt: t - 100 }).error, /hết hạn/);
   m.c.t += 31; // đã sai 5 lần ở trên → qua thời gian khóa để thử ca cuối
-  assert.match(attempt((i, w) => { const o = issue(m.issuer, P.newSession(OTHER).wire); void w; return { ...i, response: o.response, file: Buffer.from(o.file).toString("base64") }; }).error, /chữ ký|yêu cầu khác/);
+  assert.match(attempt((i, w) => { const o = issue(m.issuer, P.newSession(OTHER).wire, { config: CO }); void w; return { ...i, response: o.response, file: Buffer.from(o.file).toString("base64") }; }).error, /chữ ký|yêu cầu khác/);
   assert.ok(m.store.readPending(), "phản hồi sai không làm mất yêu cầu chờ");
 });
 
 test("giấy phép cấp cho máy khác không dùng được; mã yêu cầu quá 3 ngày bị từ chối", () => {
-  const m = mk(), db = legacyDb(), { wire } = m.reset.request(), out = issue(m.issuer, wire);
+  const m = mk(), db = legacyDb(), { wire } = m.reset.request(), out = issue(m.issuer, wire, { config: CO });
   const input = { response: out.response, file: Buffer.from(out.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD };
   m.c.machine = OTHER;
   assert.match(m.reset.apply(db, input).error, /thiết bị khác/);
@@ -114,4 +115,38 @@ test("sai 5 lần thì khóa 30 giây", () => {
   assert.match(m.reset.apply(db, bad).error, /chờ \d+ giây/);
   m.c.t += 31;
   assert.doesNotMatch(m.reset.apply(db, bad).error, /chờ \d+ giây/);
+});
+
+test("đối chiếu mã số thuế: file phục hồi của công ty khác bị từ chối và KHÔNG tiêu hao quyền", () => {
+  const m = mk(), db = legacyDb(), { wire } = m.reset.request();
+  const other = issue(m.issuer, wire, { config: { ...CO, MST: "0999888777" } });
+  const input = { response: other.response, file: Buffer.from(other.file).toString("base64"), username: "admin", password: GOOD, confirmPassword: GOOD };
+  const r = m.reset.apply(db, input);
+  assert.match(r.error, /Mã số thuế trong giấy phép \(0999888777\) khác .*\(4000123456\)/);
+  assert.ok(m.store.readPending(), "yêu cầu chờ còn nguyên");
+  assert.equal(JSON.stringify(db.nguoidung).includes('"khoa":true'), true, "dữ liệu gốc không bị đổi");
+  const ok = issue(m.issuer, wire, { config: CO });
+  const good = m.reset.apply(db, { ...input, response: ok.response, file: Buffer.from(ok.file).toString("base64") });
+  assert.equal(good.ok, true, good.error);
+  assert.match(good.next.auditlog.at(-1).chiTiet, /MST khớp dữ liệu \(4000123456\)/);
+});
+test("đối chiếu mã số thuế: định dạng khác nhau vẫn khớp (dấu cách, chấm, hậu tố chi nhánh -001)", () => {
+  for (const mst of ["4000 123 456", "4000.123.456", "4000123456-001"]) {
+    const m = mk(), db = legacyDb();
+    assert.equal(grant(m, db, null, { config: { ...CO, MST: mst } }).ok, true, mst);
+  }
+  const m2 = mk(), db2 = legacyDb(); db2.congty[0]["Mã số thuế"] = "4000123456-002";
+  assert.equal(grant(m2, db2).ok, true, "chi nhánh khác của cùng doanh nghiệp (10 số đầu trùng)");
+});
+test("file phục hồi không có thông tin công ty/MST bị từ chối; dữ liệu chưa có MST thì cho nhưng ghi rõ chưa đối chiếu", () => {
+  const m = mk(), db = legacyDb();
+  assert.match(grant(m, db, null, { config: {} }).error, /thông tin công ty kèm mã số thuế/);
+  assert.match(grant(m, db, null, { config: { TenCty: "A", MaCty: "AB" } }).error, /thông tin công ty kèm mã số thuế/);
+  assert.ok(m.store.readPending());
+  const empty = legacyDb(); delete empty.congty[0]["Mã số thuế"];
+  const r = grant(mk(), empty);
+  assert.equal(r.ok, true, r.error);
+  assert.match(r.next.auditlog.at(-1).chiTiet, /MST dữ liệu trống nên chưa đối chiếu/);
+  const none = legacyDb(); delete none.congty;
+  assert.equal(grant(mk(), none).ok, true, "chưa có hồ sơ công ty: không có gì để đối chiếu");
 });

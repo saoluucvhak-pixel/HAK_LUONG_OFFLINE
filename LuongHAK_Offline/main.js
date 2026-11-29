@@ -101,10 +101,17 @@ function registerIpc() {
       const signature = String(sigNow());
       if (baseSig !== signature) { e.returnValue = fail("Dữ liệu vừa thay đổi. Mở lại ứng dụng trước khi đổi chế độ"); return; }
       const saved = loaded.text ? JSON.parse(loaded.text) : {};
+      // Thiết lập ban đầu: tên/mã công ty lấy từ giấy phép HAK nếu có (không cho nhập tay đè)
+      const lic = require("./main/license/company").parse(licenseRuntime.service.status().config);
+      if (lic.ok && lic.profile && !(saved.congty || []).length) {
+        request = { ...request, company: lic.profile["Tên công ty"] };
+        if (lic.profile["Mã công ty"]) request.companyId = lic.profile["Mã công ty"];
+      }
       const result = configureAccess(saved, request, { who: guard.current(e), reauthenticate: (name, password) => guard.login(e, name, password) });
       if (!result.ok) { e.returnValue = result; return; }
       const done = storage.save(JSON.stringify(result.next), result.next, null, signature);
       if (done !== true) { e.returnValue = fail(String(done || "Không lưu được chế độ đăng nhập")); return; }
+      require("./main/license/company").sync({ service: licenseRuntime.service, storage, sig: sigNow }); // điền địa chỉ, MST… từ giấy phép vào hồ sơ vừa tạo
       usersCache.sig = null;
       guard.logout(e);
       guard.recoveryDone(e);
@@ -114,6 +121,9 @@ function registerIpc() {
   // Quên mật khẩu quản trị bằng phản hồi cấp phép HAK: kênh IPC riêng (main/license/reset-ipc.js), không qua store-save và không nằm trong danh sách lệnh có quyền.
   require("./main/license/reset-ipc").register({ ipcMain, guard, reset: () => licenseRuntime.reset, storage: () => storage, accessMode: () => readAccessFromDisk().mode,
     busy: () => syncWriteBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
+  ipcMain.on("license-info", (e) => { try { e.returnValue = require("./main/license/info").info({ service: licenseRuntime.service, machine: licenseRuntime.machine, displayName: licenseRuntime.displayName }); } catch (err) { e.returnValue = { ok: false }; } });
+  // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): kênh riêng, cần quyền system.admin (main/license/update-ipc.js)
+  require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow() });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
   // V10.1: main tự xác minh mã khôi phục Admin, cấp phiên khôi phục ngắn hạn (1 tài khoản, 1 lần ghi) — policy chỉ chấp nhận đặt lại Admin khi có phiên này
   ipcMain.on("auth-recover", (e, code, name) => { try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
@@ -816,6 +826,9 @@ function boot() {
   try { const rc = restorer.recover(); if (rc.note) { const st0 = storage.readSettings(); st0.lastRestoreNote = rc.note; storage.writeSettings(st0); } } catch (e) { /* không chặn khởi động */ }
   exportsDir = createExports({ readSettings: storage.readSettings, writeSettings: storage.writeSettings, defaultDir: path.join(app.getPath("documents"), "Tinh Luong HAK", "File xuat"), fixedDir: process.env.HAK_DOWNLOAD_DIR || "" });
   try { if (!storage.changedSinceBackup || storage.changedSinceBackup()) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }
+  // Thông tin công ty lấy từ giấy phép HAK: mỗi lần mở app đồng bộ vào hồ sơ công ty (không chặn khởi động nếu lỗi)
+  licenseRuntime.useStorage(() => storage); // đối chiếu mã số thuế khi cập nhật giấy phép đọc qua kho đang mở
+  try { require("./main/license/company").sync({ service: licenseRuntime.service, storage, sig: () => (storage.sig ? storage.sig() : fileSig(storage.dataFile)()) }); } catch (e) { /* không chặn khởi động */ }
   registerIpc();
   createWindow();
   // Sao lưu định kỳ khi app đang mở (kiểm tra mỗi phút; chỉ sao lưu khi đến giờ VÀ dữ liệu đã đổi). HAK_SCHEDULE_TICK_MS: kiểm thử tự động

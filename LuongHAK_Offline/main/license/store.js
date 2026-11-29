@@ -15,7 +15,7 @@ function defaultDir(env, platform) {
 }
 
 function createStore(dir, protector, files) {
-  const licenseFile = path.join(dir, "license.haklic"), pendingFile = path.join(dir, (files && files.pending) || "pending.hakreq"), markerFile = path.join(dir, "install-pending");
+  const licenseFile = path.join(dir, "license.haklic"), pendingFile = path.join(dir, (files && files.pending) || "pending.hakreq"), markerFile = path.join(dir, "install-pending"), seenFile = path.join(dir, "lastseen.hakclk");
   function write(file, value) {
     fs.mkdirSync(dir, { recursive: true });
     const tmp = path.join(dir, "." + crypto.randomBytes(6).toString("hex") + ".tmp");
@@ -31,12 +31,17 @@ function createStore(dir, protector, files) {
   return {
     dir,
     readLicense: () => read(licenseFile),
-    saveLicense: (session, file) => write(licenseFile, { v: 1, session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(file).toString("base64") }),
+    saveLicense: (session, file) => { try { fs.unlinkSync(seenFile); } catch (e) { /* chưa có */ } write(licenseFile, { v: 1, session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(file).toString("base64") }); },
+    // Thời điểm chạy thành công gần nhất (chống chỉnh lùi đồng hồ). Lỗi đọc/ghi không chặn app: coi như chưa có.
+    readLastSeen: () => { try { const v = read(seenFile); return v && Number.isFinite(v.t) ? v.t : 0; } catch (e) { return 0; } },
+    writeLastSeen: (t) => { try { write(seenFile, { v: 1, t }); } catch (e) { /* không chặn */ } },
     readPending: () => { try { return read(pendingFile); } catch (e) { return null; } },
     savePending: (session, createdAt) => write(pendingFile, { v: 1, session: { wire: session.wire, secret: session.secret }, createdAt }),
     clearPending: () => { try { fs.unlinkSync(pendingFile); } catch (e) { /* chưa có */ } },
     // Dấu "bộ cài mới cần phê duyệt": Setup (có giao diện) ghi file này; mọi lần mở app sau đó đều đòi kích hoạt lại cho tới khi phê duyệt xong.
     installMarkerTime: () => { try { return Math.floor(fs.statSync(markerFile).mtimeMs / 1000); } catch (e) { return 0; } },
+    // Chế độ Setup chọn: "new" (cài mới: thông tin công ty theo giấy phép) | "update" (cập nhật: đối chiếu mã số thuế với dữ liệu hiện có). Dấu rỗng/cũ = update.
+    installMarkerMode: () => { try { return fs.readFileSync(markerFile, "utf8").trim() === "new" ? "new" : "update"; } catch (e) { return ""; } },
     clearInstallMarker: () => { try { fs.unlinkSync(markerFile); } catch (e) { /* chưa có */ } }
   };
 }

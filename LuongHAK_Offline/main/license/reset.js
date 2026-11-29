@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const P = require("./protocol");
 const PERM = require("../../core/permissions.js");
 const ACCESS = require("../../core/access-mode.js");
+const company = require("./company");
 
 const RESET_MAX_AGE_S = 3 * 86400; // yêu cầu chờ quá 3 ngày thì phải tạo mã mới
 const MAX_FAILS = 5, LOCK_S = 30;
@@ -50,20 +51,28 @@ function createReset({ publicKey, store, machine, now, product }) {
       if (!pending) return fail("Chưa có mã yêu cầu. Hãy mở lại màn Quên mật khẩu quản trị để tạo mã mới.");
       if (t - pending.createdAt > RESET_MAX_AGE_S || pending.createdAt > t + 60) { store.clearPending(); return fail("Mã yêu cầu đã hết hạn. Hãy tạo mã yêu cầu mới."); }
       const file = Buffer.from(typeof input.file === "string" ? input.file : "", "base64");
+      let opened;
       try {
         P.verifyResponse(input.response, publicKey, pending.session);
-        P.openSetup(file, publicKey, pending.session, machine(), { now: t, product: productId });
+        opened = P.openSetup(file, publicKey, pending.session, machine(), { now: t, product: productId });
       } catch (e) {
         if (!(e instanceof P.LicenseError)) throw e;
         if (++fails >= MAX_FAILS) { lockedUntil = t + LOCK_S; fails = 0; }
         return fail(e.message);
       }
       fails = 0;
+      // Đối chiếu mã số thuế: file phục hồi phải mang thông tin công ty và MST phải khớp dữ liệu hiện có (chặn dùng file của công ty khác).
+      // Không tiêu hao quyền (yêu cầu chờ giữ nguyên) vì lỗi nằm ở file HAK cấp, không phải do gõ sai.
+      const parsed = company.parse(opened.config), licMst = parsed.ok && parsed.profile ? parsed.profile["Mã số thuế"] : "";
+      if (!licMst) return fail("File phục hồi cần có thông tin công ty kèm mã số thuế để đối chiếu với dữ liệu. Xin HAK cấp lại bằng HTML có thông tin công ty.");
+      const dbMst = ((db.congty || [])[0] || {})["Mã số thuế"], conflict = company.mstConflict(opened.config, dbMst);
+      if (conflict) return fail(conflict);
+      const mstNote = String(dbMst || "").trim() ? "MST khớp dữ liệu (" + licMst + ")" : "MST dữ liệu trống nên chưa đối chiếu được (giấy phép: " + licMst + ")";
       store.clearPending(); // dùng một lần
       const stamp = new Date(t * 1000).toISOString();
       const next = { ...db };
       next.nguoidung = (db.nguoidung || []).map((u) => (u === user ? { ...u, ...makeCredential(password), khoa: false, phaiDoiMK: false, doiMKLuc: stamp } : u));
-      next.auditlog = (db.auditlog || []).concat({ luc: stamp, nguoi: "#license", thaoTac: AUDIT_ACTION, chiTiet: "Đặt lại mật khẩu quản trị " + user.tenDangNhap + " bằng phản hồi cấp phép của HAK" });
+      next.auditlog = (db.auditlog || []).concat({ luc: stamp, nguoi: "#license", thaoTac: AUDIT_ACTION, chiTiet: "Đặt lại mật khẩu quản trị " + user.tenDangNhap + " bằng phản hồi cấp phép của HAK; " + mstNote });
       return { ok: true, next, user: user.tenDangNhap };
     }
   };
