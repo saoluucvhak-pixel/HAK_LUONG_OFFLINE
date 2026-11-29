@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+<title>Kích hoạt</title>
+<link rel="stylesheet" href="license.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="app-name">Kích hoạt</h1>
+    <p class="sub" id="app-sub"></p>
+  </header>
+  <div id="fatal" class="note err" hidden></div>
+  <section id="steps">
+    <h2>Bước 1 · Gửi mã yêu cầu cho HAK</h2>
+    <label for="wire">Mã yêu cầu của máy này</label>
+    <textarea id="wire" readonly rows="5" spellcheck="false" aria-describedby="machine"></textarea>
+    <p class="hint">Mã máy: <code id="machine"></code></p>
+    <div class="row">
+      <button id="copy" type="button">Sao chép mã yêu cầu</button>
+      <button id="renew" type="button" class="ghost">Tạo mã yêu cầu mới</button>
+      <span id="copied" role="status" aria-live="polite"></span>
+    </div>
+    <p class="hint">Gửi mã này cho HAK. Mã chỉ dùng được cho đúng máy và đúng phiên này. Nếu tạo mã mới, phản hồi cũ sẽ không còn dùng được.</p>
+
+    <h2>Bước 2 · Nhập phản hồi của HAK</h2>
+    <label for="response">Mã phản hồi (bắt đầu bằng HAKA4.)</label>
+    <textarea id="response" rows="3" spellcheck="false" autocomplete="off"></textarea>
+    <label for="file">File cấp phép (.haksetup)</label>
+    <input id="file" type="file" accept=".haksetup">
+    <p class="hint" id="file-name">Chưa chọn file.</p>
+    <div id="error" class="note err" role="alert" hidden></div>
+    <div class="row end">
+      <button id="cancel" type="button" class="ghost">Thoát</button>
+      <button id="activate" type="button" class="primary">Kích hoạt</button>
+    </div>
+  </section>
+  <section id="done" hidden>
+    <h2>Đã kích hoạt</h2>
+    <p>Giấy phép hợp lệ. Ứng dụng đang mở…</p>
+  </section>
+</main>
+<script src="license.js"></script>
+</body>
+</html>

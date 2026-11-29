@@ -117,3 +117,9 @@ contextBridge.exposeInMainWorld("hakFull", {
   stage: (opt) => ipcRenderer.invoke("rs-stage", opt), commit: (rid) => ipcRenderer.invoke("rs-commit", rid), postcheck: (rid) => ipcRenderer.invoke("rs-postcheck", rid),
   rollback: (rid) => ipcRenderer.invoke("rs-rollback", rid), finish: (rid) => ipcRenderer.invoke("rs-finish", rid), discard: (rid) => ipcRenderer.invoke("rs-discard", rid)
 });
+
+// Khôi phục mật khẩu quản trị bằng phản hồi cấp phép HAK: kênh riêng, tách khỏi hakStore (main tự xác minh và ghi; renderer không gửi được dữ liệu người dùng).
+contextBridge.exposeInMainWorld("hakReset", {
+  request: () => ipcRenderer.invoke("hak-reset:request"),
+  apply: (input) => ipcRenderer.invoke("hak-reset:apply", input)
+});

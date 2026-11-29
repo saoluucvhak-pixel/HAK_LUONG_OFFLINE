@@ -156,7 +156,42 @@
         if (u.phaiDoiMK) { render(); changePassword(true); return; }
         render();
       });
-    }, [btn("Quên mật khẩu Admin…", "ghost", function () { st.authView = "recover"; render(); })]);
+    }, [btn("Quên mật khẩu Admin…", "ghost", function () { st.authView = "recover"; render(); })].concat(window.hakReset ? [btn("Quên mật khẩu quản trị (HAK phục hồi)…", "ghost", openHakReset)] : []));
+  }
+  /** Quên mật khẩu quản trị: tạo yêu cầu HAK4 MỚI (main lưu riêng, dùng một lần) rồi mở màn nhập phản hồi của HAK. */
+  function openHakReset() {
+    window.hakReset.request().then(function (r) {
+      if (!r || !r.ok) { alert((r && r.error) || "Không tạo được mã yêu cầu"); return; }
+      st.hakResetReq = r; st.authView = "hak-reset"; render();
+    });
+  }
+  function hakResetScreen() {
+    var req = st.hakResetFile = st.hakResetFile || { data: "", name: "" };
+    var scr = authCard("Quên mật khẩu quản trị", "Gửi mã yêu cầu bên dưới cho HAK. HAK trả mã phản hồi HAKA4 và file .haksetup; nhập cả hai để đặt mật khẩu quản trị mới. Tài khoản và dữ liệu được giữ nguyên.",
+      [{ k: "r", label: "Mã phản hồi HAKA4 do HAK cấp" }, { k: "u", label: "Tên đăng nhập quản trị cần đặt lại", ac: "username" },
+        { k: "p", label: "Mật khẩu mới (≥ 8 ký tự, có chữ và số)", type: "password", ac: "new-password" }, { k: "p2", label: "Nhập lại mật khẩu mới", type: "password", ac: "new-password" }],
+      "Đặt lại mật khẩu", function (v) {
+        if (!req.data) throw new Error("Chọn file .haksetup do HAK cấp");
+        return window.hakReset.apply({ response: v.r.replace(/\s+/g, ""), file: req.data, username: v.u, password: v.p, confirmPassword: v.p2 }).then(function (res) {
+          if (!res || !res.ok) throw new Error((res && res.error) || "Không đặt lại được mật khẩu");
+          st.hakResetReq = null; st.hakResetFile = null; st.authView = "";
+          alert("Đã đặt lại mật khẩu quản trị " + res.user + ". Hãy đăng nhập bằng mật khẩu mới."); window.location.reload();
+        });
+      }, [btn("Tạo mã yêu cầu mới", "ghost", openHakReset), btn("← Quay lại đăng nhập", "ghost", function () { st.authView = ""; st.hakResetReq = null; st.hakResetFile = null; render(); })]);
+    var card = scr.firstChild, wire = h("textarea", { class: "i", readonly: "readonly", rows: "4", "data-hak-request": "1", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: (st.hakResetReq && st.hakResetReq.wire) || "" });
+    wire.value = (st.hakResetReq && st.hakResetReq.wire) || "";
+    var pick = h("input", { type: "file", accept: ".haksetup", "data-hak-file": "1" });
+    pick.addEventListener("change", function () {
+      req.data = ""; req.name = ""; var f = pick.files[0]; if (!f) return;
+      if (f.size > 32768) { alert("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); return; }
+      var fr = new FileReader(); fr.onload = function () { req.data = String(fr.result).split(",")[1] || ""; req.name = f.name; }; fr.readAsDataURL(f);
+    });
+    var box = h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã yêu cầu gửi HAK" }), wire,
+      h("div", { class: "hint", text: "Mã gắn với máy này và chỉ dùng được một lần. Tạo mã mới thì phản hồi cũ không còn dùng được." }),
+      h("div", { class: "bar", style: "margin-top:6px" }, [btn("Sao chép mã yêu cầu", "", function () { wire.select(); try { document.execCommand("copy"); } catch (e) { /* người dùng tự sao chép */ } })]),
+      h("label", { style: "margin-top:10px", text: "File cấp phép .haksetup" }), pick]);
+    card.insertBefore(box, card.children[2] || null);
+    return scr;
   }
   function recoverAdminScreen() {
     return authCard("Khôi phục quyền Admin", "Nhập mã khôi phục được cấp khi tạo Admin đầu tiên. App đặt lại mật khẩu cho tài khoản Admin bạn chọn và cấp MÃ KHÔI PHỤC MỚI.",
