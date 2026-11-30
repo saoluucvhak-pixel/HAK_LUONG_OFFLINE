@@ -86,15 +86,19 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
     $m = Marker
     if ($m -and -not $enrolled) {
       $markerValue = $m
-      $inst = Get-ChildItem $dir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
-      for ($i = 0; $i -lt 40 -and -not $enrolled; $i++) {
+      for ($i = 0; $i -lt 45 -and -not $enrolled; $i++) {
         Start-Sleep -Milliseconds 1000
-        $app = Get-Process -ErrorAction SilentlyContinue | Where-Object { $inst -and $_.Path -eq $inst.FullName -and $_.MainWindowTitle }
-        if ($app) {
-          Start-Sleep -Seconds 3; Shot "$label-activation-window"
-          Write-Host "Cửa sổ kích hoạt của app: '$(($app | Select-Object -First 1).MainWindowTitle)'"
-          if (($app | Select-Object -First 1).MainWindowTitle -notmatch 'HAK') { throw "${label}: cửa sổ kích hoạt không mang tên app" }
-          $enrolled = $true; $app | Stop-Process -Force
+        # Mọi tiến trình chạy từ thư mục cài, và các cửa sổ hiện của chúng (tên cửa sổ có thể nằm ở tiến trình con).
+        $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) })
+        $ids = $procs | ForEach-Object { [uint32]$_.Id }
+        $wins = @(foreach ($t in [W]::Top()) { if ($ids -contains [W]::Pid($t) -and [W]::IsWindowVisible($t)) { [pscustomobject]@{ Pid = [W]::Pid($t); Cls = [W]::Cls($t); Title = [W]::Text($t) } } })
+        if ($i % 5 -eq 0) { Write-Host "[chờ kích hoạt $i] tiến trình app: $(($procs | ForEach-Object { "$($_.Id)/$($_.ProcessName)" }) -join ', '); cửa sổ: $(($wins | ForEach-Object { "$($_.Pid)[$($_.Cls)]'$($_.Title)'" }) -join ' | ')" }
+        if ($wins.Count -gt 0) {
+          Start-Sleep -Seconds 4; Shot "$label-activation-window"
+          $titles = ($wins | ForEach-Object { $_.Title }) -join ' | '
+          Write-Host "Cửa sổ kích hoạt của app: $titles"
+          if ($titles -notmatch 'HAK') { throw "${label}: cửa sổ kích hoạt không mang tên app (có: $titles)" }
+          $enrolled = $true; $procs | Stop-Process -Force -ErrorAction SilentlyContinue
         }
       }
       if (-not $enrolled) { Shot "$label-no-activation-window"; throw "${label}: Setup không mở cửa sổ kích hoạt của app" }
