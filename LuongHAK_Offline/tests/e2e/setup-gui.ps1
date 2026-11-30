@@ -20,6 +20,13 @@ public class W {
   [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll", EntryPoint="GetWindowRect")] public static extern bool GetRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+  public static void MouseClick(IntPtr h) { RECT r; GetRect(h, out r); SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+  public static void CommandOk(IntPtr top, IntPtr btn) { PostMessage(top, 0x111, (IntPtr)1, btn); }
   public static List<IntPtr> Top() { var r = new List<IntPtr>(); EnumWindows((h, l) => { r.Add(h); return true; }, IntPtr.Zero); return r; }
   public static List<IntPtr> Kids(IntPtr p) { var r = new List<IntPtr>(); EnumChildWindows(p, (h, l) => { r.Add(h); return true; }, IntPtr.Zero); return r; }
   // Không dùng GetWindowText: khi Setup đang bận chép file (hoặc chờ app kích hoạt) nó chặn vô hạn. WM_GETTEXT có hạn chờ thì bỏ qua cửa sổ treo.
@@ -50,7 +57,17 @@ function Dump($setupPid, $name) {   # ghi ra tệp và in ra nhật ký mỗi kh
   $t = Controls $setupPid | Select-Object Cls, Id, On, Text | Format-Table -AutoSize | Out-String -Width 300
   if ($t -ne $script:lastDump) { $script:lastDump = $t; Set-Content (Join-Path $OutDir "$name.txt") $t -Encoding utf8; Write-Host "--- $name"; Write-Host $t }
 }
-function Click($c) { [void][W]::Send($c.H, $BM_CLICK) }
+$script:clickSig = ''; $script:clickN = 0
+function Click($c) {   # BM_CLICK; nếu màn hình không đổi sau vài lần thì thử WM_COMMAND, rồi chuột thật
+  $sig = "$($c.Top)|$($c.Text)"
+  if ($sig -eq $script:clickSig) { $script:clickN++ } else { $script:clickSig = $sig; $script:clickN = 0 }
+  $m = [int][math]::Floor($script:clickN / 4) % 3
+  switch ($m) {
+    0 { [void][W]::Send($c.H, $BM_CLICK) }
+    1 { Write-Host "(bấm bằng WM_COMMAND, lần $($script:clickN))"; [W]::CommandOk($c.Top, $c.H) }
+    2 { Write-Host "(bấm bằng chuột thật, lần $($script:clickN))"; [W]::SetForegroundWindow($c.Top) | Out-Null; [W]::MouseClick($c.H) }
+  }
+}
 function Marker { $f = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\install-pending'; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } else { $null } }
 function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   $marker = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\install-pending'
