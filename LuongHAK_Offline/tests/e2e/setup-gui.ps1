@@ -145,8 +145,10 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   if ($markerValue -ne $want) { throw "${label}: dấu install-pending là '$markerValue', mong đợi '$want'" }
   Write-Host "ĐẠT: $label (Setup thoát mã $($p.ExitCode))"
 }
-$dir = Join-Path $env:RUNNER_TEMP 'hak-gui-install'
-Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+# Thư mục cài có đúng tên sản phẩm như mặc định thật (%LOCALAPPDATA%\Programs\Tinh Luong HAK); nếu không, electron-builder tự thêm tên sản phẩm sau trang chọn thư mục.
+$root = Join-Path $env:RUNNER_TEMP 'hak-gui-install'
+$dir = Join-Path $root 'Tinh Luong HAK'
+Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
 try {
   Run-Setup 'A-cai-moi-mac-dinh' $dir '' 'new'
   Run-Setup 'B-da-co-app-mac-dinh-cap-nhat' $dir '' 'update'
