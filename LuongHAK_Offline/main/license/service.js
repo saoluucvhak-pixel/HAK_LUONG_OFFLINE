@@ -43,13 +43,14 @@ function createService({ publicKey, store, machine, now, product, validateConfig
       return { wire: pending.session.wire, machine: m, product: productId };
     },
     /** Cần CẢ mã HAKA4 lẫn file .haksetup khớp đúng yêu cầu còn chờ. Thành công mới ghi giấy phép và xóa yêu cầu chờ. */
-    activate(response, file) {
+    activate(response, file, opts) {
       const pending = store.readPending();
       if (!pending) throw new P.LicenseError("Chưa có mã yêu cầu cho lần kích hoạt này. Hãy tạo mã yêu cầu mới.");
       P.verifyResponse(response, publicKey, pending.session);
       const opened = P.openSetup(file, publicKey, pending.session, machine(), { now: clock(), product: productId });
-      const bad = validateConfig ? validateConfig(opened.config) : "";
-      if (bad) throw new P.LicenseError(bad, "config");
+      // validateConfig trả "" nếu ổn; chuỗi = từ chối; { message, code } = từ chối kèm mã (ví dụ "mst-confirm": cần người dùng xác nhận)
+      const bad = validateConfig ? validateConfig(opened.config, opts) : "";
+      if (bad) throw new P.LicenseError(typeof bad === "string" ? bad : bad.message, typeof bad === "string" ? "config" : bad.code);
       store.saveLicense(pending.session, file);
       store.clearPending();
       store.clearInstallMarker();

@@ -15,7 +15,7 @@ function defaultDir(env, platform) {
 }
 
 function createStore(dir, protector, files) {
-  const licenseFile = path.join(dir, "license.haklic"), pendingFile = path.join(dir, (files && files.pending) || "pending.hakreq"), markerFile = path.join(dir, "install-pending"), seenFile = path.join(dir, "lastseen.hakclk");
+  const licenseFile = path.join(dir, "license.haklic"), pendingFile = path.join(dir, (files && files.pending) || "pending.hakreq"), markerFile = path.join(dir, "install-pending"), seenFile = path.join(dir, "lastseen.hakclk"), confirmFile = path.join(dir, "mst-confirmed");
   function write(file, value) {
     fs.mkdirSync(dir, { recursive: true });
     const tmp = path.join(dir, "." + crypto.randomBytes(6).toString("hex") + ".tmp");
@@ -35,6 +35,9 @@ function createStore(dir, protector, files) {
     // Thời điểm chạy thành công gần nhất (chống chỉnh lùi đồng hồ). Lỗi đọc/ghi không chặn app: coi như chưa có.
     readLastSeen: () => { try { const v = read(seenFile); return v && Number.isFinite(v.t) ? v.t : 0; } catch (e) { return 0; } },
     writeLastSeen: (t) => { try { write(seenFile, { v: 1, t }); } catch (e) { /* không chặn */ } },
+    // Người dùng đã xác nhận (khi Cài mới) đổi sang công ty có MST này: lần đồng bộ kế tiếp được phép đè hồ sơ công ty cũ có MST khác; dùng một lần.
+    setMstConfirmed: (mst) => { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(confirmFile, String(mst || ""), "utf8"); } catch (e) { /* không chặn */ } },
+    takeMstConfirmed: () => { try { const v = fs.readFileSync(confirmFile, "utf8").trim(); fs.unlinkSync(confirmFile); return v; } catch (e) { return ""; } },
     readPending: () => { try { return read(pendingFile); } catch (e) { return null; } },
     savePending: (session, createdAt) => write(pendingFile, { v: 1, session: { wire: session.wire, secret: session.secret }, createdAt }),
     clearPending: () => { try { fs.unlinkSync(pendingFile); } catch (e) { /* chưa có */ } },

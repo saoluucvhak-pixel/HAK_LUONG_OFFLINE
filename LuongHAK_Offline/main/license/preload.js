@@ -5,6 +5,6 @@ contextBridge.exposeInMainWorld("hakLicense", {
   state: () => ipcRenderer.invoke("hak-license:state"),
   copy: (text) => ipcRenderer.invoke("hak-license:copy", text),
   renew: () => ipcRenderer.invoke("hak-license:renew"),
-  activate: (response, fileBase64) => ipcRenderer.invoke("hak-license:activate", response, fileBase64),
+  activate: (response, fileBase64, confirm) => ipcRenderer.invoke("hak-license:activate", response, fileBase64, confirm === true),
   cancel: () => ipcRenderer.invoke("hak-license:cancel")
 });

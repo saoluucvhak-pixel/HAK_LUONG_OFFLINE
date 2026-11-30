@@ -6,9 +6,26 @@
   function licenseCompany() { var i = licenseInfo(); return i && i.ok && i.company ? i.company : null; }
   /** Lưu các trường người dùng sửa tay vào hồ sơ công ty (giữ trường ngoài form, ví dụ Quy chế tính lương). */
   function saveCongTy(get) { if (!need("system.admin")) return; db.congty = [Object.assign({}, congTy(), get())]; save(); render(); toast("Đã lưu"); }
+  /** MST của hồ sơ công ty vừa bị đổi theo giấy phép HAK trong 30 ngày qua (từ nhật ký COMPANY_SYNC_BY_LICENSE) → { from, to, at } | null. */
+  function mstChangeNotice() {
+    var log = db.auditlog || [], cutoff = Date.now() - 30 * 86400000;
+    for (var i = log.length - 1; i >= 0; i--) {
+      var a = log[i], m = a && a.thaoTac === "COMPANY_SYNC_BY_LICENSE" ? /MST (.+?) → (.+?)\)/.exec(a.chiTiet || "") : null;
+      if (m) return new Date(a.luc).getTime() >= cutoff && m[1] !== "trống" ? { from: m[1], to: m[2], at: a.luc } : null;
+    }
+    return null;
+  }
+  /** So MST: bỏ dấu cách/chấm/gạch, 10 số đầu nếu có hậu tố chi nhánh. true/false; null nếu một bên trống. */
+  function mstSame(a, b) {
+    var x = String(a || "").toUpperCase().replace(/[^0-9A-Z]/g, ""), y = String(b || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+    if (!x || !y) return null;
+    return x === y || (/^\d{10,}$/.test(x) && /^\d{10,}$/.test(y) && x.slice(0, 10) === y.slice(0, 10));
+  }
   function cardCongTy() {
-    var c = h("div", { class: "card", "data-company-card": "1" }), lic = licenseCompany(), info = licenseInfo(), cur = congTy();
+    var c = h("div", { class: "card", "data-company-card": "1" }), lic = licenseCompany(), info = licenseInfo(), cur = congTy(), mstNote = mstChangeNotice();
     c.appendChild(h("h3", { text: "🏢 Hồ sơ công ty" }));
+    if (mstNote) c.appendChild(h("div", { class: "warn", "data-mst-warning": "1", text: "⚠ Cảnh báo: mã số thuế của hồ sơ công ty đã đổi từ " + mstNote.from + " sang " + mstNote.to + " theo giấy phép HAK (" + fmtTime(mstNote.at) + "). Hãy kiểm tra dữ liệu có đúng công ty này không; xem chi tiết ở Kiểm tra & nhật ký (COMPANY_SYNC_BY_LICENSE)." }));
+    if (lic && mstSame(lic["Mã số thuế"], cur["Mã số thuế"]) === false) c.appendChild(h("div", { class: "warn", "data-mst-mismatch": "1", text: "⚠ Cảnh báo: mã số thuế trong giấy phép (" + lic["Mã số thuế"] + ") khác mã số thuế của dữ liệu hiện có (" + cur["Mã số thuế"] + "). App KHÔNG tự đổi thông tin công ty. Hãy kiểm tra dữ liệu có đúng công ty này không. Muốn chuyển sang công ty theo giấy phép: cài lại bằng Setup, chọn Cài mới." }));
     if (!lic) {
       // Giấy phép chưa có thông tin công ty (giấy phép cũ): nhập tay như trước; xin HAK cấp lại để các mục pháp lý tự điền theo giấy phép
       c.appendChild(h("div", { class: "hint", text: "Tên công ty hiện trên thanh bên trái và trên phiếu lương." + (info && info.ok ? " Giấy phép HAK hiện chưa có thông tin công ty: bấm Đề nghị cập nhật từ giấy phép để HAK cấp lại, các mục pháp lý sẽ tự điền theo giấy phép." : "") }));

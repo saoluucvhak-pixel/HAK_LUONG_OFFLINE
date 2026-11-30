@@ -19,3 +19,5 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .note { margin-top: 12px; padding: 10px 12px; border-radius: 8px; }
 .note.err { background: var(--errBg); color: var(--err); border: 1px solid var(--err); }
 #copied { color: var(--acc); font-size: 13px; }
+.confirm { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 600; }
+.confirm input { margin-top: 4px; }

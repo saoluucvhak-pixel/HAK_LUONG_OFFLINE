@@ -169,3 +169,22 @@ test("trường trùng theo giấy phép, trường còn lại sửa tay: chỉ 
   assert.deepEqual(C.lockedFields(null), []);
   assert.deepEqual(C.lockedFields(C.parse(FULL).profile).length, 5, "giấy phép đủ trường → khóa cả 5");
 });
+
+test("sync: MST giấy phép khác MST dữ liệu → KHÔNG ghi, báo mismatch; chỉ ghi khi người dùng đã xác nhận đổi công ty (confirmedMst khớp)", () => {
+  let text = JSON.stringify(dbWith({ "Mã công ty": "HAKQN", "Tên công ty": "Công ty cũ", "Mã số thuế": "0999888777" })), writes = 0;
+  const storage = { load: () => ({ ok: true, text }), save: (t) => { writes++; text = t; return true; } };
+  const svc = { status: () => ({ ok: true, config: FULL }) };
+  const r = C.sync({ service: svc, storage, sig: () => "s" });
+  assert.deepEqual(r.mismatch, { license: "4000123456", data: "0999888777" });
+  assert.deepEqual(r.changed, []); assert.equal(writes, 0, "không đè dữ liệu của công ty khác");
+  assert.equal(JSON.parse(text).congty[0]["Tên công ty"], "Công ty cũ");
+  const wrong = C.sync({ service: svc, storage, confirmedMst: "1111111111", sig: () => "s" });
+  assert.ok(wrong.mismatch && writes === 0, "xác nhận cho MST khác thì không áp dụng");
+  const ok = C.sync({ service: svc, storage, confirmedMst: "4000 123 456", sig: () => "s" });
+  assert.equal(ok.mismatch, undefined); assert.ok(ok.changed.includes("Mã số thuế")); assert.equal(writes, 1);
+  assert.equal(JSON.parse(text).congty[0]["Mã số thuế"], "4000123456");
+  assert.match(JSON.parse(text).auditlog.at(-1).chiTiet, /MST 0999888777 → 4000123456/);
+  const none = dbWith({ "Mã công ty": "X", "Tên công ty": "Chưa có MST" }); let t2 = JSON.stringify(none);
+  const st2 = { load: () => ({ ok: true, text: t2 }), save: (t) => { t2 = t; return true; } };
+  assert.ok(C.sync({ service: svc, storage: st2, sig: () => "s" }).changed.length, "dữ liệu chưa có MST thì vẫn đồng bộ bình thường");
+});

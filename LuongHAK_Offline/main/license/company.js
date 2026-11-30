@@ -95,7 +95,13 @@ function sync(deps) {
     if (!parsed.ok || !parsed.profile) return { ok: true, changed: [], profile: null };
     const loaded = deps.storage.load();
     if (!loaded || !loaded.ok || !loaded.text) return { ok: true, changed: [], profile: parsed.profile };
-    const doc = JSON.parse(loaded.text), r = apply(doc, parsed.profile);
+    const doc = JSON.parse(loaded.text), cur = (doc.congty || [])[0];
+    // MST giấy phép khác MST của dữ liệu hiện có: dữ liệu có thể thuộc công ty khác (ví dụ vừa khôi phục bản sao của công ty khác) → KHÔNG tự đè, chỉ báo.
+    // Ngoại lệ: người dùng đã xác nhận đổi công ty khi Cài mới (deps.confirmedMst khớp MST giấy phép).
+    if (cur && mstEqual(parsed.profile["Mã số thuế"], cur["Mã số thuế"]) === false && !(deps.confirmedMst && mstEqual(deps.confirmedMst, parsed.profile["Mã số thuế"]))) {
+      return { ok: true, changed: [], profile: parsed.profile, mismatch: { license: parsed.profile["Mã số thuế"], data: cur["Mã số thuế"] } };
+    }
+    const r = apply(doc, parsed.profile);
     if (!r.changed.length) return { ok: true, changed: [], codeKept: r.codeKept, profile: parsed.profile };
     const done = deps.storage.save(JSON.stringify(r.next), r.next, null, String(deps.sig()));
     return { ok: done === true, changed: done === true ? r.changed : [], codeKept: r.codeKept, profile: parsed.profile, error: done === true ? "" : String(done) };

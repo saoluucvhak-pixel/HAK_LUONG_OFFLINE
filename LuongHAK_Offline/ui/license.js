@@ -32,6 +32,7 @@
   $("file").addEventListener("change", function () {
     var f = $("file").files[0];
     file = null; $("file-name").textContent = "Chưa chọn file.";
+    $("confirm").checked = false; show($("confirm-box"), false); // xác nhận chỉ áp dụng cho đúng file vừa bị cảnh báo
     if (!f) return;
     if (f.size > 32768) { setError("File vượt quá 32 KB. Hãy chọn đúng file .haksetup do HAK cấp."); return; }
     var reader = new FileReader();
@@ -45,8 +46,9 @@
     if (!code) { setError("Dán mã phản hồi HAKA4 do HAK cấp."); return; }
     if (!file) { setError("Chọn file .haksetup do HAK cấp cho bản này."); return; }
     busy = true; $("activate").disabled = true; setError("");
-    api.activate(code, file).then(function (r) {
+    api.activate(code, file, $("confirm").checked).then(function (r) {
       if (r && r.ok) { show($("steps"), false); show($("done"), true); return; }
+      show($("confirm-box"), !!(r && r.code === "mst-confirm")); // MST giấy phép khác dữ liệu cũ (Cài mới): cảnh báo + chờ xác nhận
       setError((r && r.error) || "Không kích hoạt được.");
     }).then(function () { busy = false; $("activate").disabled = false; });
   });
