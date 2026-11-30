@@ -44,7 +44,11 @@ function Controls([int]$setupPid) {   # mọi điều khiển của các cửa s
   }
   $out
 }
-function Dump($setupPid, $name) { Controls $setupPid | Select-Object Cls, Id, On, Text | Format-Table -AutoSize | Out-String -Width 300 | Set-Content (Join-Path $OutDir "$name.txt") -Encoding utf8 }
+$script:lastDump = ''
+function Dump($setupPid, $name) {   # ghi ra tệp và in ra nhật ký mỗi khi các điều khiển trên màn hình thay đổi
+  $t = Controls $setupPid | Select-Object Cls, Id, On, Text | Format-Table -AutoSize | Out-String -Width 300
+  if ($t -ne $script:lastDump) { $script:lastDump = $t; Set-Content (Join-Path $OutDir "$name.txt") $t -Encoding utf8; Write-Host "--- $name"; Write-Host $t }
+}
 function Click($c) { [void][W]::Send($c.H, $BM_CLICK) }
 function Marker { $f = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\install-pending'; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } else { $null } }
 function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
@@ -52,7 +56,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   Remove-Item $marker -Force -ErrorAction SilentlyContinue
   Write-Host "=== $label ==="
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$dir" -PassThru
-  $sawPage = $false; $seen = 0; $deadline = (Get-Date).AddMinutes(8); $enrolled = $false; $step = 0; $markerValue = $null
+  $sawPage = $false; $seen = 0; $deadline = (Get-Date).AddMinutes(3); $enrolled = $false; $step = 0; $markerValue = $null
   while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 1500
     $p.Refresh()
@@ -75,7 +79,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
       Start-Sleep -Seconds 2; continue
     }
     $cs = Controls $p.Id
-    if (-not $cs) { continue }
+    if (-not $cs) { Write-Host "(không thấy cửa sổ Setup nào; tiến trình còn chạy: $(-not $p.HasExited))"; continue }
     $step++; Dump $p.Id "$label-step$step"
     $radioNew = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -like 'Cài mới*' } | Select-Object -First 1
     $radioUpd = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -like 'Cập nhật*' } | Select-Object -First 1
@@ -100,7 +104,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
     if ($next.Text -match '^&?Install|Cài đặt') { Shot "$label-before-install" }
     Click $next
   }
-  if (-not $p.HasExited) { Shot "$label-timeout"; $p.Kill(); throw "${label}: Setup không kết thúc trong 8 phút" }
+  if (-not $p.HasExited) { Shot "$label-timeout"; $p.Kill(); throw "${label}: Setup không kết thúc trong 3 phút" }
   if (-not $sawPage) { throw "${label}: không thấy trang chọn Cài mới / Cập nhật" }
   if (-not $enrolled) { throw "${label}: không thấy bước kích hoạt khi cài" }
   Write-Host "Dấu install-pending = '$markerValue'"
