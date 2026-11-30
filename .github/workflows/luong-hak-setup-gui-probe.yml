@@ -1,0 +1,50 @@
+name: LUONG HAK Setup co giao dien (thu tren Windows)
+# Chỉ để THỬ: dựng bản QA (khóa thử, KHÔNG phát hành, không tải lên), chạy Setup CÓ GIAO DIỆN trên máy ảo Windows của GitHub và điều khiển từng trang.
+# Không phát hành, không đụng workflow chính. Chỉ tải lên ảnh chụp màn hình và nhật ký.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/luong-hak-setup-gui-probe.yml'
+      - 'LuongHAK_Offline/tests/e2e/setup-gui.ps1'
+      - 'LuongHAK_Offline/build/installer.nsh'
+permissions:
+  contents: read
+jobs:
+  setup-gui:
+    name: Setup co giao dien tren Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Dựng bản QA (khóa thử, KHÔNG phát hành, không tải lên)
+        shell: pwsh
+        run: |
+          node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
+          if ($LASTEXITCODE -ne 0) { throw 'Không tạo được chính sách QA' }
+          npx electron-builder --win nsis --x64 --config.directories.output=dist-qa
+          if ($LASTEXITCODE -ne 0) { throw 'Dựng bản QA thất bại' }
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Chạy Setup có giao diện, điều khiển từng trang và chụp ảnh
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' | Select-Object -First 1).FullName
+          pwsh -NoProfile -File tests/e2e/setup-gui.ps1 -Setup $setup -OutDir "$PWD/gui-evidence"
+          if ($LASTEXITCODE -ne 0) { throw "Kiểm Setup có giao diện thất bại (exit $LASTEXITCODE)" }
+      - name: Tải lên ảnh chụp và nhật ký
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-gui-evidence
+          path: LuongHAK_Offline/gui-evidence/*
+          if-no-files-found: warn
+          retention-days: 7
