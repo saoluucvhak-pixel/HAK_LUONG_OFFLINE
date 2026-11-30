@@ -21,3 +21,4 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 #copied { color: var(--acc); font-size: 13px; }
 .confirm { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 600; }
 .confirm input { margin-top: 4px; }
+[hidden] { display: none !important; } /* .confirm { display: flex } đè thuộc tính hidden: ô xác nhận MST hiện ngay cả khi không cần */
