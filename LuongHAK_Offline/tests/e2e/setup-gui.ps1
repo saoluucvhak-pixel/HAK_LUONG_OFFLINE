@@ -74,7 +74,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   Remove-Item $marker -Force -ErrorAction SilentlyContinue
   Write-Host "=== $label ==="
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$dir" -PassThru
-  $sawPage = $false; $seen = 0; $tick = 0; $deadline = (Get-Date).AddMinutes(3); $enrolled = $false; $step = 0; $markerValue = $null
+  $sawPage = $false; $seen = 0; $tick = 0; $deadline = (Get-Date).AddMinutes(3); $enrolled = $false; $sawNotActivated = $false; $step = 0; $markerValue = $null
   while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 1500
     $p.Refresh(); $tick++
@@ -120,6 +120,12 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
       Start-Sleep -Milliseconds 500
       if ($choose) { Shot "$label-mode-page-chosen-$choose" }
     }
+    # Hộp thoại "Chưa kích hoạt giấy phép HAK..." của Setup (nút OK có Id 2): đúng hành vi khi người cài hủy kích hoạt.
+    $okBtn = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -eq 'OK' -and $_.On } | Select-Object -First 1
+    if ($okBtn) {
+      if ($cs | Where-Object { $_.Cls -eq 'Static' -and $_.Text -like 'Chưa kích hoạt giấy phép HAK*' }) { $sawNotActivated = $true; Write-Host "Setup báo: Chưa kích hoạt giấy phép HAK (đúng khi hủy kích hoạt)"; Shot "${label}-setup-not-activated-message" }
+      Click $okBtn; continue
+    }
     $next = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Id -eq 1 -and $_.On } | Select-Object -First 1
     if (-not $next) { continue }
     if ($next.Text -match 'Finish|Hoàn|Close|Đóng') {
@@ -133,6 +139,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   if (-not $p.HasExited) { Shot "$label-timeout"; Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host "tiến trình có cửa sổ: $($_.Id) $($_.ProcessName) '$($_.MainWindowTitle)'" }; Get-Process | Where-Object { $_.ProcessName -match 'Setup|Tinh' } | ForEach-Object { Write-Host "liên quan: $($_.Id) $($_.ProcessName)" }; $p.Kill(); throw "${label}: Setup không kết thúc trong 3 phút" }
   if (-not $sawPage) { throw "${label}: không thấy trang chọn Cài mới / Cập nhật" }
   if (-not $enrolled) { throw "${label}: không thấy bước kích hoạt khi cài" }
+  if (-not $sawNotActivated) { throw "${label}: Setup không báo 'Chưa kích hoạt' sau khi hủy kích hoạt" }
   Write-Host "Dấu install-pending = '$markerValue'"
   $want = if ($choose) { $choose } else { $expectDefault }
   if ($markerValue -ne $want) { throw "${label}: dấu install-pending là '$markerValue', mong đợi '$want'" }
