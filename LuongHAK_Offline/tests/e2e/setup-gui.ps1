@@ -67,11 +67,11 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
         if ($app) {
           Start-Sleep -Seconds 3; Shot "$label-activation-window"
           Write-Host "Cửa sổ kích hoạt của app: '$(($app | Select-Object -First 1).MainWindowTitle)'"
-          if (($app | Select-Object -First 1).MainWindowTitle -notmatch 'HAK') { throw "$label: cửa sổ kích hoạt không mang tên app" }
+          if (($app | Select-Object -First 1).MainWindowTitle -notmatch 'HAK') { throw "${label}: cửa sổ kích hoạt không mang tên app" }
           $enrolled = $true; $app | Stop-Process -Force
         }
       }
-      if (-not $enrolled) { Shot "$label-no-activation-window"; throw "$label: Setup không mở cửa sổ kích hoạt của app" }
+      if (-not $enrolled) { Shot "$label-no-activation-window"; throw "${label}: Setup không mở cửa sổ kích hoạt của app" }
       Start-Sleep -Seconds 2; continue
     }
     $cs = Controls $p.Id
@@ -83,8 +83,8 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
       $sawPage = $true
       $newOn = [W]::Send($radioNew.H, $BM_GETCHECK) -eq 1; $updOn = [W]::Send($radioUpd.H, $BM_GETCHECK) -eq 1
       Write-Host "Trang chọn cách cài: Cài mới=$newOn, Cập nhật=$updOn (mong đợi mặc định: $expectDefault)"
-      if ($expectDefault -eq 'new' -and -not ($newOn -and -not $updOn)) { Shot "$label-wrong-default"; throw "$label: mặc định phải là Cài mới" }
-      if ($expectDefault -eq 'update' -and -not ($updOn -and -not $newOn)) { Shot "$label-wrong-default"; throw "$label: mặc định phải là Cập nhật" }
+      if ($expectDefault -eq 'new' -and -not ($newOn -and -not $updOn)) { Shot "$label-wrong-default"; throw "${label}: mặc định phải là Cài mới" }
+      if ($expectDefault -eq 'update' -and -not ($updOn -and -not $newOn)) { Shot "$label-wrong-default"; throw "${label}: mặc định phải là Cập nhật" }
       Shot "$label-mode-page-default"
       if ($choose -eq 'new') { Click $radioNew } elseif ($choose -eq 'update') { Click $radioUpd }
       Start-Sleep -Milliseconds 500
@@ -100,12 +100,12 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
     if ($next.Text -match '^&?Install|Cài đặt') { Shot "$label-before-install" }
     Click $next
   }
-  if (-not $p.HasExited) { Shot "$label-timeout"; $p.Kill(); throw "$label: Setup không kết thúc trong 8 phút" }
-  if (-not $sawPage) { throw "$label: không thấy trang chọn Cài mới / Cập nhật" }
-  if (-not $enrolled) { throw "$label: không thấy bước kích hoạt khi cài" }
+  if (-not $p.HasExited) { Shot "$label-timeout"; $p.Kill(); throw "${label}: Setup không kết thúc trong 8 phút" }
+  if (-not $sawPage) { throw "${label}: không thấy trang chọn Cài mới / Cập nhật" }
+  if (-not $enrolled) { throw "${label}: không thấy bước kích hoạt khi cài" }
   Write-Host "Dấu install-pending = '$markerValue'"
   $want = if ($choose) { $choose } else { $expectDefault }
-  if ($markerValue -ne $want) { throw "$label: dấu install-pending là '$markerValue', mong đợi '$want'" }
+  if ($markerValue -ne $want) { throw "${label}: dấu install-pending là '$markerValue', mong đợi '$want'" }
   Write-Host "ĐẠT: $label (Setup thoát mã $($p.ExitCode))"
 }
 $dir = Join-Path $env:RUNNER_TEMP 'hak-gui-install'
