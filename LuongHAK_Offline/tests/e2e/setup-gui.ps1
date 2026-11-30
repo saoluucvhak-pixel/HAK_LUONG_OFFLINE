@@ -57,10 +57,14 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   Remove-Item $marker -Force -ErrorAction SilentlyContinue
   Write-Host "=== $label ==="
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$dir" -PassThru
-  $sawPage = $false; $seen = 0; $deadline = (Get-Date).AddMinutes(3); $enrolled = $false; $step = 0; $markerValue = $null
+  $sawPage = $false; $seen = 0; $tick = 0; $deadline = (Get-Date).AddMinutes(3); $enrolled = $false; $step = 0; $markerValue = $null
   while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 1500
-    $p.Refresh()
+    $p.Refresh(); $tick++
+    if ($tick % 7 -eq 0) {
+      $wins = foreach ($t in [W]::Top()) { if ([W]::IsWindowVisible($t)) { $tp = [W]::Pid($t); $tt = [W]::Text($t); if ($tt) { "$tp[$([W]::Cls($t))]'$tt'" } } }
+      Write-Host "[nhịp $tick] Setup pid=$($p.Id) thoát=$($p.HasExited) dấu='$(Marker)' cửa sổ: $($wins -join ' | ')"
+    }
     # Đang cài xong, Setup chờ cửa sổ kích hoạt của app: dấu đã có thì đọc, chụp ảnh rồi tắt app để Setup đi tiếp.
     $m = Marker
     if ($m -and -not $enrolled) {
@@ -105,7 +109,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
     if ($next.Text -match '^&?Install|Cài đặt') { Shot "$label-before-install" }
     Click $next
   }
-  if (-not $p.HasExited) { Shot "$label-timeout"; $p.Kill(); throw "${label}: Setup không kết thúc trong 3 phút" }
+  if (-not $p.HasExited) { Shot "$label-timeout"; Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host "tiến trình có cửa sổ: $($_.Id) $($_.ProcessName) '$($_.MainWindowTitle)'" }; Get-Process | Where-Object { $_.ProcessName -match 'Setup|Tinh' } | ForEach-Object { Write-Host "liên quan: $($_.Id) $($_.ProcessName)" }; $p.Kill(); throw "${label}: Setup không kết thúc trong 3 phút" }
   if (-not $sawPage) { throw "${label}: không thấy trang chọn Cài mới / Cập nhật" }
   if (-not $enrolled) { throw "${label}: không thấy bước kích hoạt khi cài" }
   Write-Host "Dấu install-pending = '$markerValue'"
