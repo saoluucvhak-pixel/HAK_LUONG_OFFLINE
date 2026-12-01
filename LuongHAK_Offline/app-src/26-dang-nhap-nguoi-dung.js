@@ -58,15 +58,19 @@
     var result = store.configureAccess(request, baseSig);
     if (!result || !result.ok) throw new Error((result && result.error) || "Không lưu được chế độ đăng nhập");
     if (request.mode === "direct") { window.location.reload(); return; }
-    var loaded = store.load();
-    if (!loaded || !loaded.ok || !loaded.text) { window.location.reload(); return; }
+    var loaded0 = store.load();
+    if (!loaded0 || !loaded0.ok || !loaded0.text) { window.location.reload(); return; }
+    var db0 = JSON.parse(loaded0.text);
+    var owner0 = C.accessMode.accounts(db0)[0];
+    var okLogin = owner0 && mainLogin(owner0.tenDangNhap, request.password);
+    var loaded = (okLogin && store.load()) || loaded0;
     db = JSON.parse(loaded.text);
     ensureTables();
-    baseSig = String(loaded.baseSig);
+    baseSig = String(loaded.baseSig || loaded0.baseSig);
     inputReviewsSaved = !!(db._inputReviews && db.schemaVersion >= 5);
     dbRev++; st.kq = null; st.kqStale = true; st.authView = "";
-    var owner = C.accessMode.accounts(db)[0];
-    session = owner && mainLogin(owner.tenDangNhap, request.password) ? owner : null;
+    var owner = C.accessMode.accounts(db)[0] || owner0;
+    session = okLogin ? owner : null;
     lastActive = Date.now();
     if (result.recoveryCode) showRecoveryCode(result.recoveryCode);
     else render();
