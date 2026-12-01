@@ -38,6 +38,9 @@ function sanitizePreAuthDoc(doc) {
   for (const k of BOOTSTRAP_SCALARS) {
     if (src[k] !== undefined) out[k] = src[k];
   }
+  if (src.schemaVersion >= 5 || src._inputReviews !== undefined) {
+    out._inputReviews = Array.isArray(src._inputReviews) ? src._inputReviews : [];
+  }
   if (Array.isArray(src.congty)) {
     out.congty = src.congty.map((c) => {
       if (!c || typeof c !== "object") return {};
