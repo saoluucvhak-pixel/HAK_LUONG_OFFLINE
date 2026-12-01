@@ -184,3 +184,7 @@ ID; commit SHA; môi trường OS/runtime; lệnh; fixture ID không nhạy cả
 ## Kết luận
 
 Chọn DONE / PARTIAL / BLOCKED sau kiểm tra tất cả gate. G5 chỉ áp dụng nếu có quyền merge; quyền release/tag/sign độc lập. Không phát hành tự động. Liệt kê blocker và rủi ro, người/phạm vi cần quyết định, rollback và bước tiếp theo.
+
+
+## Cập nhật thực thi 02/12/2026
+Đọc [Execution Master](../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](../11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md), [Data Ownership](../11_ACCEPTANCE_EXECUTION/HAK_DATA_OWNERSHIP_STANDARD.md). O04 development/QA thực hiện ngay; wire/trust/cutover production review riêng, production OFF trước gate. Chủ động sửa code/schema/migration tương thích, scoped review, focused test, full CI checkpoint; chỉ chặn dependency thật. Giữ ID/expected checklist gốc. Giữ com.hakgroup.luongoffline, vn.hak.luong, Electron/node:sqlite và migration JSON legacy; bảy role admin/nhansu/ketoanluong/ketoanthanhtoan/truongbophan/pheduyet/xembaocao. LU-D02 payroll.close và LU-D06 quyền field/phòng ban không tự mở rộng. Giữ lương, thuế, BH, kỳ chốt, gross/net; Windows #115, KCS/CEO #101/#116; không tự bump để vượt gate.

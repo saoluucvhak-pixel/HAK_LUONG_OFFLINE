@@ -1,3 +1,10 @@
+# HAK_LUONG_OFFLINE — Bộ bàn giao hợp nhất V3.3 (02/12/2026)
+
+Đọc đầu tiên [Prompt hợp nhất](HAK_AGENT_MASTER_PROMPT_CONSOLIDATED.md), [Execution Master](11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md). Issue [#234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234). Master gốc, Recovery DRAFT, RC1 giữ để truy vết. Phụ lục 03_LUONG, checkpoint lịch sử phải refresh. Không checkout nhánh tài liệu thay code. Giữ com.hakgroup.luongoffline, vn.hak.luong, Electron/node:sqlite và migration JSON legacy; bảy role admin/nhansu/ketoanluong/ketoanthanhtoan/truongbophan/pheduyet/xembaocao. LU-D02 payroll.close và LU-D06 quyền field/phòng ban không tự mở rộng. Giữ lương, thuế, BH, kỳ chốt, gross/net; Windows #115, KCS/CEO #101/#116; không tự bump để vượt gate.
+
+---
+## README lịch sử
+
 # Bàn giao nghiệm thu HAK_LUONG_OFFLINE — 01/12/2026
 
 Đọc toàn bộ 01_MASTER, 03_LUONG, 04_RECOVERY_DRAFT, 10_LICENSE_CENTER. Nguồn chung sao nguyên bản từ FSC commit 203ea17ff50e43312d45e9d649f4e8a1c0915dd8 (11 blob SHA khớp); bốn phụ lục Lương đọc lại khớp nội dung nguồn. Checkpoint cũ không phải HEAD vĩnh viễn. Inventory evidence/SOURCE_TREE_SNAPSHOTS.json chứa tracked paths, mode/type/size/blob SHA của main và PR #233, không phải audit nội dung hoặc test. Refresh khi nghiệm thu. Không dùng nhánh tài liệu thay code.
