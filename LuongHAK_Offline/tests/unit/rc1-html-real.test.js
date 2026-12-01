@@ -128,6 +128,7 @@ test("RC1 HTML real script: activation, renewal, MST normalization & negative re
   const unlockSig3 = await globalThis.crypto.subtle.sign("Ed25519", kp.privateKey, new TextEncoder().encode("hak-unlock-v4\n" + req3.wire));
   const resp3 = "HAKA4." + rc1.toBase64Url(new Uint8Array(unlockSig3));
   assert.throws(() => svc.activate(resp3, Buffer.from(JSON.stringify(expiredSetup), "utf8")), { code: "expired" });
-  const badResp = resp3.slice(0, -2) + (resp3.endsWith("AA") ? "BB" : "AA");
+  const sigPart = resp3.slice("HAKA4.".length);
+  const badResp = "HAKA4." + (sigPart[0] === "A" ? "B" : "A") + sigPart.slice(1);
   assert.throws(() => protocol.verifyResponse(badResp, issuerX, pending.session), { code: "signature" });
 });
