@@ -7250,13 +7250,28 @@
   }
   function loginScreen() {
     return authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
+      if (store && store.login) {
+        var r = store.login(v.u.trim(), v.p);
+        if (!r || !r.ok) throw new Error((r && r.error) || "Sai tên đăng nhập hoặc mật khẩu");
+        var loaded = store.load ? store.load() : null;
+        if (loaded && loaded.ok && loaded.text) {
+          db = JSON.parse(loaded.text); ensureTables(); baseSig = String(loaded.baseSig || baseSig || "");
+          inputReviewsSaved = !!(db._inputReviews && db.schemaVersion >= 5);
+          dbRev++; st.kq = null; st.kqStale = true;
+        }
+        var u = C.accessMode.accounts(db).find(function (account) { return account.tenDangNhap.trim().toLowerCase() === (r.user || v.u).trim().toLowerCase(); }) || { tenDangNhap: r.user || v.u.trim(), vaiTro: r.role };
+        session = u; lastActive = Date.now(); u.dangNhapLuc = new Date().toISOString();
+        audit("Đăng nhập", u.tenDangNhap); saveNow();
+        if (u.phaiDoiMK) { render(); changePassword(true); return; }
+        render();
+        return;
+      }
       var wait = PERM.lockedFor(v.u); if (wait) throw new Error("Sai mật khẩu quá 5 lần — chờ " + Math.ceil(wait / 1000) + " giây");
-      var u = C.accessMode.accounts(db).find(function (account) { return account.tenDangNhap.trim().toLowerCase() === v.u.trim().toLowerCase(); });
+      u = C.accessMode.accounts(db).find(function (account) { return account.tenDangNhap.trim().toLowerCase() === v.u.trim().toLowerCase(); });
       return (u ? AUTH.verify(v.p, u) : AUTH.hash(v.p, "00".repeat(16), PERM.ITER).then(function () { return false; })).then(function (ok) {
         if (!ok) { PERM.noteFail(v.u); throw new Error("Sai tên đăng nhập hoặc mật khẩu"); }
         if (u.khoa) throw new Error("Tài khoản đã bị khóa — liên hệ Admin");
         PERM.noteOk(v.u);
-        if (!mainLogin(u.tenDangNhap, v.p)) throw new Error("Tiến trình chính không xác nhận được phiên đăng nhập — thử lại");
         session = u; lastActive = Date.now(); u.dangNhapLuc = new Date().toISOString();
         audit("Đăng nhập", u.tenDangNhap); saveNow();
         if (u.phaiDoiMK) { render(); changePassword(true); return; }

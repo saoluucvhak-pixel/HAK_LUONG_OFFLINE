@@ -130,3 +130,16 @@ contextBridge.exposeInMainWorld("hakLicenseInfo", {
   requestUpdate: () => ipcRenderer.invoke("hak-license-update:request"),
   applyUpdate: (response, fileBase64) => ipcRenderer.invoke("hak-license-update:apply", response, fileBase64)
 });
+
+// Đa công ty & Install Admin (V3.3 §05, §06, §08, §12)
+contextBridge.exposeInMainWorld("hakCompany", {
+  list: () => ipcRenderer.sendSync("company-list"),
+  current: () => ipcRenderer.sendSync("company-current"),
+  installAdminStatus: () => ipcRenderer.sendSync("company-install-admin-status"),
+  verifyInstallAdmin: (u, p) => ipcRenderer.sendSync("company-verify-install-admin", u, p),
+  setupInstallAdmin: (u, p) => ipcRenderer.invoke("company-setup-install-admin", u, p),
+  create: (payload) => ipcRenderer.invoke("company-create", payload),
+  switch: (targetId, opts) => ipcRenderer.invoke("company-switch", targetId, opts),
+  tombstone: (id, reason) => ipcRenderer.invoke("company-tombstone", id, reason),
+  reattach: (id) => ipcRenderer.invoke("company-reattach", id)
+});

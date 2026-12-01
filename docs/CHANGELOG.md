@@ -3,6 +3,14 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [Unreleased]
+- **Tuân thủ chuẩn V3.3 (G0–G2, giữ nguyên phiên bản `2.1.41`):**
+  - **Lockout bền vững & `scrypt` KDF (`LU-D04`):** thêm `LuongHAK_Offline/main/password-kdf.js` (băm `scrypt` mặc định, giữ tương thích ngược PBKDF2-SHA256 210.000 vòng) và lưu trạng thái khóa tạm ra đĩa (`lockout.json` atomic) cùng `stepUp` / `revokeAll` trong `main/ipc-guard.js`.
+  - **Cô lập dữ liệu đọc `store-load` (`TC-09`, `LU-05`):** thêm `LuongHAK_Offline/main/read-isolation.js` — trước đăng nhập chỉ trả metadata khởi tạo (`_preAuthBootstrap`), sau đăng nhập lọc bảng theo quyền và bảo toàn bảng/trường ẩn khi lưu toàn phần (`store-save`).
+  - **Đa công ty & Install Admin (`TC-01..07`, `LU-D01`):** thêm `LuongHAK_Offline/main/company-registry.js` (`companies.json` atomic, `normalizeMst`, cô lập thư mục theo công ty, tombstone/reattach, Install Admin độc lập, chuyển công ty `--company-id` + relaunch), tích hợp vào `main.js` và `preload.js`.
+  - **Kiểm thử tương thích License Center V2.0 RC1:** thêm `tests/unit/rc1-license-compat.test.js` kiểm thử khứ hồi `HAK4`/`HAKA4`/`.haksetup` bằng khóa giả lập.
+  - **Hồ sơ triển khai:** bổ sung `docs/HAK_PROGRESS.md`, `docs/HAK_CONFORMANCE_REPORT.md`, `docs/HAK_IMPLEMENTATION_MANIFEST.json`, `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí), `docs/HAK_SOURCE_TREE_INVENTORY.json`.
+
 ## [2.1.41] — 30/11/2026
 - **Cấp phép:** cảnh báo khi mã số thuế trong giấy phép khác thông tin công ty trong dữ liệu: Cài mới đòi ô xác nhận; mở app khi MST khác thì không tự đè thông tin công ty và hiện cảnh báo lệch MST; Hồ sơ công ty cảnh báo MST vừa đổi theo giấy phép. Chi tiết: `docs/releases/v2.1.41.md`.
 
