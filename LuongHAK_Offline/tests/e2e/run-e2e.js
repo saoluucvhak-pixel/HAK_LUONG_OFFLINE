@@ -800,7 +800,12 @@ async function launch(dataDir, opt) {
   await w.fill("#main input[data-f=p]", "Tam12345"); await w.click("#main button.big"); await w.waitForTimeout(450);
   ok("Sai mật khẩu 5 lần → khóa tạm 30 giây (kể cả khi sau đó nhập đúng)", /chờ \d+ giây/.test(await w.locator("#main .warn").innerText()) && !(await w.locator("#nav button[data-k=home]").count()));
   await app.close();
-  ({ app, w, errs } = await launch(null, { who: { u: "ketoan1", p: "Tam12345" } }));
+  // V3.3 (LU-D04): lockout bền vững giữ nguyên qua khởi động lại app
+  ({ app, w, errs } = await launch(null, { noAuth: true }));
+  await w.fill("#main input[data-f=u]", "ketoan1"); await w.fill("#main input[data-f=p]", "Tam12345"); await w.click("#main button.big"); await w.waitForTimeout(450);
+  ok("V3.3 (LU-D04): khóa tạm vẫn giữ nguyên sau khi đóng/mở lại Electron", /chờ \d+ giây/.test(await w.locator("#main .warn").innerText()));
+  await w.waitForTimeout(30500);
+  await auth(w, { u: "ketoan1", p: "Tam12345" });
   const forced = await w.locator(".dlg").count();
   const pw = w.locator(".dlg input[type=password]");
   await pw.nth(0).fill("Tam12345"); await pw.nth(1).fill("Moi12345kt"); await pw.nth(2).fill("Moi12345kt"); await w.click(".dlg footer button.pri"); await w.waitForTimeout(500);

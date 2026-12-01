@@ -29,7 +29,7 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
     const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
       env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain", HAK_NO_SHELL: "1" } });
     const page = await app.firstWindow(); const dialogs = [];
-    page.on("dialog", (d) => { dialogs.push(d.message()); d.accept(); });
+    page.on("dialog", (d) => { dialogs.push(d.message()); d.accept().catch(() => {}); });
     await page.waitForSelector("#main > *");
     return { app, page, dialogs };
   };
