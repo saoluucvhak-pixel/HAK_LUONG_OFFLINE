@@ -74,8 +74,9 @@ test("RC1 compatibility: rejects tampered signature, wrong machine/product, and 
 
   const { responseCode, setupFile } = mockRc1Issue(issuer, session.wire, { company: { mst: "0100000001" } });
 
-  // Tamper HAKA4
-  const badResp = responseCode.slice(0, -2) + (responseCode.endsWith("AA") ? "BB" : "AA");
+  // Tamper HAKA4 (flip first char of canonical base64url signature)
+  const sigPart = responseCode.slice("HAKA4.".length);
+  const badResp = "HAKA4." + (sigPart[0] === "A" ? "B" : "A") + sigPart.slice(1);
   assert.throws(() => protocol.verifyResponse(badResp, issuerX, session), { code: "signature" });
 
   // Wrong machine
