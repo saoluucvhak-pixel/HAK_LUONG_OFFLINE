@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const protocol = require("../../main/license/protocol");
-const { normalizeMst } = require("../../main/company-registry");
+const { normalizeMst } = require("../../v33/company-registry");
 
 function mockRc1Issue(issuerPair, requestWire, payloadObj, opts = {}) {
   const req = protocol.readRequest(requestWire);

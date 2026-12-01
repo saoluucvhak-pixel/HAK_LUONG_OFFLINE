@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { _electron } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const { createCompanyRegistry } = require("../../main/company-registry");
+const { createCompanyRegistry } = require("../../v33/company-registry");
 const { makeLicenseForTest } = require("../helpers/license-issuer");
 
 const appPath = path.resolve(__dirname, "../..");

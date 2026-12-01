@@ -23,9 +23,16 @@ function outsideDataDir(dir, base, P, plat) {
 }
 // OUTSIDE-DATA-END
 const payGate = require("./main/payroll-gate");
-const passwordKdf = require("./main/password-kdf");
-const readIsolation = require("./main/read-isolation");
+const passwordKdf = require("./v33/password-kdf");
+const readIsolation = require("./v33/read-isolation");
+const { createCompanyRegistry } = require("./v33/company-registry");
 const PERMCORE = require("./core/permissions.js");
+// Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
+if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
+const companyRegistry = createCompanyRegistry(app.getPath("userData"));
+const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();
+const activeCompany = companyRegistry.resolveActiveContext(requestedCompanyId);
+const activeDataDir = activeCompany.profileDir || app.getPath("userData");
 // Danh sách tài khoản ĐỌC TỪ ĐĨA tại tiến trình chính (cache theo mtime+size) — renderer không quyết định quyền
 const accessMode = require("./core/access-mode");
 const configureAccess = require("./main/access-mode").configure;
@@ -65,15 +72,6 @@ const ocrSvc = () => ocr || (ocr = createOcrPool({ appDir: __dirname, secondOpin
 const NO_SHELL = !!process.env.HAK_NO_SHELL; // kiểm thử tự động: không mở Explorer thật, chỉ ghi lại thao tác
 let lastShell = null;
 function shellDo(kind, f) { lastShell = { kind, name: path.basename(f) }; if (NO_SHELL) return; if (kind === "show") shell.showItemInFolder(f); else shell.openPath(f); }
-
-// Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
-if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
-
-const { createCompanyRegistry } = require("./main/company-registry");
-const companyRegistry = createCompanyRegistry(app.getPath("userData"));
-const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();
-const activeCompany = companyRegistry.resolveActiveContext(requestedCompanyId);
-const activeDataDir = activeCompany.profileDir || app.getPath("userData");
 
 // Windows: gom cửa sổ / thông báo / ghim thanh tác vụ đúng với shortcut của bộ cài (cùng appId)
 if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");

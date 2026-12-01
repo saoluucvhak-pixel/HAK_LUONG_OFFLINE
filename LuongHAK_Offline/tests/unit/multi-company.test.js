@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { normalizeMst, createCompanyRegistry } = require("../../main/company-registry");
+const { normalizeMst, createCompanyRegistry } = require("../../v33/company-registry");
 
 test("company-registry: normalizeMst and MST conflict detection", () => {
   assert.equal(normalizeMst(" 0312.345.678 "), "0312345678");

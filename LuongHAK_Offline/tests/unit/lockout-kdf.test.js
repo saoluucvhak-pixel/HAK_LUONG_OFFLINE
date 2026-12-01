@@ -7,7 +7,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { pathToFileURL } = require("url");
 const { createGuard } = require("../../main/ipc-guard");
-const kdf = require("../../main/password-kdf");
+const kdf = require("../../v33/password-kdf");
 
 function makeEvent(appDir, wcId = 1) {
   return {

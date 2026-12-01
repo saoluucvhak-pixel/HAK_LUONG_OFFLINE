@@ -7,8 +7,8 @@ const path = require("path");
 const PERM = require("../../core/permissions");
 const ENGINE = require("../../engine");
 const { baseDb, staff } = require("../fixtures/build");
-const ri = require("../../main/read-isolation");
-const { createCompanyRegistry } = require("../../main/company-registry");
+const ri = require("../../v33/read-isolation");
+const { createCompanyRegistry } = require("../../v33/company-registry");
 
 test("G1 last-admin protection: cannot lock, demote or remove the last active admin", () => {
   const dbOneAdmin = {

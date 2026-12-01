@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const ri = require("../../main/read-isolation");
+const ri = require("../../v33/read-isolation");
 
 const sampleDoc = {
   schemaVersion: 5,
