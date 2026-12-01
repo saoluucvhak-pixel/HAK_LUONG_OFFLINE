@@ -7,8 +7,8 @@ const path = require("path");
 const { normalizeMst, createCompanyRegistry } = require("../../main/company-registry");
 
 test("company-registry: normalizeMst and MST conflict detection", () => {
-  assert.equal(normalizeMst(" 0312-345.678 "), "0312345678");
-  assert.equal(normalizeMst("0312345678-001"), "0312345678001");
+  assert.equal(normalizeMst(" 0312.345.678 "), "0312345678");
+  assert.equal(normalizeMst("0312345678001"), "0312345678-001");
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-co-"));
   const reg = createCompanyRegistry(tmp);

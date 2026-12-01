@@ -6,7 +6,10 @@ const crypto = require("crypto");
 const passwordKdf = require("./password-kdf");
 
 function normalizeMst(v) {
-  return String(v == null ? "" : v).trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+  const cleaned = String(v == null ? "" : v).trim().replace(/[\s.]/g, "");
+  const m = /^(\d{10})(?:-?(\d{3}))?$/.exec(cleaned);
+  if (m) return m[1] + (m[2] ? "-" + m[2] : "");
+  return cleaned.toUpperCase().replace(/[^0-9A-Z]/g, "");
 }
 
 function atomicWriteJson(filePath, data) {

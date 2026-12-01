@@ -8,7 +8,8 @@
   - **Lockout bền vững & `scrypt` KDF (`LU-D04`):** thêm `LuongHAK_Offline/main/password-kdf.js` (băm `scrypt` mặc định, giữ tương thích ngược PBKDF2-SHA256 210.000 vòng) và lưu trạng thái khóa tạm ra đĩa (`lockout.json` atomic) cùng `stepUp` / `revokeAll` trong `main/ipc-guard.js`.
   - **Cô lập dữ liệu đọc `store-load` (`TC-09`, `LU-05`):** thêm `LuongHAK_Offline/main/read-isolation.js` — trước đăng nhập chỉ trả metadata khởi tạo (`_preAuthBootstrap`), sau đăng nhập lọc bảng theo quyền và bảo toàn bảng/trường ẩn khi lưu toàn phần (`store-save`).
   - **Đa công ty & Install Admin (`TC-01..07`, `LU-D01`):** thêm `LuongHAK_Offline/main/company-registry.js` (`companies.json` atomic, `normalizeMst`, cô lập thư mục theo công ty, tombstone/reattach, Install Admin độc lập, chuyển công ty `--company-id` + relaunch), tích hợp vào `main.js` và `preload.js`.
-  - **Kiểm thử tương thích License Center V2.0 RC1:** thêm `tests/unit/rc1-license-compat.test.js` kiểm thử khứ hồi `HAK4`/`HAKA4`/`.haksetup` bằng khóa giả lập.
+  - **Kiểm thử tương thích License Center V2.0 RC1:** thêm `tests/unit/rc1-license-compat.test.js` và `tests/unit/rc1-html-real.test.js` (chạy trực tiếp JS của `HAK_LICENSE_CENTER_V2.0_RC1.html` qua `node:vm` + WebCrypto với khóa giả lập), đồng bộ `normalizeMst` chuẩn 10 số / `10-3` số theo RC1.
+  - **Kiểm thử E2E & Golden Conformance:** thêm `tests/e2e/multi-company-v33.cjs` (Electron `A→B→C→A` cho CI) và `tests/unit/g1-g2-conformance.test.js` (last-admin, 7 vai trò, golden `tinhBangLuong`, atomic `.bak`).
   - **Hồ sơ triển khai:** bổ sung `docs/HAK_PROGRESS.md`, `docs/HAK_CONFORMANCE_REPORT.md`, `docs/HAK_IMPLEMENTATION_MANIFEST.json`, `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí), `docs/HAK_SOURCE_TREE_INVENTORY.json`.
 
 ## [2.1.41] — 30/11/2026
