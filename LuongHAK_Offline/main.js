@@ -245,7 +245,13 @@ function registerIpc() {
         const ld = storage.load();
         try { curDoc = (ld && ld.ok && ld.text) ? JSON.parse(ld.text) : {}; } catch (e2) { curDoc = {}; }
       }
-      const nextDoc = applyMutationToDoc(curDoc, mutation);
+      let nextDoc = applyMutationToDoc(curDoc, mutation);
+      if (c) {
+        nextDoc = readIsolation.mergePreservingHidden(nextDoc, curDoc, c);
+        if (mutation && mutation.tables && mutation.tables.nguoidung && Array.isArray(nextDoc.nguoidung)) {
+          mutation = Object.assign({}, mutation, { tables: Object.assign({}, mutation.tables, { nguoidung: nextDoc.nguoidung }) });
+        }
+      }
       const hasKyluong = nextDoc.kyluong !== curDoc.kyluong;
       const nextText = (hasKyluong || !storage.saveDelta) ? JSON.stringify(nextDoc) : "";
       const v = policy().check(nextText, who, { restoring: !!(restorer && restorer.busy()), recovery: rcv, parsed: nextDoc });
