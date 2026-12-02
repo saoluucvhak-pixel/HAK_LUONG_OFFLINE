@@ -2,11 +2,13 @@
 // O04 Recovery Protocol V1.0 (dev/QA only unless explicitly authorized via policy.json):
 // - Wire: HAKR1.<b64u(canon(req))> / HAKRA1.<b64u(canon(res))>.<b64u(sig)>
 // - Signature domain: "hak-recovery-response-v1\n" + canonical JSON
-// - TTLs: Pending 24h, Response 15m, Grant max 5m, Clock skew 60s
-// - Persistent pending/grants/consumed/journal + cross-process lock + fail-closed audit
+// - TTLs: Pending 24h, Response 15m, Grant max 5m (no skew extension), Clock skew 60s
+// - Independent installationId, company-scoped pending key, monotonic clock, stale lock recovery,
+//   full journal (PREPARED->VERIFIED->STAGED->COMMITTING->COMMITTED->CLEANED), fail-closed audit.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { TextDecoder } = require("node:util");
 
 const PRODUCT_ID = "com.hakgroup.luongoffline";
 const PURPOSE = "RESET_ADMIN_PASSWORD";
@@ -17,12 +19,18 @@ const RESPONSE_MAX_AGE_S = 15 * 60;
 const GRANT_TTL_S = 5 * 60;
 const CLOCK_SKEW_S = 60;
 const MAX_WIRE_LEN = 4096;
+const LOCK_STALE_MS = 30000;
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 function b64uEnc(buf) {
   return Buffer.from(buf).toString("base64url");
 }
 function b64uDec(str) {
-  return Buffer.from(String(str || ""), "base64url");
+  const s = String(str || "");
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error("Base64url không hợp lệ.");
+  const b = Buffer.from(s, "base64url");
+  if (b.toString("base64url") !== s) throw new Error("Base64url không chuẩn tắc.");
+  return b;
 }
 
 function canon(v) {
@@ -75,11 +83,33 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
   const consumedFile = dataRoot ? path.join(dataRoot, "o04-consumed.json") : "";
   const journalFile = dataRoot ? path.join(dataRoot, "o04-journal.jsonl") : "";
   const auditFile = dataRoot ? path.join(dataRoot, "o04-recovery-audit.jsonl") : "";
+  const clockFile = dataRoot ? path.join(dataRoot, "o04-clock.json") : "";
+  const instIdFile = dataRoot ? path.join(dataRoot, "installation-id") : "";
   const lockFile = dataRoot ? path.join(dataRoot, "o04.lock") : "";
 
   let memPending = {};
   let memGrants = {};
   let memConsumed = {};
+  let memClock = 0;
+  let memClockSeen = false;
+  let memInstId = "";
+
+  function getInstallationId() {
+    if (typeof installationId === "function") return String(installationId());
+    if (installationId) return String(installationId);
+    if (!instIdFile) {
+      if (!memInstId) memInstId = b64uEnc(crypto.randomBytes(16));
+      return memInstId;
+    }
+    if (fs.existsSync(instIdFile)) {
+      const v = fs.readFileSync(instIdFile, "utf8").trim();
+      if (v && /^[A-Za-z0-9_-]{16,64}$/.test(v)) return v;
+    }
+    const fresh = b64uEnc(crypto.randomBytes(16));
+    fs.mkdirSync(path.dirname(instIdFile), { recursive: true });
+    fs.writeFileSync(instIdFile, fresh + "\n", "utf8");
+    return fresh;
+  }
 
   function withLock(fn) {
     if (!lockFile) return fn();
@@ -89,9 +119,18 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
     while (true) {
       try {
         fd = fs.openSync(lockFile, "wx");
+        fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
         break;
       } catch (e) {
-        if (e.code !== "EEXIST" || Date.now() > deadline) throw new Error("Không khóa được trạng thái khôi phục O04.");
+        if (e.code !== "EEXIST") throw new Error("Không khóa được trạng thái khôi phục O04.");
+        try {
+          const st = fs.statSync(lockFile);
+          if (Date.now() - st.mtimeMs > LOCK_STALE_MS) {
+            fs.unlinkSync(lockFile);
+            continue;
+          }
+        } catch (ex) { /* ignore race */ }
+        if (Date.now() > deadline) throw new Error("Khóa trạng thái O04 đang bị tiến trình khác giữ.");
       }
     }
     try { return fn(); }
@@ -99,6 +138,26 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
       try { fs.closeSync(fd); } catch (e) { /* ignore */ }
       try { fs.unlinkSync(lockFile); } catch (e) { /* ignore */ }
     }
+  }
+
+  function checkAndAdvanceClock(t) {
+    if (!clockFile) {
+      if (memClockSeen && t + CLOCK_SKEW_S < memClock) throw new Error("Đồng hồ O04 lùi quá 60 giây.");
+      if (t > memClock) memClock = t;
+      memClockSeen = true;
+      return;
+    }
+    if (fs.existsSync(clockFile)) {
+      const c = readJsonStrict(clockFile, null);
+      if (!c || !Number.isFinite(c.lastSeen)) throw new Error("Tệp đồng hồ O04 bị hỏng.");
+      if (t + CLOCK_SKEW_S < c.lastSeen) throw new Error("Đồng hồ hệ thống đang lùi so với mốc O04.");
+      if (t > c.lastSeen) atomicWriteJson(clockFile, { v: 1, lastSeen: t });
+      return;
+    }
+    if ((pendingFile && fs.existsSync(pendingFile)) || (grantsFile && fs.existsSync(grantsFile)) || (consumedFile && fs.existsSync(consumedFile))) {
+      throw new Error("Thiếu tệp đồng hồ O04 (fail-closed).");
+    }
+    atomicWriteJson(clockFile, { v: 1, lastSeen: t });
   }
 
   function loadMap(file, mem) {
@@ -133,8 +192,9 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
     }
   }
 
-  function scopeKeyOf(kind, accountId) {
-    return `${kind}:${String(accountId || "").trim().toLowerCase()}`;
+  function scopeKeyOf(kind, companyId, mst, accountId) {
+    const tenant = kind === "INSTALL_ADMIN" ? "install" : (String(companyId || mst || "").trim() || "default");
+    return `${kind}:${tenant}:${String(accountId || "").trim().toLowerCase()}`;
   }
 
   return {
@@ -146,14 +206,14 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
       const cleanAcc = String(accountId || "").trim();
       if (!cleanAcc) throw new Error("Thiếu accountId cho yêu cầu khôi phục.");
       const t = clock();
-      const instId = typeof installationId === "function" ? installationId() : (installationId || b64uEnc(crypto.createHash("sha256").update(String(machine())).digest().subarray(0, 16)));
+      const instId = getInstallationId();
       const payload = {
         v: 1,
         type: "recovery-request",
         purpose: PURPOSE,
         product,
         machine: String(machine()),
-        installationId: String(instId),
+        installationId: instId,
         requestId: b64uEnc(crypto.randomBytes(16)),
         nonce: b64uEnc(crypto.randomBytes(16)),
         scope: {
@@ -169,14 +229,15 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
       const wire = "HAKR1." + b64uEnc(Buffer.from(canon(payload), "utf8"));
       if (wire.length > 2048) throw new Error("Yêu cầu HAKR1 vượt giới hạn kích thước.");
       const requestHash = b64uEnc(crypto.createHash("sha256").update(wire, "utf8").digest());
-      const sk = scopeKeyOf(scope, cleanAcc);
+      const sk = scopeKeyOf(scope, companyId, mst, cleanAcc);
 
       withLock(() => {
+        checkAndAdvanceClock(t);
         const pendingMap = loadMap(pendingFile, memPending);
         pendingMap[sk] = { wire, requestHash, payload };
         saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
         appendJournal("PREPARED", { scopeKey: sk, requestId: payload.requestId, requestHash });
-        appendAudit("O04_REQUEST", { scope, accountId: cleanAcc, mst: payload.scope.mst, requestId: payload.requestId });
+        appendAudit("O04_REQUEST", { scope, accountId: cleanAcc, companyId: payload.scope.companyId, mst: payload.scope.mst, requestId: payload.requestId });
       });
 
       return wire;
@@ -190,7 +251,7 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
 
       const bodyBuf = b64uDec(parts[1]);
       const sigBuf = b64uDec(parts[2]);
-      const txt = bodyBuf.toString("utf8");
+      const txt = utf8Decoder.decode(bodyBuf);
       const claims = JSON.parse(txt);
       if (canon(claims) !== txt) throw new Error("Phản hồi HAKRA1 không đúng JSON chuẩn tắc (canonical).");
 
@@ -224,8 +285,9 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
       if (!Number.isFinite(claims.expiresAt) || claims.expiresAt + CLOCK_SKEW_S < t) throw new Error("Phản hồi HAKRA1 đã hết hạn.");
       if (t - claims.issuedAt > RESPONSE_MAX_AGE_S + CLOCK_SKEW_S) throw new Error("Phản hồi HAKRA1 quá hạn 15 phút.");
 
-      const sk = scopeKeyOf(claims.scope.kind, claims.scope.accountId);
+      const sk = scopeKeyOf(claims.scope.kind, claims.scope.companyId, claims.scope.mst, claims.scope.accountId);
       return withLock(() => {
+        checkAndAdvanceClock(t);
         const consumedMap = loadMap(consumedFile, memConsumed);
         if (consumedMap[claims.responseId]) throw new Error("Phản hồi HAKRA1 đã được sử dụng (chống phát lại).");
 
@@ -252,7 +314,8 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
           companyId: claims.scope.companyId,
           databaseId: claims.scope.databaseId,
           mst: claims.scope.mst,
-          exp: grantExp
+          exp: grantExp,
+          state: "VERIFIED"
         };
         delete pendingMap[sk];
         saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
@@ -266,22 +329,30 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
       ensureEnabled();
       const t = clock();
       return withLock(() => {
+        checkAndAdvanceClock(t);
         const grantsMap = loadMap(grantsFile, memGrants);
         const g = grantsMap[grantId];
         if (!g) throw new Error("Grant khôi phục không tồn tại hoặc đã sử dụng.");
-        delete grantsMap[grantId];
-        saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
-        if (t > g.exp + CLOCK_SKEW_S) {
+        // Strict 5m grant expiry: DO NOT add CLOCK_SKEW_S
+        if (t > g.exp) {
+          delete grantsMap[grantId];
+          saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
           appendJournal("EXPIRED_GRANT", { grantId });
           throw new Error("Grant khôi phục đã quá hạn 5 phút.");
         }
         if (expectedScope && g.scope !== expectedScope) throw new Error("Grant không đúng phạm vi.");
         if (expectedAccountId && g.accountId !== expectedAccountId) throw new Error("Grant không đúng accountId.");
+
+        appendJournal("STAGED", { grantId, responseId: g.responseId });
+        appendJournal("COMMITTING", { grantId, responseId: g.responseId });
+        delete grantsMap[grantId];
+        saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
         const consumedMap = loadMap(consumedFile, memConsumed);
         consumedMap[g.responseId] = t;
         saveMap(consumedFile, consumedMap, (d) => { memConsumed = d; });
         appendJournal("COMMITTED", { grantId, responseId: g.responseId, scope: g.scope, accountId: g.accountId });
         appendAudit("O04_GRANT_CONSUMED", { scope: g.scope, accountId: g.accountId, mst: g.mst, grantId });
+        appendJournal("CLEANED", { grantId, responseId: g.responseId });
         return g;
       });
     }

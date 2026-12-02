@@ -32,8 +32,8 @@ function createStore(dir, protector, files) {
     dir,
     readLicense: () => read(licenseFile),
     saveLicense: (session, file) => { write(licenseFile, { v: 1, session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(file).toString("base64") }); },
-    // Thời điểm chạy thành công gần nhất (chống chỉnh lùi đồng hồ). Lỗi đọc/ghi không chặn app: coi như chưa có.
-    readLastSeen: () => { try { const v = read(seenFile); return v && Number.isFinite(v.t) ? v.t : 0; } catch (e) { return 0; } },
+    // Thời điểm chạy thành công gần nhất (chống chỉnh lùi đồng hồ). Thiếu/hỏng tệp đồng hồ được coi là 0 để verifyStored chặn fail-closed.
+    readLastSeen: () => { try { const v = read(seenFile); return v && Number.isFinite(v.t) && v.t > 0 ? v.t : 0; } catch (e) { return 0; } },
     writeLastSeen: (t) => { try { write(seenFile, { v: 1, t }); } catch (e) { /* không chặn */ } },
     // Người dùng đã xác nhận (khi Cài mới) đổi sang công ty có MST này: lần đồng bộ kế tiếp được phép đè hồ sơ công ty cũ có MST khác; dùng một lần.
     setMstConfirmed: (mst) => { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(confirmFile, String(mst || ""), "utf8"); } catch (e) { /* không chặn */ } },

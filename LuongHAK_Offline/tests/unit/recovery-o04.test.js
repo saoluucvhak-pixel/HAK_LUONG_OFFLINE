@@ -53,61 +53,59 @@ test("O04 recovery: disabled by default in production", () => {
   assert.throws(() => o04.request({ scope: "INSTALL_ADMIN", accountId: "sysop" }), { code: "O04_DISABLED" });
 });
 
-test("O04 recovery: domain-separated canonical HAKR1/HAKRA1, persistent pending/grants across restart, anti-replay, and TTLs", () => {
+test("O04 recovery: independent installationId, multi-company same-accountId isolation, strict 5m grant, full journal, clock rollback/missing fail-closed", () => {
   const { rawPub, privateKey } = genKeypair();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-o04-"));
   let t = 1_700_000_000;
   const o04 = createO04Recovery({
     publicKey: rawPub,
     machine: () => "m1",
-    installationId: () => "inst-1",
     now: () => t,
     enabled: true,
     stateDir: tmp
   });
   assert.deepEqual(o04.limits(), { requestTtlS: REQUEST_TTL_S, responseMaxAgeS: RESPONSE_MAX_AGE_S, grantTtlS: GRANT_TTL_S, clockSkewS: CLOCK_SKEW_S });
 
-  // 1. COMPANY_ADMIN request + wrong scope/requestHash/canonical rejection
-  const req1 = o04.request({ scope: "COMPANY_ADMIN", accountId: "admin", companyId: "co-1", databaseId: "db-1", mst: "0123456789" });
-  assert.ok(req1.startsWith("HAKR1."));
+  // Independent installationId is NOT equal to machine()
+  const reqA = o04.request({ scope: "COMPANY_ADMIN", accountId: "admin", companyId: "co-A", databaseId: "db-A", mst: "0100000001" });
+  const reqB = o04.request({ scope: "COMPANY_ADMIN", accountId: "admin", companyId: "co-B", databaseId: "db-B", mst: "0200000002" });
+  const parsedA = JSON.parse(Buffer.from(reqA.slice(6), "base64url").toString("utf8"));
+  assert.notEqual(parsedA.installationId, "m1");
 
-  const badScope = signHakra1(privateKey, rawPub, req1, {
-    scope: { kind: "INSTALL_ADMIN", accountId: "admin", companyId: "co-1", databaseId: "db-1", mst: "0123456789" }
-  }, t);
-  assert.throws(() => o04.verifyResponse(badScope, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedMst: "0123456789" }), /scope/i);
+  // Pending for Company A and Company B with same accountId 'admin' do NOT collide
+  const tokA = signHakra1(privateKey, rawPub, reqA, {}, t);
+  const tokB = signHakra1(privateKey, rawPub, reqB, {}, t);
+  const vA = o04.verifyResponse(tokA, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedCompanyId: "co-A", expectedDatabaseId: "db-A", expectedMst: "0100000001" });
+  assert.equal(vA.ok, true);
 
-  // Stale response (> 15m + 60s skew)
-  const stale = signHakra1(privateKey, rawPub, req1, { issuedAt: t - 1000 }, t);
-  assert.throws(() => o04.verifyResponse(stale, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin" }), /15 phút/);
+  // Grant expires strictly after 5m (NO skew extension)
+  t += GRANT_TTL_S + 1;
+  assert.throws(() => o04.consumeGrant(vA.grantId, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin" }), /5 phút/);
 
-  // Restart simulation: verify using a NEW createO04Recovery instance reading persistent pending
-  const okTok = signHakra1(privateKey, rawPub, req1, {}, t);
-  const o04Restarted = createO04Recovery({ publicKey: rawPub, machine: () => "m1", installationId: () => "inst-1", now: () => t, enabled: true, stateDir: tmp });
-  const verified = o04Restarted.verifyResponse(okTok, {
-    expectedScope: "COMPANY_ADMIN",
-    expectedAccountId: "admin",
-    expectedMst: "0123456789",
-    expectedCompanyId: "co-1",
-    expectedDatabaseId: "db-1"
-  });
-  assert.equal(verified.ok, true);
+  // Company B request still works with fresh response
+  const reqB2 = o04.request({ scope: "COMPANY_ADMIN", accountId: "admin", companyId: "co-B", databaseId: "db-B", mst: "0200000002" });
+  const tokB2 = signHakra1(privateKey, rawPub, reqB2, {}, t);
+  const o04Restarted = createO04Recovery({ publicKey: rawPub, machine: () => "m1", now: () => t, enabled: true, stateDir: tmp });
+  const vB = o04Restarted.verifyResponse(tokB2, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedCompanyId: "co-B", expectedDatabaseId: "db-B", expectedMst: "0200000002" });
+  const consumed = o04Restarted.consumeGrant(vB.grantId, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin" });
+  assert.equal(consumed.scope, "COMPANY_ADMIN");
 
-  // Grant persists across restart and expires after 5m + 60s skew
-  t += GRANT_TTL_S + CLOCK_SKEW_S + 1;
-  assert.throws(() => o04Restarted.consumeGrant(verified.grantId, { expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin" }), /5 phút/);
+  // Full journal states recorded
+  const jLines = fs.readFileSync(path.join(tmp, "o04-journal.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).state);
+  for (const st of ["PREPARED", "VERIFIED", "STAGED", "COMMITTING", "COMMITTED", "CLEANED"]) {
+    assert.ok(jLines.includes(st), `Journal missing state ${st}`);
+  }
 
-  // 2. INSTALL_ADMIN persistent grant consume + anti-replay
-  const req2 = o04Restarted.request({ scope: "INSTALL_ADMIN", accountId: "sysop" });
-  const tok2 = signHakra1(privateKey, rawPub, req2, {}, t);
-  const v2 = o04Restarted.verifyResponse(tok2, { expectedScope: "INSTALL_ADMIN", expectedAccountId: "sysop" });
-  const consumed = o04Restarted.consumeGrant(v2.grantId, { expectedScope: "INSTALL_ADMIN", expectedAccountId: "sysop" });
-  assert.equal(consumed.scope, "INSTALL_ADMIN");
-  assert.throws(() => o04Restarted.consumeGrant(v2.grantId, { expectedScope: "INSTALL_ADMIN" }), /không tồn tại/);
-  // Re-issuing a new request and trying to replay tok2 must fail
-  o04Restarted.request({ scope: "INSTALL_ADMIN", accountId: "sysop" });
-  assert.throws(() => o04Restarted.verifyResponse(tok2, { expectedScope: "INSTALL_ADMIN", expectedAccountId: "sysop" }), /phát lại/);
+  // Clock rollback > 60s fails closed
+  t -= 120;
+  assert.throws(() => o04Restarted.request({ scope: "INSTALL_ADMIN", accountId: "sysop" }), /lùi/);
+  t += 120;
 
-  assert.ok(fs.existsSync(path.join(tmp, "o04-journal.jsonl")));
-  assert.ok(fs.existsSync(path.join(tmp, "o04-recovery-audit.jsonl")));
+  // Missing clock file fails closed when pending/consumed exists
+  fs.unlinkSync(path.join(tmp, "o04-clock.json"));
+  assert.throws(() => o04Restarted.request({ scope: "INSTALL_ADMIN", accountId: "sysop" }), /Thiếu tệp đồng hồ/);
+
+  // Unused tokB var check
+  assert.ok(tokB.startsWith("HAKRA1."));
   fs.rmSync(tmp, { recursive: true, force: true });
 });

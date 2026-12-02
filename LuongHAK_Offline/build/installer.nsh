@@ -15,7 +15,40 @@
   Var HakRadioNew
   Var HakRadioUpdate
   Var HakInstallMode
+
+  Function .onInstFailed
+    Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock"
+  FunctionEnd
+
+  Function .onGUIEnd
+    Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock"
+  FunctionEnd
 !endif
+
+!macro customInit
+  ; Kiểm tra app có đang chạy hay không — KHÔNG force-kill tiến trình đang ghi dữ liệu.
+  hakCheckRunning:
+    nsExec::ExecToStack 'cmd /C tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /NH | find /I "${APP_EXECUTABLE_FILENAME}"'
+    Pop $0
+    Pop $1
+    ${If} $0 == 0
+      ${If} ${Silent}
+        SetErrorLevel 32
+        Quit
+      ${Else}
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Ứng dụng ${PRODUCT_NAME} đang chạy. Vui lòng lưu dữ liệu và đóng ứng dụng trước khi tiếp tục cài đặt." IDRETRY hakCheckRunning
+        Quit
+      ${EndIf}
+    ${EndIf}
+
+  ; Cấp khóa Setup<->App để ngăn app mở hoặc ghi dữ liệu trong lúc Setup đang chép tệp.
+  CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
+  FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock" w
+  ${If} $0 != ""
+    FileWrite $0 "HAK_SETUP_RUNNING"
+    FileClose $0
+  ${EndIf}
+!macroend
 
 !macro customPageAfterChangeDir
   Page custom HakModePageCreate HakModePageLeave
@@ -51,6 +84,8 @@
 !macroend
 
 !macro customInstall
+  ; Đã chép xong tệp cài đặt — nhả khóa Setup trước khi chạy bước kích hoạt hoặc kết thúc.
+  Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock"
   ${ifNot} ${Silent}
     CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
     ${If} $HakInstallMode == "new"

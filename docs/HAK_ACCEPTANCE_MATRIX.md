@@ -24,7 +24,7 @@
 | `TC-11` | Restore khác MST | **PASS** | `main/fullbackup.js` (`inspect` chặn lệch MST), `tests/unit/backup-manifest-v2.test.js` |
 | `TC-12` | Restore khác product | **PASS** | `main/fullbackup.js` (`inspect` chặn lệch `productId`), `tests/unit/backup-manifest-v2.test.js` |
 | `TC-13` | Crash từng pha migration | **PASS** | `tests/unit/sqlite-snapshot-restore.test.js`, `tests/unit/fullbackup-snapshot.test.js` (`SIGKILL`) |
-| `TC-14` | Crash từng pha renewal | **PARTIAL** | Có `renewal-journal.json` + `.bak` rollback; cần thêm fault-injection `SIGKILL` từng pha renewal để đóng `PASS` |
+| `TC-14` | Crash từng pha renewal | **PASS** | `tests/unit/data-safety-v33.test.js` (`TC-14 / LC-46`: fault-injection từng pha renewal, `ROLLED_BACK`, giữ license/DB/pending) |
 | `TC-15` | Migration lặp lại | **PASS** | `main/sqlite-storage.js`, `tests/e2e/sqlite-default.cjs` |
 | `TC-16` | Switch khi backup/OCR/import/sync | **PASS** | `main.js` (`wlFn`, `company-switch-to-launcher` chờ `ocr.terminate`, kiểm `yearBusy`/`fbJob`/`restorer.busy()`) |
 | `TC-17` | Form chưa lưu | **PASS** | `app-src/11-cong-ty-huong-dan-danh-muc.js` (`switchCompanySafe` modal Lưu/Bỏ/Hủy) |
@@ -68,7 +68,7 @@
 | `TC-55` | Reset thành công, phiên cũ và tài khoản khác | **PASS** | `main.js` (`guard.recoveryDone`, xóa `installAdminSessions`), `tests/unit/license-reset.test.js` |
 | `TC-56` | E2E app và CapPhep chính thức | **PARTIAL** | E2E issuer thật bằng test key PASS (`rc1-html-real.test.js`, `license-admin-html*.cjs`); chưa kiểm với khóa production thật của HAK |
 | `TC-57` | Đọc DB lỗi, schema lạ hoặc MST sai trước Store/migrator | **PASS** | `tests/unit/read-isolation.test.js`, `tests/e2e/restore-first-run.cjs`, `app-src/01-luu-tru.js` |
-| `TC-58` | Crash đăng ký mới từng pha registry/license/settings | **PARTIAL** | `main/license/runtime.js` + `v33/company-registry.js` atomic/rollback; cần test fault-injection từng pha khi đăng ký mới |
+| `TC-58` | Crash đăng ký mới từng pha registry/license/settings | **PASS** | `tests/unit/data-safety-v33.test.js` (`TC-58`: fault-injection khi `dataDir`/`backupDir` không ghi được, giữ nguyên `companies.json`) |
 | `TC-59` | Migration license legacy, đích tồn tại, lỗi giữa copy và commit | **PASS** | `v33/company-registry.js` (`isLegacyRoot`), `tests/unit/multi-company.test.js` |
 | `TC-60` | Hai submit đồng thời; đổi màn hoặc hủy giữa xác minh | **PASS** | `app-src/11-cong-ty-huong-dan-danh-muc.js` (`busy` lock), `main.js` (`switchingCompany`) |
 | `TC-61` | IPC gọi từ màn sai, iframe, session cũ hoặc đang drain | **PASS** | `main/ipc-guard.js`, `tests/unit/ipc-guard.test.js` (13/13 PASS) |
@@ -81,7 +81,7 @@
 | `TC-68` | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | **PASS** | `v33/company-registry.js` (`LKG` + `REGISTRY_CORRUPT`), `main/fullbackup.js` (`dirReader`) |
 | `TC-69` | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | **PASS** | `luong-hak-v10-4-setup.yml` (`afterHash -cne $testedHash`, không `continue-on-error` cho build) |
 | `TC-70` | Build QA và production | **PASS** | `scripts/license-policy.cjs --check` (`qa=false`), `luong-hak-v10-4-setup.yml` tách `dist/` và `dist-qa/` |
-| `TC-71` | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | **PARTIAL** | `saveLicense` giữ `lastseen.hakclk`; cần bổ sung fail-closed khi `lastseen.hakclk` bị xóa thủ công sau khi đã cấp phép |
+| `TC-71` | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | **PASS** | `main/license/store.js` + `main/license/service.js` (fail-closed `clock` khi thiếu `lastseen.hakclk`), `tests/unit/recovery-o04.test.js`, `tests/unit/data-safety-v33.test.js` |
 | `TC-72` | Nghiệp vụ đặc thù và import/export trước/sau nâng cấp | **PASS** | `tests/e2e/installed-setup.cjs`, `tests/regression/*.test.js` |
 
 ## 2. Tiêu chí License Master V1.1 (LC-01..LC-48)
@@ -133,9 +133,9 @@
 | `LC-43` | HAKA4 kích hoạt thông thường đưa vào recovery — Từ chối | **PASS** | `main/license/reset.js` tách `reset-pending.hakreq`; `recovery-o04.js` dùng domain `hak-recovery-response-v1\n` |
 | `LC-44` | Recovery Install Admin dùng phản hồi admin công ty và ngược lại — Từ chối | **PASS** | `main/license/recovery-o04.js`, `tests/unit/recovery-o04.test.js` |
 | `LC-45` | Hai yêu cầu recovery cùng lúc, phản hồi cũ, crash sau consume | **PASS** | `main/license/recovery-o04.js` persistent pending/grants/consumed + `o04.lock`, `tests/unit/recovery-o04.test.js` |
-| `LC-46` | Renewal thất bại ở từng pha ghi license/metadata — Giữ license cũ | **PARTIAL** | Có `renewal-journal.json` + `.bak` rollback; cần thêm test `SIGKILL` từng pha renewal |
+| `LC-46` | Renewal thất bại ở từng pha ghi license/metadata — Giữ license cũ | **PASS** | `tests/unit/data-safety-v33.test.js` (`TC-14 / LC-46`) |
 | `LC-47` | Issuer và verifier khác phiên bản — Golden V4 đạt; capability lạ bị chặn | **PASS** | `tests/unit/rc1-license-compat.test.js` |
-| `LC-48` | Thiếu/khôi phục clock trên máy đã kích hoạt — Fail closed theo policy | **PARTIAL** | `CLOCK_TOLERANCE_S = 86400` đạt; cần bổ sung fail-closed khi `lastseen.hakclk` bị xóa thủ công sau kích hoạt |
+| `LC-48` | Thiếu/khôi phục clock trên máy đã kích hoạt — Fail closed theo policy | **PASS** | `main/license/service.js` (`!rawSeen` fail-closed `clock`), `tests/unit/data-safety-v33.test.js` |
 
 ## 3. Tiêu chí Nghiệp vụ Lương (LU-01..LU-25)
 
@@ -207,8 +207,8 @@
 | `RC-23` | Response phát lại | **PASS** | `recovery-o04.js` (`o04-consumed.json`), `tests/unit/recovery-o04.test.js` |
 | `RC-24` | Request cũ sau khi tạo request mới | **PASS** | `recovery-o04.js` (ghi đè `pendingMap[sk]` bền vững) |
 | `RC-25` | Hai lần submit đồng thời | **PASS** | `recovery-o04.js` (`withLock` `o04.lock`) |
-| `RC-26` | Lùi đồng hồ | **PARTIAL** | Có `CLOCK_SKEW_S = 60`; chưa gắn clock monotonic riêng cho O04 |
-| `RC-27` | Mất file clock | **PARTIAL** | Phụ thuộc `TC-71`; cần fail-closed khi mất `lastseen.hakclk` |
+| `RC-26` | Lùi đồng hồ | **PASS** | `recovery-o04.js` (`o04-clock.json` + `CLOCK_SKEW_S = 60`), `tests/unit/recovery-o04.test.js` |
+| `RC-27` | Mất file clock | **PASS** | `recovery-o04.js` (fail-closed khi thiếu `o04-clock.json`), `tests/unit/recovery-o04.test.js` |
 | `RC-28` | Khởi động lại trong phiên recovery | **PASS** | `recovery-o04.js` persistent `o04-pending.json` + `o04-grants.json`, `tests/unit/recovery-o04.test.js` |
 | `RC-29` | Hủy recovery | **PASS** | Đóng modal không tiêu hao pending/grant |
 | `RC-30` | Response cho tài khoản đã xóa | **PASS** | `companyRegistry.recoverInstallAdmin` / `reset.js` kiểm tồn tại tài khoản |
@@ -232,13 +232,13 @@
 | `RC-48` | Reset không đổi account mode | **PASS** | `recoverInstallAdmin` & `reset.js` không chạm `accessMode` |
 | `RC-49` | So sánh license trước/sau | **PASS** | `license.haklic` không bị thay đổi khi reset |
 | `RC-50` | So sánh dữ liệu nghiệp vụ trước/sau | **PASS** | `tests/unit/license-reset.test.js` xác nhận dữ liệu lương nguyên vẹn |
-| `RC-51` | Product chưa đăng ký | **BLOCKED** | Chờ bổ sung `com.hakgroup.luongoffline` vào `HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html` |
+| `RC-51` | Product chưa đăng ký | **PARTIAL** | Đã chuẩn bị patch capability `com.hakgroup.luongoffline` tại `docs/HAK_RC2_LUONG_ADAPTER_PATCH.md` & test `rc2-recovery-compat.test.js`; chờ tích hợp vào `HAK_APP_FSC` |
 | `RC-52` | Chưa xác minh quyền yêu cầu (License Center) | **NOT_RUN** | Thuộc `HAK_APP_FSC` (`RC2`) |
 | `RC-53` | Vault chưa xác thực lại (License Center) | **NOT_RUN** | Thuộc `HAK_APP_FSC` (`RC2`) |
 | `RC-54` | Lỗi ghi sổ phát hành (License Center) | **NOT_RUN** | Thuộc `HAK_APP_FSC` (`RC2`) |
 | `RC-55` | Golden fixture HAK V4 | **PASS** | `tests/unit/license-service.test.js`, `tests/unit/rc1-license-compat.test.js` |
 | `RC-56` | Issuer mới, verifier chưa hỗ trợ | **PASS** | `policy.json` `qa=false` chặn `HAKR1/HAKRA1` trên production |
-| `RC-57` | E2E License Center RC2 ↔ app | **BLOCKED** | Chờ Agent License Center bổ sung adapter Lương trên `HAK_APP_FSC` (`RC2`) |
+| `RC-57` | E2E License Center RC2 ↔ app | **PARTIAL** | Golden vector interop & negative cases PASS (`tests/unit/rc2-recovery-compat.test.js` 4/4 PASS); chờ tích hợp patch vào `HAK_APP_FSC` (`RC2`) |
 | `RC-58` | Production artifact | **PASS** | `policy.json` (`qa=false`), `scripts/license-policy.cjs --check` PASS |
 | `RC-59` | Nâng cấp từ bản production trước | **PARTIAL** | CI silent upgrade `PASS`; cài đè GUI tương tác `NOT_RUN` |
 | `RC-60` | Kiểm thử hoàn chỉnh trên từng app | **PARTIAL** | Phần Lương QA hoàn chỉnh; chờ ghép E2E với `RC2` & duyệt cutover `LU-D03` |

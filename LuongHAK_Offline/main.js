@@ -87,9 +87,13 @@ function registerIpc() {
   // Mọi lệnh bất đồng bộ (ipcMain.handle) cũng phải đúng nguồn (lớp dưới guarded: thêm đăng nhập + quyền)
   const _handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
-  // Kiểm tra giấy phép giữa phiên cho mọi thao tác ghi/xuất/chốt/sao lưu (§17)
+  // Kiểm tra giấy phép giữa phiên & hàng rào Setup<->App cho mọi thao tác ghi/xuất/chốt/sao lưu (§17, TC-64)
   let _licCache = { at: 0, res: { ok: true } };
+  const setupLockFile = path.join(require("./main/license/store").defaultDir(), "setup-running.lock");
   const licenseWriteBlocked = () => {
+    try {
+      if (require("fs").existsSync(setupLockFile)) return "Bộ cài Tính Lương HAK đang chạy — tạm dừng thao tác ghi dữ liệu.";
+    } catch (e) { /* ignore */ }
     if (!licenseRuntime || !licenseRuntime.service) return "";
     const now = Date.now();
     if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {

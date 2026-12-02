@@ -15,9 +15,11 @@ function createService({ publicKey, store, machine, now, product, validateConfig
     if (!stored.session || typeof stored.session.wire !== "string" || typeof stored.session.secret !== "string" || typeof stored.authorization !== "string") return { ok: false, reason: "corrupt", message: "Giấy phép không hợp lệ." };
     const opened = P.openSetup(Buffer.from(stored.authorization, "base64"), publicKey, stored.session, machine(), { now: clock(), product: productId });
     // Đồng hồ bị chỉnh lùi: so với lần chạy thành công gần nhất (không vượt hạn dùng, nên đặt nhầm ngày xa rồi sửa lại không bị khóa oan)
-    const t = clock(), seen = Math.min(store.readLastSeen(), opened.expiresAt);
-    if (seen && t + CLOCK_TOLERANCE_S < seen) return { ok: false, reason: "clock", message: "Đồng hồ hệ thống đang lùi so với lần chạy trước." };
-    if (!seen || t > seen + SEEN_WRITE_EVERY_S) store.writeLastSeen(t);
+    const t = clock(), rawSeen = store.readLastSeen();
+    if (!rawSeen) return { ok: false, reason: "clock", message: "Thiếu tệp đồng hồ xác minh giấy phép." };
+    const seen = Math.min(rawSeen, opened.expiresAt);
+    if (t + CLOCK_TOLERANCE_S < seen) return { ok: false, reason: "clock", message: "Đồng hồ hệ thống đang lùi so với lần chạy trước." };
+    if (t > seen + SEEN_WRITE_EVERY_S) store.writeLastSeen(t);
     return { ok: true, config: opened.config, expiresAt: opened.expiresAt, issuedAt: opened.issuedAt };
   };
   return {
@@ -52,6 +54,7 @@ function createService({ publicKey, store, machine, now, product, validateConfig
       const bad = validateConfig ? validateConfig(opened.config, opts) : "";
       if (bad) throw new P.LicenseError(typeof bad === "string" ? bad : bad.message, typeof bad === "string" ? "config" : bad.code);
       store.saveLicense(pending.session, file);
+      if (!store.readLastSeen()) store.writeLastSeen(clock());
       store.clearPending();
       store.clearInstallMarker();
       return { ok: true, config: opened.config, expiresAt: opened.expiresAt };
