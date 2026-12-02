@@ -9,25 +9,71 @@
 ; Cài im lặng (/S, dùng cho triển khai và CI) bỏ qua cả hai; app vẫn tự chặn khi chưa có giấy phép hợp lệ và đối chiếu mã số thuế như chế độ cập nhật.
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "StrFunc.nsh"
 
 ; Các biến chỉ khai báo ở lượt dựng Setup: lượt dựng trình gỡ cài (BUILD_UNINSTALLER) không dùng chúng, mà electron-builder coi cảnh báo 6001 (biến không dùng) là lỗi.
 !ifndef BUILD_UNINSTALLER
   Var HakRadioNew
   Var HakRadioUpdate
   Var HakInstallMode
+  Var HakSetupHandle
+  ${Using:StrFunc} StrCase
+  ${Using:StrFunc} StrStr
+
+  Function HakReleaseSetupLock
+    ${If} $HakSetupHandle != ""
+      System::Call 'kernel32::CloseHandle(p $HakSetupHandle)'
+      StrCpy $HakSetupHandle ""
+    ${EndIf}
+  FunctionEnd
+
+  ; customHeader chạy sau common.nsh, nơi electron-builder định nghĩa tên tệp app.
+  !macro customHeader
+  Function HakAppState
+    nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO CSV /NH'
+    Pop $0
+    Pop $1
+    ${If} $0 != 0
+      Push "error"
+      Return
+    ${EndIf}
+    ${StrCase} $1 "$1" "L"
+    ${StrCase} $0 "${APP_EXECUTABLE_FILENAME}" "L"
+    ${StrStr} $0 "$1" '$\"$0$\"'
+    ${If} $0 == ""
+      Push "closed"
+    ${Else}
+      Push "running"
+    ${EndIf}
+  FunctionEnd
+  !macroend
+
+  ; Thay bước mặc định của electron-builder có thể ép dừng tiến trình khi nâng cấp.
+  !macro customCheckAppRunning
+    Call HakAppState
+    Pop $0
+    ${If} $0 != "closed"
+      ${IfNot} ${Silent}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Không xác nhận được ứng dụng đã đóng. Vui lòng lưu dữ liệu, đóng ứng dụng và chạy lại bộ cài."
+      ${EndIf}
+      Call HakReleaseSetupLock
+      SetErrorLevel 32
+      Quit
+    ${EndIf}
+  !macroend
 
   Function .onInstFailed
-    Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock"
+    Call HakReleaseSetupLock
   FunctionEnd
 
   Function .onGUIEnd
-    Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock"
+    Call HakReleaseSetupLock
   FunctionEnd
 !endif
 
 !macro customInit
   ; Ngăn 2 bộ cài chạy đồng thời bằng Mutex toàn cục
-  System::Call 'kernel32::CreateMutex(i 0, i 0, t "Global\HAK_LuongOffline_Setup_Mutex") i .r1 ?e'
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Global\HAK_LuongOffline_Setup_Mutex") p .r1 ?e'
   Pop $0
   ${If} $0 == 183
     ${If} ${Silent}
@@ -39,28 +85,47 @@
     ${EndIf}
   ${EndIf}
 
-  ; Kiểm tra app có đang chạy hay không — KHÔNG force-kill tiến trình đang ghi dữ liệu.
+  ${If} $1 == 0
+    Goto hakLockError
+  ${EndIf}
+
+  ; Để người dùng lưu trước khi yêu cầu đóng app. Kiểm lại sau khi giữ khóa.
   hakCheckRunning:
-    nsExec::ExecToStack 'cmd /C tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /NH | find /I "${APP_EXECUTABLE_FILENAME}"'
+    Call HakAppState
     Pop $0
-    Pop $1
-    ${If} $0 == 0
-      ${If} ${Silent}
-        SetErrorLevel 32
-        Quit
-      ${Else}
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Ứng dụng ${PRODUCT_NAME} đang chạy. Vui lòng lưu dữ liệu và đóng ứng dụng trước khi tiếp tục cài đặt." IDRETRY hakCheckRunning
-        Quit
-      ${EndIf}
+    StrCmp $0 "error" hakLockError
+    StrCmp $0 "running" hakAppRunning
+
+    CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
+    ; OPEN_ALWAYS, không chia sẻ handle, DELETE_ON_CLOSE. Windows nhả khóa cả khi Setup bị dừng.
+    ; Mutex giữ riêng quyền tiếp quản marker cũ còn sót lại.
+    System::Call 'kernel32::CreateFileW(w "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock", i 0x40010000, i 0, p 0, i 4, i 0x04000100, p 0) p .r0'
+    StrCmp $0 "-1" hakLockError
+    StrCmp $0 "0" hakLockError
+    StrCpy $HakSetupHandle $0
+    Call HakAppState
+    Pop $0
+    StrCmp $0 "closed" hakLocked
+    Call HakReleaseSetupLock
+    StrCmp $0 "error" hakLockError
+
+  hakAppRunning:
+    ${If} ${Silent}
+      SetErrorLevel 32
+      Quit
+    ${Else}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Ứng dụng ${PRODUCT_NAME} đang chạy. Vui lòng lưu dữ liệu và đóng ứng dụng trước khi tiếp tục cài đặt." IDRETRY hakCheckRunning
+      Quit
     ${EndIf}
 
-  ; Cấp khóa Setup<->App để ngăn app mở hoặc ghi dữ liệu trong lúc Setup đang chép tệp.
-  CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
-  FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock" w
-  ${If} $0 != ""
-    FileWrite $0 "HAK_SETUP_RUNNING"
-    FileClose $0
-  ${EndIf}
+  hakLockError:
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Không xác nhận được ứng dụng đã đóng hoặc không tạo được khóa cài đặt. Bộ cài sẽ dừng."
+    ${EndIf}
+    SetErrorLevel 32
+    Quit
+
+  hakLocked:
 !macroend
 
 !macro customPageAfterChangeDir
@@ -97,8 +162,7 @@
 !macroend
 
 !macro customInstall
-  ; Đã chép xong tệp cài đặt — nhả khóa Setup trước khi chạy bước kích hoạt hoặc kết thúc.
-  Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-running.lock"
+  ; Đã chép xong tệp. Giữ khóa đến khi đã đặt dấu cần kích hoạt.
   ${ifNot} ${Silent}
     CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
     ${If} $HakInstallMode == "new"
@@ -106,10 +170,12 @@
       FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\install-pending" w
       FileWrite $0 "$HakInstallMode"
       FileClose $0
+      Call HakReleaseSetupLock
       ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hak-enroll-install' $1
       ${If} $1 != 0
         MessageBox MB_OK|MB_ICONEXCLAMATION "Chưa kích hoạt giấy phép HAK. Ứng dụng đã được cài nhưng sẽ chỉ mở sau khi bạn nhập mã phản hồi và file .haksetup do HAK cấp."
       ${EndIf}
     ${EndIf}
   ${endIf}
+  Call HakReleaseSetupLock
 !macroend

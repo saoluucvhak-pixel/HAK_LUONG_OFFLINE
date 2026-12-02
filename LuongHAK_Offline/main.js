@@ -80,6 +80,17 @@ if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
+const setupLockFile = path.join(require("./main/license/store").defaultDir(), "setup-running.lock");
+function setupLockError() {
+  try {
+    require("node:fs").lstatSync(setupLockFile);
+    return "Bộ cài Tính Lương HAK đang chạy — vui lòng đợi bộ cài kết thúc.";
+  } catch (err) {
+    if (err.code === "ENOENT") return "";
+    return "Không kiểm tra được khóa cài đặt. Thử lại sau khi bộ cài kết thúc.";
+  }
+}
+
 function registerIpc() {
   // Mọi lệnh đồng bộ (ipcMain.on) chỉ nhận từ đúng trang index.html của app; nguồn lạ nhận null/false, không chạm dữ liệu
   const _on = ipcMain.on.bind(ipcMain);
@@ -89,13 +100,9 @@ function registerIpc() {
   ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
   // Kiểm tra giấy phép giữa phiên & hàng rào Setup<->App cho mọi thao tác ghi/xuất/chốt/sao lưu (§17, TC-64)
   let _licCache = { at: 0, res: { ok: true } };
-  const setupLockFile = path.join(require("./main/license/store").defaultDir(), "setup-running.lock");
   const licenseWriteBlocked = () => {
-    try {
-      if (require("fs").existsSync(setupLockFile)) return "Bộ cài Tính Lương HAK đang chạy — tạm dừng thao tác ghi dữ liệu.";
-    } catch (e) {
-      return "Không kiểm tra được khóa cài đặt (fail-closed) — tạm dừng thao tác ghi dữ liệu.";
-    }
+    const setupError = setupLockError();
+    if (setupError) return setupError;
     if (!licenseRuntime || !licenseRuntime.service) return "";
     const now = Date.now();
     if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {
@@ -1163,6 +1170,12 @@ app.on("second-instance", () => {
   if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
 });
 app.whenReady().then(() => {
+  const setupError = setupLockError();
+  if (setupError) {
+    dialog.showErrorBox("Cài đặt Tính Lương HAK", setupError);
+    app.exit(32);
+    return;
+  }
   // Kiểm tra SQLite trong BẢN ĐÓNG GÓI (CI Windows): HAK_SQLITE_SELFTEST=<file kết quả> → chạy trọn vòng lưu/đóng/mở/đọc trên thư mục tạm, ghi JSON, thoát.
   if (process.env.HAK_SQLITE_SELFTEST) {
     const out = process.env.HAK_SQLITE_SELFTEST, fs = require("fs"), os = require("os");
