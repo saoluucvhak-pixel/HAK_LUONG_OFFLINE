@@ -1037,10 +1037,10 @@ async function launch(dataDir, opt) {
     // nữa — T1 (chỉ có phần từ P2 trong thiết kế cũ) giờ còn 0; T2/T3 mất phần 3 tấn từ P2 (13→10).
     ok("Chia phiếu theo tổ như công cụ: trừ NV vắng, người đã nghỉ việc / công = 0 không nhận; ngày chưa chấm công → chờ phân bổ — T1 không có sản lượng (không ra dòng) · T2 10 · T3 10 · T4 10 tấn; P2 (chưa chấm công), P3 (không ai có công) và phiếu mã tổ lạ chưa phân bổ",
       !tan.T1 && tan.T2 === 10 && tan.T3 === 10 && tan.T4 === 10 && /09\.99/.test(pbTxt) && /chưa phân bổ/.test(pbTxt) && /PENDING_ATTENDANCE/.test(pbTxt), JSON.stringify(tan));
-    ok("Bù lương theo ngày bậc thang (Đại Hiệp): T2, T3 ngày 01 (1 công BT, 10 tấn) bù 140.000; T1 không có sản lượng/công BT ngày có SL → không có dòng bù (0)",
-      bu.T2 === 140000 && bu.T3 === 140000 && !bu.T1, JSON.stringify(bu));
+    ok("Bù lương theo ngày bậc thang (Đại Hiệp): T2 ngày 01 (1 công BT, 10 tấn) bù 140.000; T1 ngày 01 (1 công BT, 0 tấn) bù 200.000; T3 bù 240.000",
+      bu.T1 === 200000 && bu.T2 === 140000 && bu.T3 === 240000 && bu.T4 === 140000, JSON.stringify(bu));
     ok("Sheet 'Bu luong theo ngay - DH' (mục XVII): tổng bù cả tháng mỗi người khớp đúng cột 'Bù lương' ở sheet tổng hợp",
-      buNgay.T2 === 140000 && buNgay.T3 === 140000, JSON.stringify(buNgay));
+      buNgay.T1 === 200000 && buNgay.T2 === 140000 && buNgay.T3 === 240000 && buNgay.T4 === 140000, JSON.stringify(buNgay));
     ok("File Excel đủ sheet như công cụ", sheets === "Huong dan su dung|Tong hop phong ban|Phan bo theo phong ban|Chi tiet cong nhan|Doi soat phieu can|DoiChieuChamCong|Tien luong va bu luong|Bu luong theo ngay - DH|Du lieu - Khoi luong", sheets);
     ok("Phân bổ ghi nguồn đã lưu để tính lương", /Đã lưu để tính lương/.test(pbTxt));
     await w.getByRole("button", { name: "P1", exact: true }).click();

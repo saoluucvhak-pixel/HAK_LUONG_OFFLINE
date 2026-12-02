@@ -315,7 +315,7 @@
     top.appendChild(h("button", { class: "topbtn srch", type: "button", "aria-label": "Tìm kiếm", title: "Tìm nhanh màn hình, nhân viên, báo cáo (Ctrl+K)", on: { click: quickSearch } }, ["🔍 Tìm kiếm", h("kbd", { text: "Ctrl K" })]));
     if (needPeriodBox()) top.appendChild(periodBox());
     if (FILES) top.appendChild(h("button", { class: "topbtn", type: "button", "data-files": "1", title: "Xem / mở các file Excel, báo cáo đã tải", "aria-label": "File đã tải", on: { click: filesDrawer } }, ["📂", h("span", { class: "lbl", text: " File đã tải" })])); // 005B-UI001: chữ ẩn khi hẹp, giữ biểu tượng
-    if (window.hakCompany) top.appendChild(h("button", { class: "topbtn", type: "button", "data-switch-company": "1", title: "Chuyển công ty / Tạo công ty mới", "aria-label": "Chuyển công ty", on: { click: function () { if (!leaveOk()) return; st.tab = "chuyencongty"; saveUi(); render(); } } }, ["🏢", h("span", { class: "lbl", text: " Đổi công ty" })]));
+    if (window.hakCompany) top.appendChild(h("button", { class: "topbtn icon", type: "button", "data-switch-company": "1", title: "Chuyển công ty / Tạo công ty mới", "aria-label": "Chuyển công ty", on: { click: function () { if (!leaveOk()) return; st.tab = "chuyencongty"; saveUi(); render(); } } }, ["🏢"]));
     var direct = C.accessMode.mode(db) === "direct";
     var roleName = direct ? "Một người sử dụng" : (PERM.ROLES[session.vaiTro] || {}).ten || "vai trò không hợp lệ — liên hệ Admin";
     top.appendChild(h("span", { class: "who", text: roleName, title: session.hoTen + " · " + roleName, "data-user": session.tenDangNhap }));
