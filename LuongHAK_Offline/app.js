@@ -2865,7 +2865,7 @@
           window.hakRecoveryO04.request("INSTALL_ADMIN", "").then(function (rq) {
             if (!rq || !rq.ok) { msg.textContent = "⚠ " + ((rq && rq.error) || "Không tạo được yêu cầu HAKR1"); msg.style.display = ""; return; }
             var ob = h("div");
-            var reqTa = h("textarea", { class: "i", rows: 3, readonly: "readonly", style: "width:100%;font-family:monospace", value: rq.request });
+            var reqTa = h("textarea", { class: "i", rows: 3, readonly: "readonly", style: "width:100%;font-family:monospace", text: rq.request });
             var tokInp = h("textarea", { class: "i", rows: 3, style: "width:100%;font-family:monospace", placeholder: "Dán phản hồi HAKRA1..." });
             var pwInp = h("input", { class: "i", type: "password", style: "width:100%", placeholder: "Mật khẩu mới (≥ 8 ký tự)" });
             var errEl = h("div", { class: "warn", style: "display:none;margin-top:8px" });

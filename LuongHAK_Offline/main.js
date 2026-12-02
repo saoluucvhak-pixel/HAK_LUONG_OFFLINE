@@ -1112,11 +1112,22 @@ function registerCompanyIpc(opts) {
   ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
+      if (!o04Recovery.isEnabled()) return { ok: false, code: "O04_DISABLED", error: "O04 HAKR1/HAKRA1 chưa bật trên bản phát hành này." };
       const adm = companyRegistry.installAdminStatus();
-      const targetUser = String(username || (adm && adm.username) || "").trim();
-      const v = o04Recovery.verifyResponse(responseToken, { expectedScope: "INSTALL_ADMIN", expectedAccountId: targetUser });
-      o04Recovery.consumeGrant(v.grantId, { expectedScope: "INSTALL_ADMIN", expectedAccountId: targetUser });
-      const r = companyRegistry.recoverInstallAdmin(targetUser, newPassword, "O04_HAKRA1");
+      if (adm.corrupt) return { ok: false, error: adm.error };
+      if (!adm.configured) return { ok: false, error: "Chưa thiết lập Install Admin" };
+      const targetUser = adm.username;
+      if (username && String(username).trim().toLowerCase() !== targetUser.toLowerCase()) {
+        return { ok: false, error: "Tên tài khoản Install Admin không khớp" };
+      }
+      if (typeof newPassword !== "string" || newPassword.length < 8 || !newPassword.trim()) {
+        return { ok: false, error: "Mật khẩu mới tối thiểu 8 ký tự" };
+      }
+      const expected = { expectedScope: "INSTALL_ADMIN", expectedAccountId: targetUser };
+      const v = o04Recovery.verifyResponse(responseToken, expected);
+      // Tiêu thụ bền vững trước khi đổi thông tin đăng nhập để không cho dùng lại phản hồi.
+      o04Recovery.consumeGrant(v.grantId, expected);
+      const r = companyRegistry.recoverInstallAdmin({ username: targetUser, newPassword, authorizedBy: "O04_HAKRA1" });
       if (r && r.ok && e && e.sender) installAdminSessions.delete(e.sender.id);
       return r;
     } catch (err) {
