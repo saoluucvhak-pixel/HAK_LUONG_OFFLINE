@@ -7259,7 +7259,9 @@
         if (!r || !r.ok) throw new Error((r && r.error) || "Sai tên đăng nhập hoặc mật khẩu");
         var loaded = store.load ? store.load() : null;
         if (loaded && loaded.ok && loaded.text) {
-          db = JSON.parse(loaded.text); ensureTables(); baseSig = String(loaded.baseSig || baseSig || "");
+          db = JSON.parse(loaded.text);
+          try { HRM.migrate(db); INT.normalizeDataset(db); } catch (eMig) { /* non-fatal */ }
+          ensureTables(); baseSig = String(loaded.baseSig || baseSig || "");
           inputReviewsSaved = !!(db._inputReviews && db.schemaVersion >= 5);
           dbRev++; st.kq = null; st.kqStale = true;
         }
