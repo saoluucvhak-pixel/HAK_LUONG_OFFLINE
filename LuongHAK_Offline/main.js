@@ -23,9 +23,16 @@ function outsideDataDir(dir, base, P, plat) {
 }
 // OUTSIDE-DATA-END
 const payGate = require("./main/payroll-gate");
-const cryptoNode = require("crypto");
+const passwordKdf = require("./v33/password-kdf");
+const readIsolation = require("./v33/read-isolation");
+const { createCompanyRegistry } = require("./v33/company-registry");
 const PERMCORE = require("./core/permissions.js");
-const kdfNode = (pw, salt, iter) => cryptoNode.pbkdf2Sync(String(pw), Buffer.from(String(salt), "hex"), Math.min(Math.max(+iter || 210000, 100000), 2000000), 32, "sha256");
+// Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
+if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
+const companyRegistry = createCompanyRegistry(app.getPath("userData"));
+const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();
+const activeCompany = companyRegistry.resolveActiveContext(requestedCompanyId);
+const activeDataDir = activeCompany.profileDir || app.getPath("userData");
 // Danh sách tài khoản ĐỌC TỪ ĐĨA tại tiến trình chính (cache theo mtime+size) — renderer không quyết định quyền
 const accessMode = require("./core/access-mode");
 const configureAccess = require("./main/access-mode").configure;
@@ -44,10 +51,11 @@ function readAccessFromDisk() {
   } catch (e) { return unavailable; }
 }
 const guard = createGuard(__dirname, {
+  lockoutFile: path.join(activeDataDir, "lockout.json"),
   readUsers: () => readAccessFromDisk().users, readRecovery: () => readAccessFromDisk().recovery,
   localUser: () => readAccessFromDisk().mode === "direct" ? accessMode.LOCAL_USER : null,
   rolePerms: (role) => (PERMCORE.ROLES[role] ? PERMCORE.ROLES[role].perms.slice() : []),
-  verify: (pw, u) => { try { const a = kdfNode(pw, u.salt, u.iter), b = Buffer.from(String(u.hash), "hex"); return b.length === a.length && cryptoNode.timingSafeEqual(a, b); } catch (e) { return false; } }
+  verify: (pw, u) => passwordKdf.verifyPassword(pw, u)
 });
 
 // Dữ liệu: %APPDATA%\Tinh Luong HAK\data.json — sao lưu trong thư mục backups (xem main/storage.js).
@@ -64,9 +72,6 @@ const ocrSvc = () => ocr || (ocr = createOcrPool({ appDir: __dirname, secondOpin
 const NO_SHELL = !!process.env.HAK_NO_SHELL; // kiểm thử tự động: không mở Explorer thật, chỉ ghi lại thao tác
 let lastShell = null;
 function shellDo(kind, f) { lastShell = { kind, name: path.basename(f) }; if (NO_SHELL) return; if (kind === "show") shell.showItemInFolder(f); else shell.openPath(f); }
-
-// Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
-if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
 
 // Windows: gom cửa sổ / thông báo / ghim thanh tác vụ đúng với shortcut của bộ cài (cùng appId)
 if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
@@ -135,12 +140,24 @@ function registerIpc() {
     if (ld && ld.ok && !ld.baseSig) {
       ld.baseSig = String(sigNow());
     }
+    if (ld && ld.ok && ld.text) {
+      try {
+        const doc = JSON.parse(ld.text);
+        const mode = accessMode.mode(doc);
+        const sess = guard.trusted(e) ? guard.current(e) : null;
+        if (mode !== "direct" && mode !== "setup") {
+          const filtered = readIsolation.filterDocForSession(doc, sess);
+          e.returnValue = Object.assign({}, ld, { text: JSON.stringify(filtered) });
+          return;
+        }
+      } catch (err) { /* JSON lỗi: trả nguyên ld để màn hình khôi phục xử lý */ }
+    }
     e.returnValue = ld;
   });
   // V9.2: main so với bản đang lưu, tìm bảng thay đổi và kiểm quyền THEO PHIÊN ĐĂNG NHẬP CỦA MAIN (không tin renderer); chốt kỳ được tính lại để chặn lỗi
   let wpol = null;
-  const years = require("./main/year-archive").createYearArchive({storage,dir:app.getPath("userData")});
-  const yearJob = require('./main/year-job').createYearJob({storage,runWorker:(method,args)=>require('./main/year-archive-worker').run(app.getPath('userData'),method,args)});
+  const years = require("./main/year-archive").createYearArchive({storage,dir:activeDataDir});
+  const yearJob = require('./main/year-job').createYearJob({storage,runWorker:(method,args)=>require('./main/year-archive-worker').run(activeDataDir,method,args)});
   const yearWorker = async (method,args) => {
     if(yearBusy||fbJob||(restorer&&restorer.busy()))return {ok:false,error:"Đang có thao tác dữ liệu khác; vui lòng chờ"};
     yearBusy=true;
@@ -228,7 +245,14 @@ function registerIpc() {
         const ld = storage.load();
         try { curDoc = (ld && ld.ok && ld.text) ? JSON.parse(ld.text) : {}; } catch (e2) { curDoc = {}; }
       }
-      const nextDoc = applyMutationToDoc(curDoc, mutation);
+      let nextDoc = applyMutationToDoc(curDoc, mutation);
+      const mergeSess = c || (rcv ? { user: rcv.user, perms: [], recovery: true } : null);
+      if (mergeSess) {
+        nextDoc = readIsolation.mergePreservingHidden(nextDoc, curDoc, mergeSess);
+        if (mutation && mutation.tables && mutation.tables.nguoidung && Array.isArray(nextDoc.nguoidung)) {
+          mutation = Object.assign({}, mutation, { tables: Object.assign({}, mutation.tables, { nguoidung: nextDoc.nguoidung }) });
+        }
+      }
       const hasKyluong = nextDoc.kyluong !== curDoc.kyluong;
       const nextText = (hasKyluong || !storage.saveDelta) ? JSON.stringify(nextDoc) : "";
       const v = policy().check(nextText, who, { restoring: !!(restorer && restorer.busy()), recovery: rcv, parsed: nextDoc });
@@ -281,6 +305,12 @@ function registerIpc() {
       const c = guard.current(e), who = c ? { user: c.user, perms: c.perms } : null;
       const rcv = guard.recoveryFor(e);
       let parsed = null; try { parsed = JSON.parse(text); } catch (e2) { parsed = null; } // phân tích MỘT lần cho policy, kho năm và kho dữ liệu
+      if (parsed && (c || rcv)) {
+        let diskDoc = storage.currentDoc ? storage.currentDoc() : null;
+        if (diskDoc && diskDoc.doc && typeof diskDoc.doc === "object") diskDoc = diskDoc.doc;
+        if (!diskDoc) { const ld0 = storage.load(); try { diskDoc = (ld0 && ld0.ok && ld0.text) ? JSON.parse(ld0.text) : null; } catch (e3) { diskDoc = null; } }
+        if (diskDoc) { parsed = readIsolation.mergePreservingHidden(parsed, diskDoc, c || { user: rcv.user, perms: [], recovery: true }); text = JSON.stringify(parsed); }
+      }
       const v = policy().check(text, who, { restoring: !!(restorer && restorer.busy()), recovery: rcv, parsed });
       if (!v.ok) { if (process.env.HAK_DEBUG_POLICY) require("fs").appendFileSync(process.env.HAK_DEBUG_POLICY, v.error + "\n"); e.returnValue = (opts && opts.structured) ? { ok: false, error: v.error } : v.error; return; }
       if(storage.hasDataFile()) years.checkWrite(text,!!(restorer&&restorer.busy()),parsed);
@@ -731,16 +761,33 @@ function checkStrongBackupPassword(pwd) {
   // backup-status: màn khởi động / cảnh báo sao lưu có thể đọc trước khi đăng nhập
   ipcMain.on("backup-status", (e) => { try { e.returnValue = storage.backupStatus(); } catch (err) { e.returnValue = null; } });
   ipcMain.on("backup-note-external", (e) => { if (syncGuard(e, "backup.restore") || syncWriteBusy()) { e.returnValue = false; return; } try { storage.noteExternal(); e.returnValue = true; } catch (err) { e.returnValue = false; } });
-  // Băm mật khẩu ở tiến trình chính (PBKDF2-SHA256) — giao diện không tự xử lý thuật toán; so sánh chống đo thời gian
-  const crypto = require("crypto"), { Buffer } = require("buffer");
-  const kdf = (pw, salt, iter) => crypto.pbkdf2Sync(String(pw), Buffer.from(String(salt), "hex"), Math.min(Math.max(+iter || 210000, 100000), 2000000), 32, "sha256");
+  // Băm mật khẩu ở tiến trình chính (scrypt mặc định + tương thích ngược PBKDF2-SHA256) — giao diện không tự xử lý thuật toán; so sánh chống đo thời gian
+  const crypto = require("crypto");
   ipcMain.on("auth-salt", (e) => { e.returnValue = crypto.randomBytes(16).toString("hex"); });
-  ipcMain.on("auth-hash", (e, pw, salt, iter) => { try { e.returnValue = kdf(pw, salt, iter).toString("hex"); } catch (err) { e.returnValue = null; } });
+  ipcMain.on("auth-hash", (e, pw, salt, iter) => { try { e.returnValue = passwordKdf.hashPassword(pw, salt, { iter }); } catch (err) { e.returnValue = null; } });
   ipcMain.on("auth-verify", (e, pw, salt, iter, hash) => {
-    try { const a = kdf(pw, salt, iter), b = Buffer.from(String(hash), "hex"); e.returnValue = b.length === a.length && crypto.timingSafeEqual(a, b); } catch (err) { e.returnValue = false; }
+    e.returnValue = passwordKdf.verifyPassword(pw, hash, salt, iter);
   });
   // Người thực hiện mặc định cho nhật ký thao tác: tài khoản Windows + tên máy (chưa có đăng nhập riêng — Phase phân quyền)
   ipcMain.on("app-user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (err) { u = process.env.USERNAME || process.env.USER || ""; } e.returnValue = { user: u, host: os.hostname() }; });
+  // Đa công ty & Install Admin (V3.3 §05, §06, §08, §12, LU-D01)
+  ipcMain.on("company-list", (e) => { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); });
+  ipcMain.on("company-current", (e) => { e.returnValue = activeCompany; });
+  ipcMain.on("company-install-admin-status", (e) => { e.returnValue = { configured: companyRegistry.hasInstallAdmin() }; });
+  ipcMain.on("company-verify-install-admin", (e, u, p) => { e.returnValue = companyRegistry.verifyInstallAdmin(u, p); });
+  ipcMain.handle("company-setup-install-admin", guardedW("system.admin", async (_e, u, p) => companyRegistry.setupInstallAdmin(u, p)));
+  ipcMain.handle("company-create", guardedW("system.admin", async (_e, payload) => companyRegistry.registerCompany(payload || {})));
+  ipcMain.handle("company-switch", guardedW("system.admin", async (_e, targetId, opts) => {
+    const r = companyRegistry.switchCompany(targetId);
+    if (r.ok && opts && opts.relaunch) {
+      if (storage && storage.close) storage.close();
+      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")).concat(r.relaunchArgs) });
+      app.exit(0);
+    }
+    return r;
+  }));
+  ipcMain.handle("company-tombstone", guardedW("system.admin", async (_e, id, reason) => companyRegistry.tombstoneCompany(id, reason)));
+  ipcMain.handle("company-reattach", guardedW("system.admin", async (_e, id) => companyRegistry.reattachCompany(id)));
 }
 
 function createWindow() {
@@ -811,18 +858,18 @@ function boot() {
   // Nguồn dữ liệu chính (từ v2.0.29): SQLite (data.sqlite); data.json là bản xuất dẫn xuất. HAK_STORAGE=json quay về kho data.json như các bản trước.
   // Nếu runtime không có node:sqlite thì dùng data.json (không mở SQLite hỏng/thiếu một cách âm thầm trên dữ liệu đã chuyển: xem sqlite-storage.js).
   storage = (() => {
-    const dir = app.getPath("userData");
+    const dir = activeDataDir;
     if (process.env.HAK_STORAGE === "json") return createStorage(dir);
     try { require("node:sqlite"); } catch (e) { return createStorage(dir); }
     return require("./main/sqlite-storage").createSqliteStorage(dir);
   })();
   // Bản sao bóng SQLite (mặc định TẮT): bọc storage.save — điểm ghi data.json DUY NHẤT, gồm cả store-save của giao diện lẫn lưu trữ/khôi phục năm trong tiến trình chính. Mirror không bao giờ ném lỗi.
   if (process.env.HAK_SQLITE_SHADOW) { try { shadow = require("./main/sqlite-mirror").create(storage.dataFile, process.env.HAK_SQLITE_SHADOW); const saveJson = storage.save; storage.save = (text) => { const r = saveJson(text); if (r === true && shadow) shadow.mirror(text); return r; }; } catch (e) { shadow = null; } }
-  const spaths = require("./main/storage-paths").resolve(app.getPath("userData"), storage.readSettings(), "");
+  const spaths = require("./main/storage-paths").resolve(activeDataDir, storage.readSettings(), "");
   vault = createVault(spaths.docs);
-  ocrLib = require("./main/ocr-library").createStore(spaths.ocrLib, { spoolDir: path.join(app.getPath("userData"), "ocr-spool") });
-  restorer = require("./main/restore").createRestorer({ userData: app.getPath("userData"), getVault: () => vault, getOcrLib: () => ocrLib, readData: () => storage.load(), maxSchema: require("./core/schema.js").SUPPORTED_SCHEMA, appVersion: app.getVersion() });
-  try { require("./main/storage-paths").markUsed(app.getPath("userData"), storage.readSettings(), "", storage.writeSettings); } catch (e) { /* không chặn khởi động */ }
+  ocrLib = require("./main/ocr-library").createStore(spaths.ocrLib, { spoolDir: path.join(activeDataDir, "ocr-spool") });
+  restorer = require("./main/restore").createRestorer({ userData: activeDataDir, getVault: () => vault, getOcrLib: () => ocrLib, readData: () => storage.load(), maxSchema: require("./core/schema.js").SUPPORTED_SCHEMA, appVersion: app.getVersion() });
+  try { require("./main/storage-paths").markUsed(activeDataDir, storage.readSettings(), "", storage.writeSettings); } catch (e) { /* không chặn khởi động */ }
   try { const rc = restorer.recover(); if (rc.note) { const st0 = storage.readSettings(); st0.lastRestoreNote = rc.note; storage.writeSettings(st0); } } catch (e) { /* không chặn khởi động */ }
   exportsDir = createExports({ readSettings: storage.readSettings, writeSettings: storage.writeSettings, defaultDir: path.join(app.getPath("documents"), "Tinh Luong HAK", "File xuat"), fixedDir: process.env.HAK_DOWNLOAD_DIR || "" });
   try { if (!storage.changedSinceBackup || storage.changedSinceBackup()) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }

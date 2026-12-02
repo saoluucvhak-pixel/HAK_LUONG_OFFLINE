@@ -38,6 +38,7 @@
       "main.js",
       "preload.js",
       "main/**",
+      "v33/**",
       "core/**",
       "ui/**",
       "index.html",

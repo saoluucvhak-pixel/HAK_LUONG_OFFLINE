@@ -3,7 +3,7 @@
 // Danh sách quyền do giao diện báo sau đăng nhập — chống dùng nhầm / gọi trước đăng nhập / trang lạ; KHÔNG chống được mã độc đã chạy
 // trong chính cửa sổ app (giới hạn đã ghi trong docs/AUDIT_V5.md). Dữ liệu vẫn chưa mã hóa trên đĩa.
 "use strict";
-const path = require("path"), url = require("url");
+const fs = require("fs"), path = require("path"), url = require("url");
 const KNOWN = ["hr.view", "hr.edit", "hr.approve", "input.view", "input.edit", "dm.edit", "formula.approve", "payroll.view", "payment.record", "payment.approve", "payroll.approve", "payroll.calc", "payroll.close", "payroll.reopen", "report.view", "import", "export", "retro.edit", "ocr.library", "backup.restore", "system.admin"];
 
 /**
@@ -18,6 +18,35 @@ function createGuard(appDir, opts) {
   const indexPath = path.resolve(appDir, "index.html");
   const now = opts.now || Date.now, idleMs = opts.idleMs || 30 * 60 * 1000, maxFails = opts.maxFails || 5, lockMs = opts.lockMs || 30000;
   const sessions = new Map(), fails = new Map(); // wcId → phiên ; tên → { n, until }
+  const lockoutFile = opts.lockoutFile ? path.resolve(String(opts.lockoutFile)) : null;
+  function loadLockout() {
+    if (!lockoutFile) return;
+    try {
+      if (!fs.existsSync(lockoutFile)) return;
+      const raw = JSON.parse(fs.readFileSync(lockoutFile, "utf8"));
+      const entries = raw && typeof raw === "object" && raw.fails && typeof raw.fails === "object" ? raw.fails : {};
+      const t = now();
+      for (const [k, v] of Object.entries(entries)) {
+        if (!v || typeof v !== "object") continue;
+        const n = Number(v.n) || 0, until = Number(v.until) || 0;
+        if (until > t || (n > 0 && n < maxFails)) fails.set(k, { n, until });
+      }
+    } catch (x) { /* hỏng file lockout không làm sập khởi động */ }
+  }
+  function saveLockout() {
+    if (!lockoutFile) return;
+    try {
+      const t = now(), obj = {};
+      for (const [k, v] of fails.entries()) {
+        if (v && ((v.until && v.until > t) || (v.n > 0 && v.n < maxFails))) obj[k] = { n: v.n, until: v.until || 0 };
+      }
+      fs.mkdirSync(path.dirname(lockoutFile), { recursive: true });
+      const tmp = lockoutFile + ".tmp-" + process.pid;
+      fs.writeFileSync(tmp, JSON.stringify({ v: 1, updatedAt: t, fails: obj }, null, 2), "utf8");
+      fs.renameSync(tmp, lockoutFile);
+    } catch (x) { /* bỏ qua lỗi ghi phụ để không chặn luồng đăng nhập */ }
+  }
+  loadLockout();
   function senderUrl(e) { try { return (e && e.senderFrame && e.senderFrame.url) || (e && e.sender && e.sender.getURL && e.sender.getURL()) || ""; } catch (x) { return ""; } }
   /** Chỉ chấp nhận đúng trang index.html của app (bỏ qua #hash/?query), và đúng khung CHÍNH (không phải iframe). */
   function trustedUrl(u) {
@@ -37,9 +66,10 @@ function createGuard(appDir, opts) {
     if (f && f.n >= maxFails && f.until > now()) return { ok: false, error: "Sai quá " + maxFails + " lần — chờ " + Math.ceil((f.until - now()) / 1000) + " giây" };
     const u = liveUser(name);
     const ok = !!(u && opts.verify && opts.verify(pw, u));
-    if (!ok) { const g = fails.get(k) || { n: 0, until: 0 }; g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); return { ok: false, error: "Sai tên đăng nhập hoặc mật khẩu" }; }
+    if (!ok) { const g = fails.get(k) || { n: 0, until: 0 }; g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout(); return { ok: false, error: "Sai tên đăng nhập hoặc mật khẩu" }; }
     if (u.khoa) return { ok: false, error: "Tài khoản đã bị khóa" };
-    fails.delete(k);
+    fails.delete(k); saveLockout();
+    if (opts.onLoginUpgrade) { try { opts.onLoginUpgrade(u, pw); } catch (x) { /* non-fatal */ } }
     const perms = ((opts.rolePerms && opts.rolePerms(u.vaiTro)) || []).filter((p) => KNOWN.indexOf(p) >= 0);
     sessions.set(wcId(e), { user: u.tenDangNhap, role: u.vaiTro, at: now(), last: now(), sid: require("crypto").randomBytes(12).toString("hex") });
     return { ok: true, perms: perms.slice(), user: u.tenDangNhap, role: u.vaiTro };
@@ -57,10 +87,10 @@ function createGuard(appDir, opts) {
     if (!rec || !rec.hash) return { ok: false, error: "Dữ liệu này không có mã khôi phục" };
     const norm2 = code.trim().toUpperCase().replace(/-/g, "");
     const ok = !!(opts.verify && opts.verify(norm2, rec));
-    if (!ok) { const g = fails.get(k) || { n: 0, until: 0 }; g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); return { ok: false, error: "Mã khôi phục không đúng" }; }
+    if (!ok) { const g = fails.get(k) || { n: 0, until: 0 }; g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout(); return { ok: false, error: "Mã khôi phục không đúng" }; }
     const u = liveUser(name);
     if (!u || u.vaiTro !== "admin") return { ok: false, error: "Không có tài khoản Admin tên này" };
-    fails.delete(k);
+    fails.delete(k); saveLockout();
     recov.set(wcId(e), { user: norm(u.tenDangNhap), until: now() + REC_MS });
     return { ok: true, user: u.tenDangNhap, expiresInMs: REC_MS };
   }
@@ -87,7 +117,19 @@ function createGuard(appDir, opts) {
     if (perm && c.perms.indexOf(perm) < 0) return "Bạn không có quyền thực hiện thao tác này";
     c.touch(); return "";
   }
+  function revokeAll() { sessions.clear(); recov.clear(); }
+  function stepUp(e, pw) {
+    if (!trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const c = current(e);
+    if (!c) return { ok: false, error: "Chưa đăng nhập hoặc phiên đã hết hạn" };
+    if (opts.localUser && opts.localUser()) return { ok: true, user: c.user };
+    const u = liveUser(c.user);
+    if (!u || !opts.verify || !opts.verify(String(pw || ""), u)) return { ok: false, error: "Mật khẩu xác nhận không đúng" };
+    const s = sessions.get(wcId(e));
+    if (s) s.stepUpAt = now();
+    return { ok: true, user: c.user };
+  }
   const userOf = (e) => { const c = current(e); return c ? c.user : ""; };
-  return { trustedUrl, trusted, login, logout, recover, recoveryFor, recoveryDone, current, deny, userOf, perms: (e) => { const c = current(e); return c ? c.perms.slice() : []; } };
+  return { trustedUrl, trusted, login, logout, recover, recoveryFor, recoveryDone, current, deny, userOf, revokeAll, stepUp, perms: (e) => { const c = current(e); return c ? c.perms.slice() : []; } };
 }
 module.exports = { createGuard, KNOWN };
