@@ -154,5 +154,5 @@ contextBridge.exposeInMainWorld("hakCompany", {
   switch: (targetId, opts) => ipcRenderer.invoke("company-switch", targetId, opts),
   tombstone: (id, reason, confirmMst) => ipcRenderer.invoke("company-tombstone", id, reason, confirmMst),
   reattach: (id) => ipcRenderer.invoke("company-reattach", id),
-  quitApp: () => ipcRenderer.invoke("app-quit")
+  quitApp: () => ipcRenderer.send("app-quit")
 });

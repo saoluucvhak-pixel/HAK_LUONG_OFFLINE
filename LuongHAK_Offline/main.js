@@ -1059,7 +1059,7 @@ function registerCompanyIpc(opts) {
     return r;
   }));
 
-  ipcMain.handle("app-quit", async () => { app.quit(); return { ok: true }; });
+  ipcMain.on("app-quit", () => { app.quit(); });
 }
 
 function createWindow() {
