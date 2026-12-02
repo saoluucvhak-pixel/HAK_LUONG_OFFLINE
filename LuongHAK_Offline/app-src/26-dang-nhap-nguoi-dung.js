@@ -161,7 +161,8 @@
         }
         var u = C.accessMode.accounts(db).find(function (account) { return account.tenDangNhap.trim().toLowerCase() === (r.user || v.u).trim().toLowerCase(); }) || { tenDangNhap: r.user || v.u.trim(), vaiTro: r.role };
         session = u; lastActive = Date.now(); u.dangNhapLuc = new Date().toISOString();
-        audit("Đăng nhập", u.tenDangNhap); saveNow();
+        audit("Đăng nhập", u.tenDangNhap);
+        if (!saveNow() && window.console) console.error("loginScreen saveNow failed:", lastSaveError);
         if (u.phaiDoiMK) { render(); changePassword(true); return; }
         render();
         return;
@@ -173,7 +174,8 @@
         if (u.khoa) throw new Error("Tài khoản đã bị khóa — liên hệ Admin");
         PERM.noteOk(v.u);
         session = u; lastActive = Date.now(); u.dangNhapLuc = new Date().toISOString();
-        audit("Đăng nhập", u.tenDangNhap); saveNow();
+        audit("Đăng nhập", u.tenDangNhap);
+        if (!saveNow() && window.console) console.error("loginScreen saveNow failed:", lastSaveError);
         if (u.phaiDoiMK) { render(); changePassword(true); return; }
         render();
       });
@@ -256,7 +258,7 @@
         AUTH.verify(f.o.value, session).then(function (ok) {
           if (!ok) { alert("Mật khẩu hiện tại không đúng"); return; }
           return AUTH.make(f.p.value).then(function (k) { if (!txn(["nguoidung"], function () { Object.assign(session, k, { phaiDoiMK: false, doiMKLuc: new Date().toISOString() }); audit("Đổi mật khẩu", session.tenDangNhap); })) { alert("Chưa đổi mật khẩu: " + lastTxnError); return; } close(); toast("Đã đổi mật khẩu"); render(); });
-        });
+        }).catch(function (err) { alert("Lỗi đổi mật khẩu: " + (err && err.message || err)); });
       })];
     });
   }
