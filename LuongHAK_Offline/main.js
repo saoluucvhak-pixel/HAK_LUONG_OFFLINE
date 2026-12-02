@@ -875,6 +875,9 @@ function registerCompanyIpc(opts) {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
       const list = companyRegistry.listCompanies({ includeTombstoned: true });
+      if (!list.length && !fs2.existsSync(path.join(app.getPath("userData"), "companies.json")) && (fs2.existsSync(path.join(app.getPath("userData"), "data.sqlite")) || fs2.existsSync(path.join(app.getPath("userData"), "data.json")))) {
+        list.push({ id: "default-legacy", name: "Công ty mặc định", mst: "", normalizedMst: "", status: "active", isLegacyRoot: true, profileDir: app.getPath("userData") });
+      }
       const activeId = companyRegistry.getActiveCompanyId();
       const enriched = list.map((co) => {
         const lic = licenseRuntime ? licenseRuntime.inspectCompanyLicense(co.profileDir, !!co.isLegacyRoot) : { ok: false, reason: "unknown" };
@@ -905,17 +908,25 @@ function registerCompanyIpc(opts) {
 
   // Mở công ty từ Launcher — KHÔNG yêu cầu Install Admin
   ipcMain.handle("company-open", wlFn(async (_e, targetId) => {
-    const r = companyRegistry.switchCompany(targetId);
+    let r = companyRegistry.switchCompany(targetId);
+    if ((!r || !r.ok) && targetId === "default-legacy" && !fs2.existsSync(path.join(app.getPath("userData"), "companies.json"))) {
+      r = { ok: true, relaunchArgs: [] };
+    }
     if (!r || !r.ok) return r;
     if (storage && storage.close) storage.close();
-    app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")).concat(r.relaunchArgs) });
+    if (typeof app.releaseSingleInstanceLock === "function") app.releaseSingleInstanceLock();
+    app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=") && a !== "--hak-launcher").concat(r.relaunchArgs || []) });
     app.exit(0);
     return r;
   }));
 
   // Đổi công ty từ bên trong app: ngừng nhận tác vụ, đợi tác vụ nền/OCR kết thúc, flush + backupOnClose, thu hồi session, quay về Launcher (§13)
   let switchingCompany = false;
-  ipcMain.handle("company-switch-to-launcher", wlFn(async (e) => {
+  ipcMain.handle("company-switch-to-launcher", async (e) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    if (yearBusy) return { ok: false, error: "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất." };
+    if (fbJob) return { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong rồi thử lại." };
+    if (restorer && restorer.busy()) return { ok: false, error: "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại." };
     if (switchingCompany) return { ok: false, error: "Đang chuyển công ty — vui lòng chờ." };
     switchingCompany = true;
     try {
@@ -924,14 +935,15 @@ function registerCompanyIpc(opts) {
       if (storage && storage.close) storage.close();
       guard.logout(e);
       if (e && e.sender) installAdminSessions.delete(e.sender.id);
-      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")) });
+      if (typeof app.releaseSingleInstanceLock === "function") app.releaseSingleInstanceLock();
+      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=") && a !== "--hak-launcher").concat(["--hak-launcher"]) });
       app.exit(0);
       return { ok: true };
     } catch (err) {
       switchingCompany = false;
       return { ok: false, error: String(err && err.message || err) };
     }
-  }));
+  });
 
   ipcMain.handle("company-pick-dir", async (e, title) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
@@ -1043,7 +1055,8 @@ function registerCompanyIpc(opts) {
     const r = companyRegistry.switchCompany(targetId);
     if (r.ok && opts && opts.relaunch) {
       if (storage && storage.close) storage.close();
-      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")).concat(r.relaunchArgs) });
+      if (typeof app.releaseSingleInstanceLock === "function") app.releaseSingleInstanceLock();
+      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=") && a !== "--hak-launcher").concat(r.relaunchArgs) });
       app.exit(0);
     }
     return r;
@@ -1182,8 +1195,9 @@ app.whenReady().then(() => {
   catch (err) { dialog.showErrorBox("Cấp phép HAK", "Không khởi tạo được bộ kiểm tra giấy phép: " + String(err && err.message || err)); app.exit(1); return; }
   if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }
 
-  // Launcher: nếu đã có sổ công ty và không truyền --company-id, hiển thị màn hình chọn công ty (không tự mở công ty gần nhất)
-  if (!requestedCompanyId && !process.env.HAK_NO_LAUNCHER && regExists) {
+  // Launcher: nếu đã có sổ công ty hoặc người dùng chọn về Launcher mà không truyền --company-id, hiển thị màn hình chọn công ty
+  const forceLauncher = process.argv.includes("--hak-launcher");
+  if (!requestedCompanyId && !process.env.HAK_NO_LAUNCHER && (regExists || forceLauncher)) {
     registerCompanyIpc({});
     const lwin = new BrowserWindow({
       width: 1200, height: 780, title: "Tính Lương HAK — Chọn công ty", icon: path.join(__dirname, "ui", "icon.png"), backgroundColor: "#f3f6fa",

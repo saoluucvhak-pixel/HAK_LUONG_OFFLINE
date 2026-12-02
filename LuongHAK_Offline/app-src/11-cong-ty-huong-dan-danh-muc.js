@@ -179,9 +179,17 @@
     if (!window.hakCompany) return;
     var go = function () {
       st.kq = null;
-      if (targetId && window.hakCompany.open) window.hakCompany.open(targetId);
-      else if (window.hakCompany.switchToLauncher) window.hakCompany.switchToLauncher();
-      else if (targetId) window.hakCompany.switch(targetId, { relaunch: true });
+      var p = null;
+      if (targetId && window.hakCompany.open) p = window.hakCompany.open(targetId);
+      else if (window.hakCompany.switchToLauncher) p = window.hakCompany.switchToLauncher();
+      else if (targetId) p = window.hakCompany.switch(targetId, { relaunch: true });
+      if (p && typeof p.then === "function") {
+        p.then(function (r) {
+          if (r && r.ok === false) alert(r.error || "Không chuyển được màn hình công ty / Launcher.");
+        }, function (err) {
+          alert("Lỗi chuyển công ty / Launcher: " + String(err && err.message || err));
+        });
+      }
     };
     if (!dirty) { go(); return; }
     var body = h("div", {}, [h("p", { text: "Bạn có dữ liệu chưa lưu. Chọn cách xử lý trước khi chuyển công ty:" })]);
