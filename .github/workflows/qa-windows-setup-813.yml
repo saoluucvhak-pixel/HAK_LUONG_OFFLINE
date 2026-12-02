@@ -2,7 +2,7 @@ name: QA Windows upgrade gates for build 813
 on:
   push:
     branches: [qa/windows-setup-813]
-    paths: ['.github/workflows/qa-windows-setup-813.yml', 'LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1']
+    paths: ['.github/workflows/qa-windows-setup-813.yml', 'LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1', 'LuongHAK_Offline/tests/e2e/setup-overlap-813.cjs', 'LuongHAK_Offline/tests/e2e/setup-gui.ps1']
 permissions:
   actions: read
   contents: read
@@ -31,10 +31,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not download stable v2.1.38' }
           $candidate = Get-ChildItem artifacts -Recurse -Filter 'TinhLuongHAK-V10.4-Setup-2.1.41.exe' | Select-Object -First 1
           $previous = Get-Item previous/TinhLuongHAK-V10.4-Setup-2.1.38.exe
-          if ((Get-FileHash $candidate.FullName).Hash -ine 'ce8a90546af077c68e65c4ae4b2e9b241f69633fc8d9e2528ab5b88412e07461') { throw 'Candidate SHA256 mismatch' }
-          if ((Get-FileHash $previous.FullName).Hash -ine '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c') { throw 'Stable installer SHA256 mismatch' }
+          $candidateHash = (Get-FileHash $candidate.FullName -Algorithm SHA256).Hash
+          $previousHash = (Get-FileHash $previous.FullName -Algorithm SHA256).Hash
+          Write-Host "Pinned candidate SHA256=$candidateHash; stable SHA256=$previousHash"
+          if ($candidateHash -ine 'ce8a90546af077c68e65c4ae4b2e9b241f69633fc8d9e2528ab5b88412e07461') { throw 'Candidate SHA256 mismatch' }
+          if ($previousHash -ine '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c') { throw 'Stable installer SHA256 mismatch' }
           "CANDIDATE_SETUP=$($candidate.FullName)" >> $env:GITHUB_ENV
           "PREVIOUS_SETUP=$($previous.FullName)" >> $env:GITHUB_ENV
+      - name: Install test dependencies
+        working-directory: LuongHAK_Offline
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
       - name: Missing-scenario probe using installed software and synthetic data
         shell: pwsh
         run: >-

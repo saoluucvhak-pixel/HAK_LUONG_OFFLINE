@@ -2,7 +2,7 @@
 #   pwsh tests/e2e/setup-gui.ps1 -Setup <Setup.exe> -OutDir <thư mục ảnh/nhật ký>
 # Kiểm: trang "Cài mới / Cập nhật" hiện ra, mặc định đúng (thư mục trống = Cài mới, đã có app = Cập nhật), lựa chọn ghi đúng vào dấu install-pending,
 # Setup mở cửa sổ kích hoạt của app (--hak-enroll-install), hủy kích hoạt thì Setup báo chưa kích hoạt. Chụp ảnh từng bước.
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$OutDir)
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$OutDir, [switch]$FunctionsOnly)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -145,6 +145,7 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   if ($markerValue -ne $want) { throw "${label}: dấu install-pending là '$markerValue', mong đợi '$want'" }
   Write-Host "ĐẠT: $label (Setup thoát mã $($p.ExitCode))"
 }
+if ($FunctionsOnly) { return }
 # Thư mục cài có đúng tên sản phẩm như mặc định thật (%LOCALAPPDATA%\Programs\Tinh Luong HAK); nếu không, electron-builder tự thêm tên sản phẩm sau trang chọn thư mục.
 $root = Join-Path $env:RUNNER_TEMP 'hak-gui-install'
 $dir = Join-Path $root 'Tinh Luong HAK'
