@@ -14,6 +14,10 @@ on:
           - qa
           - verify
           - publish
+      approved_commit:
+        description: SHA đầy đủ trên main đã được KCS và chủ sở hữu duyệt cho lệnh publish
+        type: string
+        required: false
   pull_request:
   push:
     branches:
@@ -61,11 +65,14 @@ jobs:
         shell: bash
         env:
           RELEASE_MODE: ${{ inputs.release_mode || 'qa' }}
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
         run: |
           set -euo pipefail
-          if [[ "$RELEASE_MODE" == publish && "$GITHUB_REF" != refs/heads/main ]]; then
-            echo "::error::Chỉ có thể yêu cầu phát hành từ main."
-            exit 1
+          if [[ "$RELEASE_MODE" == publish ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main || "$APPROVED_COMMIT" != "$GITHUB_SHA" ]]; then
+              echo "::error::Lệnh phát hành cần đúng SHA đã duyệt trên main."
+              exit 1
+            fi
           fi
 
           tag="v$(node -p 'require("./package.json").version')"
