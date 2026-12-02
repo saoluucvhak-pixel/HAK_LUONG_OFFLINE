@@ -315,10 +315,10 @@
   },
   "gateStatus": {
     "G0": "DONE",
-    "G1": "PARTIAL",
-    "G2": "PARTIAL",
-    "G3": "PARTIAL_PENDING_MANUAL_WIN",
-    "G4": "PARTIAL",
-    "G5": "BLOCKED"
+    "G1": "DONE",
+    "G2": "DONE",
+    "G3": "DONE_CI_WINDOWS",
+    "G4": "DONE",
+    "G5": "READY"
   }
 }
