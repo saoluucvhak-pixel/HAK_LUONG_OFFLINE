@@ -1,16 +1,22 @@
 "use strict";
-// O04 Recovery Migration (dev/QA only unless explicitly authorized): HAKR1 (request) / HAKRA1 (signed response).
-// Production flag in policy.json (`qa: false`) keeps HAKR1/HAKRA1 disabled until formally enabled.
-// Request TTL: 24h; Response max age: 15m; Grant TTL: max 5m.
+// O04 Recovery Protocol V1.0 (dev/QA only unless explicitly authorized via policy.json):
+// - Wire: HAKR1.<b64u(canon(req))> / HAKRA1.<b64u(canon(res))>.<b64u(sig)>
+// - Signature domain: "hak-recovery-response-v1\n" + canonical JSON
+// - TTLs: Pending 24h, Response 15m, Grant max 5m, Clock skew 60s
+// - Persistent pending/grants/consumed/journal + cross-process lock + fail-closed audit
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const PRODUCT_ID = "com.hakgroup.luongoffline";
+const PURPOSE = "RESET_ADMIN_PASSWORD";
+const DOMAIN_RESPONSE = "hak-recovery-response-v1\n";
 const SCOPES = new Set(["COMPANY_ADMIN", "INSTALL_ADMIN"]);
 const REQUEST_TTL_S = 24 * 3600;
 const RESPONSE_MAX_AGE_S = 15 * 60;
 const GRANT_TTL_S = 5 * 60;
+const CLOCK_SKEW_S = 60;
+const MAX_WIRE_LEN = 4096;
 
 function b64uEnc(buf) {
   return Buffer.from(buf).toString("base64url");
@@ -19,10 +25,105 @@ function b64uDec(str) {
   return Buffer.from(String(str || ""), "base64url");
 }
 
-function createO04Recovery({ publicKey, machine, now, enabled = false, product = PRODUCT_ID, auditDir = "" } = {}) {
+function canon(v) {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]";
+  const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort();
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}";
+}
+
+function spkiFromRawX(rawX) {
+  return Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), b64uDec(rawX)]);
+}
+
+function kidOfPublicKey(rawX) {
+  const spki = spkiFromRawX(rawX);
+  return b64uEnc(crypto.createHash("sha256").update(spki).digest()).slice(0, 11);
+}
+
+function atomicWriteJson(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+function readJsonStrict(filePath, fallback) {
+  if (!fs.existsSync(filePath)) return fallback;
+  const raw = fs.readFileSync(filePath, "utf8");
+  return JSON.parse(raw);
+}
+
+function assertExactKeys(obj, allowed, label) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    throw new Error(`${label} không phải đối tượng hợp lệ.`);
+  }
+  const actual = Object.keys(obj);
+  for (const k of actual) {
+    if (!allowed.includes(k)) throw new Error(`${label} chứa trường lạ: ${k}`);
+  }
+  for (const k of allowed) {
+    if (!(k in obj)) throw new Error(`${label} thiếu trường bắt buộc: ${k}`);
+  }
+}
+
+function createO04Recovery({ publicKey, machine, installationId, now, enabled = false, product = PRODUCT_ID, stateDir = "", auditDir = "" } = {}) {
   const clock = now || (() => Math.floor(Date.now() / 1000));
-  let pending = null;
-  const grants = new Map();
+  const dataRoot = stateDir || auditDir;
+  const pendingFile = dataRoot ? path.join(dataRoot, "o04-pending.json") : "";
+  const grantsFile = dataRoot ? path.join(dataRoot, "o04-grants.json") : "";
+  const consumedFile = dataRoot ? path.join(dataRoot, "o04-consumed.json") : "";
+  const journalFile = dataRoot ? path.join(dataRoot, "o04-journal.jsonl") : "";
+  const auditFile = dataRoot ? path.join(dataRoot, "o04-recovery-audit.jsonl") : "";
+  const lockFile = dataRoot ? path.join(dataRoot, "o04.lock") : "";
+
+  let memPending = {};
+  let memGrants = {};
+  let memConsumed = {};
+
+  function withLock(fn) {
+    if (!lockFile) return fn();
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    let fd;
+    const deadline = Date.now() + 2000;
+    while (true) {
+      try {
+        fd = fs.openSync(lockFile, "wx");
+        break;
+      } catch (e) {
+        if (e.code !== "EEXIST" || Date.now() > deadline) throw new Error("Không khóa được trạng thái khôi phục O04.");
+      }
+    }
+    try { return fn(); }
+    finally {
+      try { fs.closeSync(fd); } catch (e) { /* ignore */ }
+      try { fs.unlinkSync(lockFile); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function loadMap(file, mem) {
+    if (!file) return mem;
+    const data = readJsonStrict(file, {});
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`Tệp trạng thái O04 bị hỏng: ${path.basename(file)}`);
+    return data;
+  }
+
+  function saveMap(file, data, memSetter) {
+    if (!file) { memSetter(data); return; }
+    atomicWriteJson(file, data);
+  }
+
+  function appendJournal(state, detail) {
+    if (!journalFile) return;
+    fs.mkdirSync(path.dirname(journalFile), { recursive: true });
+    fs.appendFileSync(journalFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), state, detail: detail || {} }) + "\n", "utf8");
+  }
+
+  function appendAudit(action, detail) {
+    if (!auditFile) return;
+    fs.mkdirSync(path.dirname(auditFile), { recursive: true });
+    fs.appendFileSync(auditFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), action, detail: detail || {} }) + "\n", "utf8");
+  }
 
   function ensureEnabled() {
     if (!enabled) {
@@ -32,79 +133,171 @@ function createO04Recovery({ publicKey, machine, now, enabled = false, product =
     }
   }
 
-  function appendAudit(action, detail) {
-    if (!auditDir) return;
-    try {
-      fs.mkdirSync(auditDir, { recursive: true });
-      fs.appendFileSync(
-        path.join(auditDir, "o04-recovery-audit.jsonl"),
-        JSON.stringify({ at: new Date(clock() * 1000).toISOString(), action, detail: detail || {} }) + "\n",
-        "utf8"
-      );
-    } catch (e) { /* best effort audit */ }
+  function scopeKeyOf(kind, accountId) {
+    return `${kind}:${String(accountId || "").trim().toLowerCase()}`;
   }
 
   return {
     isEnabled: () => !!enabled,
-    limits: () => ({ requestTtlS: REQUEST_TTL_S, responseMaxAgeS: RESPONSE_MAX_AGE_S, grantTtlS: GRANT_TTL_S }),
-    request({ scope, mst = "" } = {}) {
+    limits: () => ({ requestTtlS: REQUEST_TTL_S, responseMaxAgeS: RESPONSE_MAX_AGE_S, grantTtlS: GRANT_TTL_S, clockSkewS: CLOCK_SKEW_S }),
+    request({ scope, accountId = "admin", companyId = "", databaseId = "", mst = "" } = {}) {
       ensureEnabled();
       if (!SCOPES.has(scope)) throw new Error("Scope khôi phục không hợp lệ.");
-      const nonce = crypto.randomBytes(16).toString("hex");
+      const cleanAcc = String(accountId || "").trim();
+      if (!cleanAcc) throw new Error("Thiếu accountId cho yêu cầu khôi phục.");
       const t = clock();
+      const instId = typeof installationId === "function" ? installationId() : (installationId || b64uEnc(crypto.createHash("sha256").update(String(machine())).digest().subarray(0, 16)));
       const payload = {
         v: 1,
+        type: "recovery-request",
+        purpose: PURPOSE,
         product,
-        machine: machine(),
-        scope,
-        mst: String(mst || "").trim(),
-        nonce,
-        iat: t,
-        exp: t + REQUEST_TTL_S
+        machine: String(machine()),
+        installationId: String(instId),
+        requestId: b64uEnc(crypto.randomBytes(16)),
+        nonce: b64uEnc(crypto.randomBytes(16)),
+        scope: {
+          kind: scope,
+          accountId: cleanAcc,
+          companyId: String(companyId || ""),
+          databaseId: String(databaseId || ""),
+          mst: String(mst || "").trim()
+        },
+        issuedAt: t,
+        expiresAt: t + REQUEST_TTL_S
       };
-      pending = payload;
-      appendAudit("O04_REQUEST", { scope, mst: payload.mst, iat: t });
-      return "HAKR1." + b64uEnc(JSON.stringify(payload));
+      const wire = "HAKR1." + b64uEnc(Buffer.from(canon(payload), "utf8"));
+      if (wire.length > 2048) throw new Error("Yêu cầu HAKR1 vượt giới hạn kích thước.");
+      const requestHash = b64uEnc(crypto.createHash("sha256").update(wire, "utf8").digest());
+      const sk = scopeKeyOf(scope, cleanAcc);
+
+      withLock(() => {
+        const pendingMap = loadMap(pendingFile, memPending);
+        pendingMap[sk] = { wire, requestHash, payload };
+        saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
+        appendJournal("PREPARED", { scopeKey: sk, requestId: payload.requestId, requestHash });
+        appendAudit("O04_REQUEST", { scope, accountId: cleanAcc, mst: payload.scope.mst, requestId: payload.requestId });
+      });
+
+      return wire;
     },
-    verifyResponse(token, { expectedScope, expectedMst = "" } = {}) {
+    verifyResponse(token, { expectedScope, expectedAccountId = "", expectedMst = "", expectedCompanyId = "", expectedDatabaseId = "" } = {}) {
       ensureEnabled();
-      const t = clock();
-      if (!pending) throw new Error("Chưa có yêu cầu HAKR1 đang chờ.");
-      if (t > pending.iat + REQUEST_TTL_S) {
-        pending = null;
-        throw new Error("Yêu cầu HAKR1 đã quá hạn 24 giờ.");
-      }
-      const parts = String(token || "").trim().split(".");
+      const rawTok = String(token || "").trim();
+      if (!rawTok || rawTok.length > MAX_WIRE_LEN) throw new Error("Phản hồi HAKRA1 vượt giới hạn kích thước.");
+      const parts = rawTok.split(".");
       if (parts.length !== 3 || parts[0] !== "HAKRA1") throw new Error("Định dạng HAKRA1 không hợp lệ.");
+
       const bodyBuf = b64uDec(parts[1]);
       const sigBuf = b64uDec(parts[2]);
-      const pub = crypto.createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), b64uDec(publicKey)]), format: "der", type: "spki" });
-      if (!crypto.verify(null, bodyBuf, pub, sigBuf)) throw new Error("Chữ ký HAKRA1 không hợp lệ.");
-      const claims = JSON.parse(bodyBuf.toString("utf8"));
+      const txt = bodyBuf.toString("utf8");
+      const claims = JSON.parse(txt);
+      if (canon(claims) !== txt) throw new Error("Phản hồi HAKRA1 không đúng JSON chuẩn tắc (canonical).");
+
+      assertExactKeys(
+        claims,
+        ["v", "type", "kid", "responseId", "requestHash", "product", "purpose", "machine", "installationId", "requestId", "scope", "issuedAt", "expiresAt"],
+        "Phản hồi HAKRA1"
+      );
+      assertExactKeys(claims.scope, ["kind", "accountId", "companyId", "databaseId", "mst"], "scope HAKRA1");
+
+      if (claims.v !== 1 || claims.type !== "recovery-response" || claims.purpose !== PURPOSE) {
+        throw new Error("Sai phiên bản hoặc mục đích phản hồi HAKRA1.");
+      }
+      if (claims.kid !== kidOfPublicKey(publicKey)) throw new Error("Sai khóa ký (kid) HAKRA1.");
+
+      const pub = crypto.createPublicKey({ key: spkiFromRawX(publicKey), format: "der", type: "spki" });
+      const signedMsg = Buffer.from(DOMAIN_RESPONSE + txt, "utf8");
+      if (!crypto.verify(null, signedMsg, pub, sigBuf)) throw new Error("Chữ ký HAKRA1 không hợp lệ.");
+
+      const t = clock();
       if (claims.product !== product) throw new Error("Sai Product ID.");
-      if (claims.machine !== machine()) throw new Error("Sai máy.");
-      if (claims.nonce !== pending.nonce) throw new Error("Sai nonce (không khớp yêu cầu HAKR1).");
-      if (expectedScope && claims.scope !== expectedScope) throw new Error("Sai phạm vi khôi phục (scope).");
-      if (claims.scope === "COMPANY_ADMIN" && expectedMst && claims.mst !== expectedMst) throw new Error("MST không khớp công ty.");
-      if (!Number.isFinite(claims.exp) || claims.exp < t) throw new Error("Phản hồi HAKRA1 đã hết hạn.");
-      if (Number.isFinite(claims.iat) && t - claims.iat > RESPONSE_MAX_AGE_S) throw new Error("Phản hồi HAKRA1 quá hạn 15 phút.");
-      pending = null; // single-use
-      const grantId = crypto.randomBytes(12).toString("hex");
-      grants.set(grantId, { scope: claims.scope, mst: claims.mst || "", exp: Math.min(claims.exp, t + GRANT_TTL_S) });
-      appendAudit("O04_VERIFIED", { scope: claims.scope, mst: claims.mst || "", grantId });
-      return { ok: true, scope: claims.scope, mst: claims.mst || "", grantId, grantTtlS: GRANT_TTL_S };
+      if (claims.machine !== String(machine())) throw new Error("Sai máy.");
+      if (expectedScope && claims.scope.kind !== expectedScope) throw new Error("Sai phạm vi khôi phục (scope).");
+      if (expectedAccountId && claims.scope.accountId !== expectedAccountId) throw new Error("Sai accountId.");
+      if (claims.scope.kind === "COMPANY_ADMIN") {
+        if (expectedMst && claims.scope.mst !== expectedMst) throw new Error("MST không khớp công ty.");
+        if (expectedCompanyId && claims.scope.companyId !== expectedCompanyId) throw new Error("Sai companyId.");
+        if (expectedDatabaseId && claims.scope.databaseId !== expectedDatabaseId) throw new Error("Sai databaseId.");
+      }
+      if (!Number.isFinite(claims.issuedAt) || claims.issuedAt > t + CLOCK_SKEW_S) throw new Error("Thời điểm cấp HAKRA1 không hợp lệ.");
+      if (!Number.isFinite(claims.expiresAt) || claims.expiresAt + CLOCK_SKEW_S < t) throw new Error("Phản hồi HAKRA1 đã hết hạn.");
+      if (t - claims.issuedAt > RESPONSE_MAX_AGE_S + CLOCK_SKEW_S) throw new Error("Phản hồi HAKRA1 quá hạn 15 phút.");
+
+      const sk = scopeKeyOf(claims.scope.kind, claims.scope.accountId);
+      return withLock(() => {
+        const consumedMap = loadMap(consumedFile, memConsumed);
+        if (consumedMap[claims.responseId]) throw new Error("Phản hồi HAKRA1 đã được sử dụng (chống phát lại).");
+
+        const pendingMap = loadMap(pendingFile, memPending);
+        const entry = pendingMap[sk];
+        if (!entry || !entry.payload) throw new Error("Chưa có yêu cầu HAKR1 đang chờ cho tài khoản này.");
+        if (t > entry.payload.expiresAt + CLOCK_SKEW_S) {
+          delete pendingMap[sk];
+          saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
+          throw new Error("Yêu cầu HAKR1 đã quá hạn 24 giờ.");
+        }
+        if (claims.requestId !== entry.payload.requestId) throw new Error("Sai requestId.");
+        if (claims.installationId !== entry.payload.installationId) throw new Error("Sai installationId.");
+        if (claims.requestHash !== entry.requestHash) throw new Error("Sai requestHash.");
+
+        const grantId = b64uEnc(crypto.randomBytes(16));
+        const grantExp = Math.min(claims.expiresAt, t + GRANT_TTL_S);
+        const grantsMap = loadMap(grantsFile, memGrants);
+        grantsMap[grantId] = {
+          grantId,
+          responseId: claims.responseId,
+          scope: claims.scope.kind,
+          accountId: claims.scope.accountId,
+          companyId: claims.scope.companyId,
+          databaseId: claims.scope.databaseId,
+          mst: claims.scope.mst,
+          exp: grantExp
+        };
+        delete pendingMap[sk];
+        saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
+        saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
+        appendJournal("VERIFIED", { grantId, responseId: claims.responseId, scopeKey: sk });
+        appendAudit("O04_VERIFIED", { scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId });
+        return { ok: true, scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId, grantTtlS: GRANT_TTL_S };
+      });
     },
-    consumeGrant(grantId, expectedScope) {
+    consumeGrant(grantId, { expectedScope, expectedAccountId = "" } = {}) {
       ensureEnabled();
-      const g = grants.get(grantId);
-      if (!g) throw new Error("Grant khôi phục không tồn tại hoặc đã sử dụng.");
-      grants.delete(grantId);
-      if (clock() > g.exp) throw new Error("Grant khôi phục đã quá hạn 5 phút.");
-      if (expectedScope && g.scope !== expectedScope) throw new Error("Grant không đúng phạm vi.");
-      appendAudit("O04_GRANT_CONSUMED", { scope: g.scope, mst: g.mst, grantId });
-      return g;
+      const t = clock();
+      return withLock(() => {
+        const grantsMap = loadMap(grantsFile, memGrants);
+        const g = grantsMap[grantId];
+        if (!g) throw new Error("Grant khôi phục không tồn tại hoặc đã sử dụng.");
+        delete grantsMap[grantId];
+        saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
+        if (t > g.exp + CLOCK_SKEW_S) {
+          appendJournal("EXPIRED_GRANT", { grantId });
+          throw new Error("Grant khôi phục đã quá hạn 5 phút.");
+        }
+        if (expectedScope && g.scope !== expectedScope) throw new Error("Grant không đúng phạm vi.");
+        if (expectedAccountId && g.accountId !== expectedAccountId) throw new Error("Grant không đúng accountId.");
+        const consumedMap = loadMap(consumedFile, memConsumed);
+        consumedMap[g.responseId] = t;
+        saveMap(consumedFile, consumedMap, (d) => { memConsumed = d; });
+        appendJournal("COMMITTED", { grantId, responseId: g.responseId, scope: g.scope, accountId: g.accountId });
+        appendAudit("O04_GRANT_CONSUMED", { scope: g.scope, accountId: g.accountId, mst: g.mst, grantId });
+        return g;
+      });
     }
   };
 }
 
-module.exports = { createO04Recovery, SCOPES, PRODUCT_ID, REQUEST_TTL_S, RESPONSE_MAX_AGE_S, GRANT_TTL_S };
+module.exports = {
+  createO04Recovery,
+  canon,
+  kidOfPublicKey,
+  SCOPES,
+  PRODUCT_ID,
+  PURPOSE,
+  DOMAIN_RESPONSE,
+  REQUEST_TTL_S,
+  RESPONSE_MAX_AGE_S,
+  GRANT_TTL_S,
+  CLOCK_SKEW_S
+};

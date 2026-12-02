@@ -148,6 +148,9 @@ function inspect(file, vault, opts) {
     if (m.version > VERSION) { res.problems.push("Gói do phiên bản MỚI HƠN tạo (v" + m.version + ") — hãy cập nhật app"); return res; }
     const expectedProduct = (opts && opts.expectedProductId) || "com.hakgroup.luongoffline";
     if (m.productId && m.productId !== expectedProduct) { res.problems.push("Gói sao lưu thuộc sản phẩm khác (" + m.productId + "), không thể khôi phục vào Tính Lương HAK"); }
+    if (opts && opts.expectedDatabaseId && m.databaseId && m.databaseId !== opts.expectedDatabaseId) {
+      res.problems.push("Gói sao lưu thuộc databaseId " + m.databaseId + ", khác kho dữ liệu đang mở (" + opts.expectedDatabaseId + ") — chặn khôi phục chéo");
+    }
     if (opts && opts.expectedMst && m.mst) {
       const norm = (v) => String(v || "").replace(/[\s.-]/g, "");
       if (norm(m.mst) && norm(opts.expectedMst) && norm(m.mst) !== norm(opts.expectedMst)) {

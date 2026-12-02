@@ -1067,23 +1067,37 @@ function registerCompanyIpc(opts) {
     publicKey: o04PubKey,
     machine: () => (licenseRuntime ? licenseRuntime.machine() : require("./main/license/machine").fingerprint()),
     enabled: o04Enabled,
-    auditDir: app.getPath("userData")
+    stateDir: app.getPath("userData")
   });
   ipcMain.handle("o04-status", async (e) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     return { ok: true, enabled: o04Recovery.isEnabled(), ...o04Recovery.limits() };
   });
-  ipcMain.handle("o04-request", async (e, scope, mst) => {
+  ipcMain.handle("o04-request", async (e, scope, mst, accountId) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
-    try { return { ok: true, request: o04Recovery.request({ scope, mst }) }; }
-    catch (err) { return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) }; }
+    try {
+      const adm = companyRegistry.installAdminStatus();
+      const acc = accountId || (scope === "INSTALL_ADMIN" ? (adm && adm.username) || "install-admin" : "admin");
+      return {
+        ok: true,
+        request: o04Recovery.request({
+          scope,
+          accountId: acc,
+          companyId: (activeCompany && activeCompany.companyId) || "",
+          databaseId: (activeCompany && activeCompany.databaseId) || "",
+          mst: mst || (activeCompany && activeCompany.normalizedMst) || ""
+        })
+      };
+    } catch (err) { return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) }; }
   });
   ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
-      const v = o04Recovery.verifyResponse(responseToken, { expectedScope: "INSTALL_ADMIN" });
-      o04Recovery.consumeGrant(v.grantId, "INSTALL_ADMIN");
-      const r = companyRegistry.recoverInstallAdmin(username, newPassword, "O04_HAKRA1");
+      const adm = companyRegistry.installAdminStatus();
+      const targetUser = String(username || (adm && adm.username) || "").trim();
+      const v = o04Recovery.verifyResponse(responseToken, { expectedScope: "INSTALL_ADMIN", expectedAccountId: targetUser });
+      o04Recovery.consumeGrant(v.grantId, { expectedScope: "INSTALL_ADMIN", expectedAccountId: targetUser });
+      const r = companyRegistry.recoverInstallAdmin(targetUser, newPassword, "O04_HAKRA1");
       if (r && r.ok && e && e.sender) installAdminSessions.delete(e.sender.id);
       return r;
     } catch (err) {
