@@ -8311,7 +8311,7 @@
     shellState = { sig: shellSig(), period: needPeriodBox() };
     } // hết nhánh dựng lại cả khung
     var m = $("#main"); m.innerHTML = ""; refreshNVList();
-    { var li0 = typeof licenseInfo === "function" ? licenseInfo() : null; if (li0 && li0.ok && li0.warningThreshold > 0) m.appendChild(h("div", { class: "warn", "data-license-warning": String(li0.warningThreshold) }, [document.createTextNode("⚠ Giấy phép công ty còn " + li0.daysLeft + " ngày nữa sẽ hết hạn. "), btn("Gia hạn giấy phép", "", function () { st.tab = "backup"; st.slTab = "gp"; saveUi(); render(); })])); }
+    if (st.tab === "home") { var li0 = typeof licenseInfo === "function" ? licenseInfo() : null; if (li0 && li0.ok && li0.warningThreshold > 0) m.appendChild(h("div", { class: "warn", "data-license-warning": String(li0.warningThreshold) }, [document.createTextNode("⚠ Giấy phép công ty còn " + li0.daysLeft + " ngày nữa sẽ hết hạn. "), btn("Gia hạn giấy phép", "", function () { st.tab = "backup"; st.slTab = "gp"; saveUi(); render(); })])); }
     if((db._yearArchives||[]).some(function(r){return r.active&&r.year===Number(st.nam);})&&st.tab!=="backup")m.appendChild(h("div",{class:"warn","data-archived-year-notice":"1"},[document.createTextNode("Hồ sơ năm "+st.nam+" đã nằm trong kho riêng. Dữ liệu năm này không được tải vào vùng đang làm. "),btn("Mở kho hồ sơ năm","",function(){st.tab="backup";saveUi();render();})]));
     { var SH = window.HAKUi && window.HAKUi.screenHints, sht = SH ? SH.text(st.tab) : ""; if (sht) m.appendChild(h("div", { class: "hint screen-hint", "data-screen-hint": st.tab, text: sht })); } // Q11: bước của quy trình lương
     if (st.tab === "home") m.appendChild(tabHome());
