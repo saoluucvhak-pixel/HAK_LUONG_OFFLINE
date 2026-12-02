@@ -2,28 +2,42 @@
 
 - **Repository:** `saoluucvhak-pixel/HAK_LUONG_OFFLINE`
 - **Main Baseline (#802):** `29060291e69b8fbaff17f9cab37792046876e1d6` (CI Run `46830143036`, `publish-release` `skipped`)
-- **Candidate Branch:** `feat/ux01-v33-acceptance` (chưa tạo PR trùng, không ghi đè PR #233 `0e8d3e6cf62abcd67d89841665445db1440ca2b7`)
-- **Candidate Code Commit:** `cb9f84b2aee778285e556550b665d2ca834c55f5` (`diff` `43` files, `+4276 / -489` so với `29060291`)
-- **CI Run Candidate (#812):** [`46912573276`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46912573276) — **7/7 jobs `success`**, `publish-release` `skipped`
-- **Setup GUI Probe (#812):** [`46912580303`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46912580303) — **success**
+- **Candidate Branch:** `feat/ux01-v33-acceptance` (không ghi đè PR #233 `0e8d3e6cf62abcd67d89841665445db1440ca2b7`)
+- **Candidate Code Commit:** `2a891abc5e1edeea70a5e466ec45a47059427df5` (kế thừa `cb9f84b` + gia cố KCS B.3–B.9)
+- **CI Run Candidate (#813):** [`46924684511`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511) — **7/7 jobs `success`**, `publish-release` `skipped`
+- **Setup GUI Probe (#12):** [`46924686426`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924686426) — **success**
 
 ---
 
-## 1. Xác minh Artifact & Checksum (`Build #812`)
+## 1. Xác minh Artifact & Checksum (`Build #813`)
 
-| Thành phần | Giá trị xác minh trực tiếp từ Artifact `15624634106` |
+| Thành phần | Giá trị xác minh trực tiếp từ Artifact `15632007368` |
 |---|---|
-| **Artifact Name** | `HAK-LUONG-V10.4-Windows-Setup-812` |
-| **File ZIP tải từ Actions** | `142,387,377` bytes · SHA-256: `b05cf7127f44269856fbc71196cbf284f2e8cedc07b46110a1605c19201fd5c0` |
-| **File EXE bên trong ZIP** | `TinhLuongHAK-V10.4-Setup-2.1.41.exe` (`142,387,288` bytes) |
-| **SHA-256 EXE** | `16fe0253178b043555a17b054794f184ab3a4107de894f7efcbe7841a75972fa` (khớp `BUILD_INFO.json` & `SHA256SUMS.txt`) |
+| **Artifact Name** | `HAK-LUONG-V10.4-Windows-Setup-813` |
+| **File ZIP tải từ Actions** | `142,387,798` bytes · SHA-256: `568ff3fba931b78ffa3fb019f99f1037512c2c5f063bb1e5c40320b7b13be6e5` |
+| **File EXE bên trong ZIP** | `TinhLuongHAK-V10.4-Setup-2.1.41.exe` (`142,387,749` bytes) |
+| **SHA-256 EXE** | `ce8a90546af077c68e65c4ae4b2e9b241f69633fc8d9e2528ab5b88412e07461` (khớp `Tested installer SHA-256` trong log `Build bộ cài Windows`, `BUILD_INFO.json` & `SHA256SUMS.txt`) |
 | **Policy phát hành** | `policy.json` `qa=false`, `OFFICIAL_X`, `productId = com.hakgroup.luongoffline`, `appId = vn.hak.luong` |
 
-*(Lưu ý workspace cục bộ: có 5 mục untracked ngoài phạm vi commit là `HAK_AI_SKILLS/crud-directory-standard/`, `HAK_AI_SKILLS/master-detail-design/` và `reports-*.json` — không thuộc candidate `cb9f84b`.)*
+*(Lưu ý: `BUILD_INFO.json`, `SHA256SUMS.txt` và báo cáo này cập nhật thông tin provenance cho build `#813` trên `2a891ab`, không làm thay đổi mã nguồn thực thi bên trong bộ cài `#813`.)*
 
 ---
 
-## 2. Kết quả Kiểm định Ma trận 205 Tiêu chí & 6 Quyết định (`HAK_ACCEPTANCE_MATRIX.md`)
+## 2. Gia cố KCS Bổ sung (Mục B.3–B.9 trên `2a891ab`)
+
+1. **Khóa Setup ↔ APP theo nguyên tắc fail-closed (`main.js`, `build/installer.nsh`):**
+   - `licenseWriteBlocked()` trong `main.js` trả lỗi chặn ghi fail-closed nếu kiểm tra `setup-running.lock` ném ngoại lệ (`"Không kiểm tra được khóa cài đặt (fail-closed) — tạm dừng thao tác ghi dữ liệu."`).
+   - `build/installer.nsh` dùng mutex `Global\HAK_LuongOffline_Setup_Mutex` trong `customInit` để chặn hai tiến trình Setup chạy đồng thời (exit `32` ở Silent, `MessageBox` ở GUI), kết hợp kiểm tra app đang chạy (không force-kill) và hàng rào `setup-running.lock`.
+2. **Tranh chấp khóa Recovery `o04.lock` bảo vệ PID còn sống (`main/license/recovery-o04.js`):**
+   - `isPidAlive(pid)` kiểm tra PID đang giữ `o04.lock`: không thu hồi khóa nếu tiến trình sở hữu vẫn sống, kể cả khi quá `30` giây (`LOCK_STALE_MS`); chỉ thu hồi khi PID đã chết hoặc PID không hợp lệ quá `30` giây.
+3. **`installationId` nguyên tử & fail-closed khi hỏng (`main/license/recovery-o04.js`):**
+   - `getInstallationId()` dùng cờ `wx` (exclusive create) chống race condition khi hai tiến trình cùng khởi tạo và từ chối fail-closed nếu file `installation-id` hiện có bị hỏng (`!/^[A-Za-z0-9_-]{16,64}$/`).
+4. **Recovery Journal, Clock Monotonic & Replay (`tests/unit/recovery-o04.test.js`):**
+   - Bổ sung kiểm thử fault injection & tranh chấp khóa (`3/3 PASS` trong `recovery-o04.test.js`), xác nhận không mất dữ liệu, không phát lại phản hồi, không đổi mật khẩu sai phạm vi.
+
+---
+
+## 3. Kết quả Kiểm định Ma trận 205 Tiêu chí & 6 Quyết định (`HAK_ACCEPTANCE_MATRIX.md`)
 
 - **Tổng số dòng đối chiếu:** `205` (`72 TC` + `48 LC` + `25 LU` + `60 RC`) + `6` dòng `LU-D01..D06` (`0` nhãn cũ `PASS_AUTOMATED`/`BASELINE_AUDITED`/`PASS_RC1_MOCK`/`BASELINE_PASS_1734`).
 - **Thống kê 205 tiêu chí:** `173 PASS` · `22 PARTIAL` · `7 N/A` · `3 NOT_RUN` · `0 FAIL`.
@@ -31,28 +45,30 @@
 
 ---
 
-## 3. Kiểm tra Bảo mật, Cách ly Dữ liệu, Lương & RC2
+## 4. Kiểm tra Bảo mật, Cách ly Dữ liệu, Lương, RC2 & Wire `TC-56`
 
-- **Kiểm định bảo mật & dữ liệu độc lập (`node --test` trên 12 bộ kiểm thử chuyên sâu):** **82/82 PASS** (`ipc-guard`, `read-isolation`, `lockout-kdf`, `multi-company`, `backup-manifest-v2`, `recovery-o04`, `rc2-recovery-compat`, `data-safety-v33`, `license-service`, `license-company`, `license-reset`, `fullbackup-snapshot`).
-- **Nghiệp vụ Lương & 7 vai trò:** Bảo toàn `payroll.close` cho `ketoanluong` (`LU-D02`), giữ nguyên 7 vai trò (`LU-D06`), toàn bộ unit + regression đạt **1723/1723 PASS**, `eslint . --max-warnings 0` đạt **0 lỗi / 0 cảnh báo**.
-- **Liên thông License Center RC2 (`HAK_APP_FSC` @ `42a17a46`):** Đã xác minh tương thích golden vectors & negative cases qua `rc2-recovery-compat.test.js` (**4/4 PASS**) và lập patch sẵn sàng áp dụng tại [HAK_RC2_LUONG_ADAPTER_PATCH.md](file:///D:/PROJECT_IT/LUONG_OFFLINE/HAK_LUONG_OFFLINE/docs/HAK_RC2_LUONG_ADAPTER_PATCH.md); **chưa sửa trực tiếp repo `HAK_APP_FSC`**.
+- **Kiểm thử tự động trên `2a891ab`:** `eslint . --max-warnings 0` đạt **0 lỗi / 0 cảnh báo**; toàn bộ `node --test tests/unit/*.test.js tests/regression/*.test.js` đạt **1724/1724 PASS** (`0` fail, `0` skipped).
+- **Liên thông License Center RC2 (`HAK_APP_FSC` @ `42a17a46`):** Đã xác minh tương thích golden vectors & negative cases qua `rc2-recovery-compat.test.js` và lập patch sẵn sàng áp dụng tại [HAK_RC2_LUONG_ADAPTER_PATCH.md](file:///D:/PROJECT_IT/LUONG_OFFLINE/HAK_LUONG_OFFLINE/docs/HAK_RC2_LUONG_ADAPTER_PATCH.md); **chưa sửa trực tiếp repo `HAK_APP_FSC`**.
+- **Mã yêu cầu `TC-56` (Production Wire mẫu trên `WINDOWS-PC`, không chứa bí mật):**
+  - `machineId`: `sq45tcY49ulsPLX3m13qaQ` · `product`: `com.hakgroup.luongoffline` · `qa`: `false`
+  - `wire`: `HAK4.eyJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmx1b25nb2ZmbGluZSIsIm1hY2hpbmUiOiJzcTQ1dGNZNDl1bHNQTFgzbTEzcWFRIiwibm9uY2UiOiJUeWlpUlBYbENIWTlfWVhlNnlCbEpnIiwia2V5Ijoib3UxRUtsa2RsNnlhdTVoTHRxejZkcWNBU3BJNmtxWkFLRzYwMjhCVlgxTSJ9`
 
 ---
 
-## 4. Kiểm định Nâng cấp Production `2.1.41` & Các Hạng mục Chưa Kiểm Độc lập
+## 5. Phạm vi Đã Kiểm trên CI / Windows Runner vs Hạng mục Bắt buộc Chủ sở hữu / KCS Độc lập
 
-- **Đã kiểm chứng trên Windows Runner (`#46912573276` & `#46912580303`):**
+- **Đã kiểm chứng trên Windows Runner (`#46924684511` & `#46924686426`):**
   - `installed-setup.cjs`: cài bản phát hành trước từ GitHub Releases, nâng cấp đè im lặng cùng thư mục, giữ nguyên dữ liệu nhân sự/nhật ký/SQLite schema v2, gỡ cài không xóa dữ liệu người dùng.
   - `setup-gui.ps1`: kiểm tra luồng wizard Setup có giao diện NSIS trên Windows Runner (`success`).
-  - `build/installer.nsh` + `main.js`: kiểm tra hàng rào `setup-running.lock` không force-kill app đang chạy.
+  - `build/installer.nsh` + `main.js`: kiểm tra mutex `Global\HAK_LuongOffline_Setup_Mutex` và hàng rào `setup-running.lock` fail-closed không force-kill app đang chạy.
 - **Các kịch bản cần KCS độc lập / chủ sở hữu xác nhận thêm trước khi phát hành chính thức:**
-  1. **Ký KCS độc lập bởi nhân sự/agent tách biệt hoàn toàn với tác giả lập trình** (theo nguyên tắc không tự ký nghiệm thu mã của chính mình).
-  2. **Thử nghiệm thủ công trên máy Windows sạch:** cài đè tương tác khi APP đang mở ghi SQLite còn WAL chưa checkpoint, rút nguồn/hủy cài giữa chừng, ổ đĩa đầy vật lý (`TC-30`, `TC-64`, `TC-66`, `LU-24`).
+  1. **Ký KCS độc lập bởi nhân sự/agent tách biệt hoàn toàn với tác giả lập trình** (theo nguyên tắc không tự ký `ĐẠT` cho mã nguồn do mình chỉnh sửa).
+  2. **Thử nghiệm thủ công trên máy Windows vật lý sạch:** cài đè tương tác từ `2.1.41` lên `#813` khi APP đang mở ghi SQLite còn WAL chưa checkpoint, rút nguồn/hủy cài giữa chừng, ổ đĩa đầy vật lý (`TC-30`, `TC-64`, `TC-66`, `LU-24`).
   3. **Tích hợp & chạy E2E trực tiếp với HTML RC2 trên repo `HAK_APP_FSC`** (`RC-51`, `RC-57`).
-  4. **Kiểm chứng giấy phép production thật từ HAK** (`TC-56`, ngoài phạm vi khóa thử QA) và phê duyệt merge/tag/publish lên `main`.
+  4. **Ký phản hồi `HAKA4.` / `.haksetup` bằng khóa bí mật production thật của HAK** (`TC-56`, ngoài phạm vi khóa thử QA) và phê duyệt merge/tag/publish lên `main`.
 
 ---
 
-## 5. Kết luận Bàn giao
+## 6. Kết luận Bàn giao
 
-- **Trạng thái kỹ thuật nhánh `feat/ux01-v33-acceptance` (`cb9f84b`):** **SẴN SÀNG BÀN GIAO KCS ĐỘC LẬP** (không tự đánh dấu `ĐẠT` phát hành cuối cùng khi 4 mục kiểm định độc lập/ngoài repo ở Mục 4 chưa hoàn tất).
+- **Trạng thái kỹ thuật nhánh `feat/ux01-v33-acceptance` (`2a891ab` / Build `#813`):** **SẴN SÀNG BÀN GIAO KCS ĐỘC LẬP** (không tự đánh dấu `ĐẠT` phát hành cuối cùng khi 4 mục kiểm định độc lập/ngoài repo ở Mục 5 chưa hoàn tất).
