@@ -49,11 +49,17 @@ function kidOfPublicKey(rawX) {
   return b64uEnc(crypto.createHash("sha256").update(spki).digest()).slice(0, 11);
 }
 
-function atomicWriteJson(filePath, data) {
+function atomicWriteJson(filePath, data, beforeCommit) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
-  fs.renameSync(tmp, filePath);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
+    if (beforeCommit) beforeCommit();
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch (cleanupError) { /* giữ lỗi ghi ban đầu */ }
+    throw err;
+  }
 }
 
 function readJsonStrict(filePath, fallback) {
@@ -277,9 +283,13 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         checkAndAdvanceClock(t);
         const pendingMap = loadMap(pendingFile, memPending);
         pendingMap[sk] = { wire, requestHash, payload };
-        saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
-        appendJournal("PREPARED", { scopeKey: sk, requestId: payload.requestId, requestHash });
-        appendAudit("O04_REQUEST", { scope, accountId: cleanAcc, companyId: payload.scope.companyId, mst: payload.scope.mst, requestId: payload.requestId });
+        if (!pendingFile) { memPending = pendingMap; return; }
+        // Chỉ thay yêu cầu đang chờ sau khi ghi được cả journal và audit.
+        // Nếu rename lỗi, bản PREPARED có thể còn nhưng yêu cầu cũ vẫn có hiệu lực.
+        atomicWriteJson(pendingFile, pendingMap, () => {
+          appendJournal("PREPARED", { scopeKey: sk, requestId: payload.requestId, requestHash });
+          appendAudit("O04_REQUEST", { scope, accountId: cleanAcc, companyId: payload.scope.companyId, mst: payload.scope.mst, requestId: payload.requestId });
+        });
       });
 
       return wire;
