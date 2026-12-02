@@ -93,7 +93,9 @@ function registerIpc() {
   const licenseWriteBlocked = () => {
     try {
       if (require("fs").existsSync(setupLockFile)) return "Bộ cài Tính Lương HAK đang chạy — tạm dừng thao tác ghi dữ liệu.";
-    } catch (e) { /* ignore */ }
+    } catch (e) {
+      return "Không kiểm tra được khóa cài đặt (fail-closed) — tạm dừng thao tác ghi dữ liệu.";
+    }
     if (!licenseRuntime || !licenseRuntime.service) return "";
     const now = Date.now();
     if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {

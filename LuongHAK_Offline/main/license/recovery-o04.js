@@ -94,6 +94,16 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
   let memClockSeen = false;
   let memInstId = "";
 
+  function isPidAlive(pid) {
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return e && e.code === "EPERM";
+    }
+  }
+
   function getInstallationId() {
     if (typeof installationId === "function") return String(installationId());
     if (installationId) return String(installationId);
@@ -103,12 +113,28 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
     }
     if (fs.existsSync(instIdFile)) {
       const v = fs.readFileSync(instIdFile, "utf8").trim();
-      if (v && /^[A-Za-z0-9_-]{16,64}$/.test(v)) return v;
+      if (!v || !/^[A-Za-z0-9_-]{16,64}$/.test(v)) {
+        throw new Error("Tệp installation-id bị hỏng (fail-closed).");
+      }
+      return v;
     }
-    const fresh = b64uEnc(crypto.randomBytes(16));
     fs.mkdirSync(path.dirname(instIdFile), { recursive: true });
-    fs.writeFileSync(instIdFile, fresh + "\n", "utf8");
-    return fresh;
+    const fresh = b64uEnc(crypto.randomBytes(16));
+    try {
+      const fd = fs.openSync(instIdFile, "wx");
+      try { fs.writeSync(fd, fresh + "\n", null, "utf8"); }
+      finally { fs.closeSync(fd); }
+      return fresh;
+    } catch (e) {
+      if (e.code === "EEXIST") {
+        const v = fs.readFileSync(instIdFile, "utf8").trim();
+        if (!v || !/^[A-Za-z0-9_-]{16,64}$/.test(v)) {
+          throw new Error("Tệp installation-id bị hỏng (fail-closed).");
+        }
+        return v;
+      }
+      throw e;
+    }
   }
 
   function withLock(fn) {
@@ -123,13 +149,29 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         break;
       } catch (e) {
         if (e.code !== "EEXIST") throw new Error("Không khóa được trạng thái khôi phục O04.");
+        let canBreak = false;
         try {
-          const st = fs.statSync(lockFile);
-          if (Date.now() - st.mtimeMs > LOCK_STALE_MS) {
-            fs.unlinkSync(lockFile);
-            continue;
+          const rawLock = fs.readFileSync(lockFile, "utf8");
+          const info = JSON.parse(rawLock);
+          const ownerPid = info && info.pid;
+          if (ownerPid && isPidAlive(ownerPid)) {
+            canBreak = false; // Never steal lock from a live process regardless of elapsed time
+          } else if (ownerPid && !isPidAlive(ownerPid)) {
+            canBreak = true;
+          } else {
+            const st = fs.statSync(lockFile);
+            canBreak = Date.now() - st.mtimeMs > LOCK_STALE_MS;
           }
-        } catch (ex) { /* ignore race */ }
+        } catch (ex) {
+          try {
+            const st = fs.statSync(lockFile);
+            canBreak = Date.now() - st.mtimeMs > LOCK_STALE_MS;
+          } catch (ex2) { canBreak = false; }
+        }
+        if (canBreak) {
+          try { fs.unlinkSync(lockFile); } catch (ex3) { /* ignore race */ }
+          continue;
+        }
         if (Date.now() > deadline) throw new Error("Khóa trạng thái O04 đang bị tiến trình khác giữ.");
       }
     }

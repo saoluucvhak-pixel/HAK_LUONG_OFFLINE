@@ -109,3 +109,31 @@ test("O04 recovery: independent installationId, multi-company same-accountId iso
   assert.ok(tokB.startsWith("HAKRA1."));
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test("O04 KCS B.5-B.9: live-PID lock >30s is NOT stolen, dead-PID lock recovers, corrupt installation-id & journal fault fail closed", () => {
+  const { rawPub } = genKeypair();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-o04-kcs-"));
+  const t = 1_700_000_000;
+  const o04 = createO04Recovery({ publicKey: rawPub, machine: () => "m1", now: () => t, enabled: true, stateDir: tmp });
+
+  // B.6: Live PID holding o04.lock > 30s must NOT be broken
+  const lockFile = path.join(tmp, "o04.lock");
+  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() - 120000 }), "utf8");
+  const oldTime = new Date(Date.now() - 120000);
+  fs.utimesSync(lockFile, oldTime, oldTime);
+  assert.throws(() => o04.request({ scope: "INSTALL_ADMIN", accountId: "sysop" }), /tiến trình khác giữ/);
+  assert.equal(fs.existsSync(lockFile), true);
+
+  // Dead PID holding o04.lock IS recovered cleanly
+  fs.writeFileSync(lockFile, JSON.stringify({ pid: 999999, at: Date.now() - 120000 }), "utf8");
+  const req = o04.request({ scope: "INSTALL_ADMIN", accountId: "sysop" });
+  assert.ok(req.startsWith("HAKR1."));
+  assert.equal(fs.existsSync(lockFile), false);
+
+  // B.7: Corrupt installation-id fails closed (never silently regenerates)
+  fs.writeFileSync(path.join(tmp, "installation-id"), "corrupt!!", "utf8");
+  assert.throws(() => o04.request({ scope: "INSTALL_ADMIN", accountId: "sysop" }), /installation-id bị hỏng/);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+

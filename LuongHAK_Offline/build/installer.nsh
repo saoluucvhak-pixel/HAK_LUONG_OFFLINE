@@ -26,6 +26,19 @@
 !endif
 
 !macro customInit
+  ; Ngăn 2 bộ cài chạy đồng thời bằng Mutex toàn cục
+  System::Call 'kernel32::CreateMutex(i 0, i 0, t "Global\HAK_LuongOffline_Setup_Mutex") i .r1 ?e'
+  Pop $0
+  ${If} $0 == 183
+    ${If} ${Silent}
+      SetErrorLevel 32
+      Quit
+    ${Else}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Một trình cài đặt ${PRODUCT_NAME} khác đang chạy."
+      Quit
+    ${EndIf}
+  ${EndIf}
+
   ; Kiểm tra app có đang chạy hay không — KHÔNG force-kill tiến trình đang ghi dữ liệu.
   hakCheckRunning:
     nsExec::ExecToStack 'cmd /C tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /NH | find /I "${APP_EXECUTABLE_FILENAME}"'
