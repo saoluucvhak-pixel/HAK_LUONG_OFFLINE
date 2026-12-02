@@ -80,8 +80,11 @@ if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
-const setupLockFile = path.join(require("./main/license/store").defaultDir(), "setup-running.lock");
+const setupLockFile = process.platform === "win32"
+  ? path.join(require("./main/license/store").defaultDir({ LOCALAPPDATA: process.env.LOCALAPPDATA }), "setup-running.lock")
+  : null;
 function setupLockError() {
+  if (!setupLockFile) return "";
   try {
     require("node:fs").lstatSync(setupLockFile);
     return "Bộ cài Tính Lương HAK đang chạy — vui lòng đợi bộ cài kết thúc.";
