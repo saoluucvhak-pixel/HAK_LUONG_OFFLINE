@@ -9,7 +9,6 @@ const {
   createO04Recovery,
   canon,
   kidOfPublicKey,
-  PRODUCT_ID,
   PURPOSE,
   DOMAIN_RESPONSE,
   REQUEST_TTL_S,
