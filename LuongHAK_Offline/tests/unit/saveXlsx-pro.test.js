@@ -69,7 +69,7 @@ test("P4.8 saveXlsx kind='pro' hỗ trợ nhiều sheet qua reportXlsx.buildMany
     { name: "ChiTiet", cols: ["Mã NV", "Họ và tên"], rows: [{ "Mã NV": "NV01", "Họ và tên": "Nguyễn Văn A" }] }
   ];
   ctx.saveXlsx("BaoCao_NhieuSheet.xlsx", sheets, "pro");
-  await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 40 && !ctx.downloads.length; i++) await new Promise((r) => setTimeout(r, 25));
   assert.equal(ctx.buildManyCalls.length, 1, "phải gọi reportXlsx.buildMany cho mảng nhiều sheet");
   assert.equal(ctx.xlsxCalls.length, 0, "không fallback sang SheetJS thô khi có reportXlsx");
   assert.equal(ctx.downloads.length, 1);
