@@ -64,7 +64,7 @@ async function saveViaIpc(w, mutate) { // lưu qua IPC thật (kiểm quyền + 
   // 5. Quay lui: HAK_STORAGE=json đọc đúng bản xuất
   ({ app, w, errs } = await launch(D, { HAK_STORAGE: "json" })); await login(w); const rb = await w.evaluate(() => JSON.parse(window.hakStore.load().text).nhanvien.map((r) => r["Mã NV"]));
   ok("Quay lui HAK_STORAGE=json: đọc được data.json đã xuất, đủ 0099 và 0100", rb.includes("0099") && rb.includes("0100"));
-  await app.close();
+  await app.close(); fs.writeFileSync(path.join(D, "data.json"), before); // trả lại bản xuất khớp SQLite trước khi mở lại SQLite
   // 6. data.sqlite bị hỏng → màn hình khôi phục → khôi phục TỪ BẢN CHỤP SQLite (chỉ đạo 002)
   ({ app, w, errs } = await launch(D)); await login(w);
   const bk = await w.evaluate(() => window.hakStore.backup("thu-ban-chup")); // sao lưu JSON thành công → app ghi backups/data-snapshot.sqlite
