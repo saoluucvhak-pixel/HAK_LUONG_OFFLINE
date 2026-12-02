@@ -2,10 +2,12 @@
 
 - **Base Main Checkpoint:** `29060291e69b8fbaff17f9cab37792046876e1d6` (`v2.1.41` / `V10.4`)
 - **Working Branch:** `feat/ux01-v33-acceptance`
-- **CI Reference:** Run [`#46893828346`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46893828346) (`6238171`, 7/7 jobs `success`, `publish-release` `skipped`) + lần chạy CI cuối cùng trên `HEAD` sau khi cập nhật O04 & bộ test an toàn dữ liệu.
-- **Artifact EXE (`HAK-LUONG-V10.4-Windows-Setup-809`):** `TinhLuongHAK-V10.4-Setup-2.1.41.exe` (`142,383,630` bytes ZIP artifact; EXE SHA-256: `bd2d0ac074dcf5331e94f5bbef24d2d6c7d8eba1765b87fd8c957f8da29bf188`).
-- **Tổng số tiêu chí:** `205` (`72 TC` + `48 LC` + `25 LU` + `60 RC`) + `6` quyết định `LU-D01..D06` (tách riêng, không đếm trùng).
-- **Quy ước trạng thái chuẩn:** `PASS` | `PARTIAL` | `FAIL` | `BLOCKED` | `NOT_RUN` | `N/A`.
+- **Candidate chỉ định:** `2a891abc5e1edeea70a5e466ec45a47059427df5`, Setup `2.1.41`. CI #813 đạt 7/7 job, bước kiểm tra phiên bản và job `publish-release` đều bị bỏ qua. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
+- **Setup #813:** Artifact `15632007368`, ZIP 142.387.798 byte, SHA-256 ZIP `568ff3fba931b78ffa3fb019f99f1037512c2c5f063bb1e5c40320b7b13be6e5`. Nhật ký CI ghi SHA-256 EXE `ce8a90546af077c68e65c4ae4b2e9b241f69633fc8d9e2528ab5b88412e07461`. [Artifact #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511/artifacts/15632007368) · [Job Windows](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511/job/143624209260)
+- **Setup có giao diện:** Probe #12 đạt trên cùng SHA, 3 luồng wizard dùng bộ cài QA và hủy ở bước kích hoạt. [Setup GUI #12](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924686426) · [Ảnh và nhật ký](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924686426/artifacts/15628923973)
+- **Build kế tiếp trên nhánh:** CI #816 đạt 7/7 job với `82b0ea7fcd7c36fd8c1c038ef29b048454b93efd`. Ba commit sửa Launcher, giấy phép và cách ly dữ liệu công ty nằm sau `bedd6df`. Bước kiểm tra phiên bản vẫn bị bỏ qua và bằng chứng GUI trên `2a891ab` chỉ áp dụng cho SHA đó. [CI #816](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46935976650)
+- **Tổng số tiêu chí:** `205` (`72 TC` + `48 LC` + `25 LU` + `60 RC`). Kế thừa `173 PASS`, còn `22 PARTIAL`, `3 NOT_RUN` và `7 N/A`. Sáu quyết định `LU-D01..D06` được ghi riêng.
+- **Quy ước trạng thái:** `PASS` | `PARTIAL` | `FAIL` | `BLOCKED` | `NOT_RUN` | `N/A`. Việc cập nhật nguồn bằng chứng giữ nguyên trạng thái cho các ca chưa đủ điều kiện đóng.
 
 ## 1. Tiêu chí Master V3.3 (TC-01..TC-72)
 
@@ -37,10 +39,10 @@
 | `TC-24` | Browser storage/temp/drafts | **PASS** | `tests/e2e/multi-company-v33-ui.cjs`, cô lập `profileDir`/`dataDir`/`backupDir` từng công ty |
 | `TC-25` | Google Sheets/OAuth | **N/A** | Lương Offline là app desktop offline, không tích hợp Google Sheets/OAuth |
 | `TC-26` | Excel template A/B | **PASS** | `tests/unit/saveXlsx-pro.test.js`, `tests/e2e/run-e2e.js` |
-| `TC-27` | Build NSIS -WX | **PASS** | `build/installer.nsh`, CI Run `#46893828346` (`Build bộ cài Windows` `success`) |
-| `TC-28` | Silent install/argv/log | **PASS** | `tests/e2e/installed-setup.cjs` trên CI Run `#46893828346` |
+| `TC-27` | Build NSIS -WX | **PASS** | `build/installer.nsh`, CI #813 (`Build bộ cài Windows` `success`) |
+| `TC-28` | Silent install/argv/log | **PASS** | `tests/e2e/installed-setup.cjs` trên CI #813 |
 | `TC-29` | Regression nghiệp vụ | **PASS** | `tests/regression/*.test.js`, `tests/e2e/run-e2e.js` (`E2E trên Electron thật` `success`) |
-| `TC-30` | Windows sạch: new/update/uninstall/reinstall | **PARTIAL** | CI silent install/upgrade/uninstall `PASS`; cần chạy `luong-hak-setup-gui-probe.yml` / GUI wizard NSIS tương tác trên máy sạch |
+| `TC-30` | Windows sạch: new/update/uninstall/reinstall | **PARTIAL** | CI #813 đạt cài/nâng cấp/gỡ im lặng. Setup GUI #12 đạt wizard QA cài mới, cập nhật và chọn Cài mới trên thư mục đã cài, rồi hủy kích hoạt. Còn thiếu chuỗi GUI gỡ và cài lại, hủy Setup, đầy ổ đĩa, dừng đột ngột, Repair và Rollback với xác nhận dữ liệu. |
 | `TC-31` | Launcher chưa auth, entry thao tác license | **PASS** | `main.js` (`company-launcher-list` ẩn đường dẫn nhạy cảm), `tests/e2e/multi-company-v33-ui.cjs` |
 | `TC-32` | Single và chuyển account mode | **PASS** | `main/access-mode.js`, `tests/e2e/access-mode.cjs`, `tests/e2e/multi-company-v33-ui.cjs` |
 | `TC-33` | Reset mật khẩu A bằng recovery B | **PASS** | `main/license/reset.js`, `main/license/recovery-o04.js`, `tests/unit/license-reset.test.js`, `recovery-o04.test.js` |
@@ -60,13 +62,13 @@
 | `TC-47` | License hết hạn giữa phiên | **PASS** | `main.js` (`licenseWriteBlocked()` chặn `wl` và `syncWriteBusy`) |
 | `TC-48` | Fault injection registry commit, audit fail | **PASS** | `v33/company-registry.js` (`atomicWriteJson` + `.lkg`), `recovery-o04.js` (fail-closed audit) |
 | `TC-49` | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | **PASS** | `main/license/reset.js`, `tests/unit/license-reset.test.js`, `tests/e2e/license-reset.cjs` |
-| `TC-50` | Quên mật khẩu quản trị bản cài | **PARTIAL** | `main/license/recovery-o04.js` + `main.js` (`o04-reset-install-admin`) + UI đạt QA unit (`recovery-o04.test.js`); production `qa=false` tắt theo `LU-D03` |
+| `TC-50` | Quên mật khẩu quản trị bản cài | **PARTIAL** | `recovery-o04.test.js` đạt trong QA. Còn thiếu quy trình thực tế từ License Center RC2 đến UI cài đặt, mật khẩu cũ bị từ chối và phiên cũ bị thu hồi, bản ghi và giấy phép giữ nguyên. Cutover production theo `LU-D03`. |
 | `TC-51` | Recovery sai product/install/request/tài khoản hoặc phạm vi | **PASS** | `tests/unit/license-reset.test.js`, `tests/unit/recovery-o04.test.js` |
 | `TC-52` | Recovery hết hạn, giả mạo hoặc phát lại | **PASS** | `tests/unit/license-reset.test.js`, `tests/unit/recovery-o04.test.js` (24h/15m/5m, single-use) |
 | `TC-53` | Hủy hoặc crash khi đặt mật khẩu mới | **PASS** | `main/license/reset.js`, `recovery-o04.js` (persistent journal + rollback), `tests/unit/license-reset.test.js` |
 | `TC-54` | Reset khi lockout hoặc license hết hạn | **PASS** | `tests/unit/license-reset.test.js` (sai 5 lần khóa 30s; hết hạn từ chối) |
 | `TC-55` | Reset thành công, phiên cũ và tài khoản khác | **PASS** | `main.js` (`guard.recoveryDone`, xóa `installAdminSessions`), `tests/unit/license-reset.test.js` |
-| `TC-56` | E2E app và CapPhep chính thức | **PARTIAL** | E2E issuer thật bằng test key PASS (`rc1-html-real.test.js`, `license-admin-html*.cjs`); chưa kiểm với khóa production thật của HAK |
+| `TC-56` | E2E app và CapPhep chính thức | **PARTIAL** | Luồng issuer với khóa thử đạt (`rc1-html-real.test.js`, `license-admin-html*.cjs`). Mã yêu cầu trong hồ sơ chưa được xác minh thuộc máy Windows còn hoạt động và đúng phiên cấp phép đang chờ. Cần phản hồi hợp lệ từ chủ sở hữu và kết quả nhập trên chính máy đó. |
 | `TC-57` | Đọc DB lỗi, schema lạ hoặc MST sai trước Store/migrator | **PASS** | `tests/unit/read-isolation.test.js`, `tests/e2e/restore-first-run.cjs`, `app-src/01-luu-tru.js` |
 | `TC-58` | Crash đăng ký mới từng pha registry/license/settings | **PASS** | `tests/unit/data-safety-v33.test.js` (`TC-58`: fault-injection khi `dataDir`/`backupDir` không ghi được, giữ nguyên `companies.json`) |
 | `TC-59` | Migration license legacy, đích tồn tại, lỗi giữa copy và commit | **PASS** | `v33/company-registry.js` (`isLegacyRoot`), `tests/unit/multi-company.test.js` |
@@ -74,9 +76,9 @@
 | `TC-61` | IPC gọi từ màn sai, iframe, session cũ hoặc đang drain | **PASS** | `main/ipc-guard.js`, `tests/unit/ipc-guard.test.js` (13/13 PASS) |
 | `TC-62` | Backup thành công, lỗi, hàng đợi nhiều tác vụ | **PASS** | `main.js` (`fbJob` lock), `tests/unit/fullbackup-snapshot.test.js` |
 | `TC-63` | Crash trong migration account và lockout | **PASS** | `tests/unit/lockout-kdf.test.js` (durable lockout qua restart + `scrypt` KDF) |
-| `TC-64` | Installer chạy đồng thời với app hoặc journal chưa commit | **PARTIAL** | Có `companies.lock` + `requestSingleInstanceLock()`; cần kiểm thử thực tế chạy bộ cài khi app đang ghi dữ liệu |
+| `TC-64` | Installer chạy đồng thời với app hoặc journal chưa commit | **PARTIAL** | CI #813 và GUI #12 chưa chạy đồng thời với app ghi SQLite hoặc WAL chưa checkpoint. Cần chạy cả hai thứ tự mở app/Setup và tình huống journal chưa commit. Xác minh mã thoát, khóa, trạng thái phục hồi và dữ liệu sau khi mở lại. |
 | `TC-65` | A→B→C→A qua tiến trình mới, vai trò khác nhau | **PASS** | `tests/e2e/multi-company-v33-ui.cjs`, `tests/unit/multi-company.test.js` |
-| `TC-66` | Nâng cấp bộ cài thực từ bản production liền trước | **PARTIAL** | CI silent upgrade từ bản phát hành trước `PASS` (`installed-setup.cjs`); cần chạy nâng cấp tương tác GUI NSIS |
+| `TC-66` | Nâng cấp bộ cài thực từ bản production liền trước | **PARTIAL** | CI #813 đạt nâng cấp im lặng từ prerelease `2.1.40` sang bản QA với dữ liệu tạo cho kiểm thử. Còn thiếu nâng cấp GUI từ bản stable hiện hành `2.1.38` trên Windows, đối chiếu dữ liệu, giấy phép và tài khoản trước/sau. |
 | `TC-67` | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | **PASS** | `main.js` (`requireInstallAdmin`), `tests/e2e/multi-company-v33-ui.cjs` |
 | `TC-68` | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | **PASS** | `v33/company-registry.js` (`LKG` + `REGISTRY_CORRUPT`), `main/fullbackup.js` (`dirReader`) |
 | `TC-69` | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | **PASS** | `luong-hak-v10-4-setup.yml` (`afterHash -cne $testedHash`, không `continue-on-error` cho build) |
@@ -152,19 +154,19 @@
 | `LU-09` | Lương sản phẩm | **PASS** | `tests/unit/engine.test.js`, `tests/unit/daihiep-bacthang.test.js` |
 | `LU-10` | Tăng ca | **PASS** | `tests/unit/v102-overtime-master.test.js`, `tests/unit/quy-che-2026.test.js` |
 | `LU-11` | Công thức tùy chỉnh | **PASS** | `tests/unit/v103-formula-master.test.js`, `tests/unit/engine.test.js` |
-| `LU-12` | Thưởng/phụ cấp/phúc lợi | **PASS** | `tests/unit/capphat-allowance.test.js`, `tests/e2e/capphat.cjs` |
+| `LU-12` | Thưởng/phụ cấp/phúc lợi | **PASS** | `tests/unit/engine.test.js`, `tests/e2e/capphat.cjs` |
 | `LU-13` | Tạm ứng | **PASS** | `tests/unit/engine.test.js`, `tests/e2e/close-orphans.cjs` |
 | `LU-14` | Thuế TNCN | **PASS** | `tests/unit/engine.test.js`, `tests/regression/*.test.js` |
 | `LU-15` | Bảo hiểm | **PASS** | `tests/unit/engine.test.js`, `tests/regression/*.test.js` |
-| `LU-16` | Kỳ đã chốt | **PASS** | `tests/integration/payroll-close.test.js`, `tests/e2e/attendance-review-closed.cjs` |
-| `LU-17` | Mở lại kỳ | **PASS** | `tests/integration/payroll-close.test.js`, `tests/e2e/period-restore-frozen.cjs` |
-| `LU-18` | Nhập Excel | **PASS** | `tests/unit/xlsx-import-safety.test.js`, `tests/e2e/input-safety.cjs` |
-| `LU-19` | OCR | **PASS** | `tests/integration/ocr.test.js`, `ocr-selftest` trên CI Run `#46893828346` |
+| `LU-16` | Kỳ đã chốt | **PASS** | `tests/unit/payroll-close.test.js`, `tests/integration/flows-v2.test.js`, `tests/e2e/attendance-review-closed.cjs` |
+| `LU-17` | Mở lại kỳ | **PASS** | `tests/unit/payroll-close.test.js`, `tests/integration/flows-v2.test.js`, `tests/e2e/period-restore-frozen.cjs` |
+| `LU-18` | Nhập Excel | **PASS** | `tests/unit/input-safety.test.js`, `tests/e2e/input-safety.cjs` |
+| `LU-19` | OCR | **PASS** | `tests/integration/ocr-fixtures.test.js`, `tests/integration/ocr-pool.test.js`, kiểm CNN offline từ thư mục cài trong job Windows CI #813 |
 | `LU-20` | Thanh toán lương | **PASS** | `tests/e2e/payment-voucher.cjs`, `tests/unit/saveXlsx-pro.test.js` |
 | `LU-21` | Phiếu/bảng lương/báo cáo | **PASS** | `tests/e2e/slip-pdf.cjs`, `tests/e2e/snapshot-cache.cjs` |
 | `LU-22` | Lưu trữ/khôi phục năm | **PASS** | `tests/e2e/year-archive.cjs` (13/13 PASS), `tests/unit/year-archive*.test.js` |
-| `LU-23` | Backup mã hóa và binding | **PASS** | `tests/unit/backup-manifest-v2.test.js`, `tests/unit/fullbackup-snapshot.test.js`, `tests/unit/backup-password.test.js` |
-| `LU-24` | Cài đè production | **PARTIAL** | CI silent upgrade từ bản phát hành trước `PASS`; cần cài đè tương tác GUI NSIS |
+| `LU-23` | Backup mã hóa và binding | **PASS** | `tests/unit/backup-manifest-v2.test.js`, `tests/unit/fullbackup-snapshot.test.js`, `tests/unit/v101-backup-crypt.test.js` |
+| `LU-24` | Cài đè production | **PARTIAL** | CI #813 đạt nâng cấp im lặng từ prerelease `2.1.40` với dữ liệu kiểm thử. Còn thiếu cài đè GUI từ stable `2.1.38` và đối chiếu từng nhóm dữ liệu lương, nhân sự, thuế, BHXH, kỳ đã chốt, chứng từ, giấy phép và tài khoản. |
 | `LU-25` | Đối chiếu tổng lương | **PASS** | `tests/regression/*.test.js`, `tests/e2e/run-e2e.js` (`E2E trên Electron thật` `success`) |
 
 ## 4. 6 Quyết định riêng Lương (LU-D01..LU-D06)
@@ -175,7 +177,7 @@
 | `LU-D02` | Kế toán lương giữ `payroll.close` | **BLOCKED** | Giữ nguyên theo Issue #234, không tự tước quyền |
 | `LU-D03` | Recovery V4 hiện hành vs `HAKR1` production | **BLOCKED** | Đã tích hợp `recovery-o04.js` QA + IPC/UI; production giữ `qa=false` chờ adapter RC2 Lương & phê duyệt cutover |
 | `LU-D04` | Lockout bền vững & `scrypt` KDF | **PASS** | `main/ipc-guard.js`, `v33/password-kdf.js`, `tests/unit/lockout-kdf.test.js` |
-| `LU-D05` | Read isolation & zero field-loss khi delta-save | **PASS** | `tests/unit/read-isolation.test.js`, `tests/unit/delta-save.test.js` |
+| `LU-D05` | Read isolation & zero field-loss khi delta-save | **PASS** | `tests/unit/read-isolation.test.js`, `tests/unit/delta-write-path.test.js` |
 | `LU-D06` | Quyền xem nhân sự/lương theo vai trò hiện hành | **BLOCKED** | Giữ nguyên 7 vai trò theo Issue #234 |
 
 ## 5. Tiêu chí Recovery O04 (RC-01..RC-60)
@@ -232,13 +234,13 @@
 | `RC-48` | Reset không đổi account mode | **PASS** | `recoverInstallAdmin` & `reset.js` không chạm `accessMode` |
 | `RC-49` | So sánh license trước/sau | **PASS** | `license.haklic` không bị thay đổi khi reset |
 | `RC-50` | So sánh dữ liệu nghiệp vụ trước/sau | **PASS** | `tests/unit/license-reset.test.js` xác nhận dữ liệu lương nguyên vẹn |
-| `RC-51` | Product chưa đăng ký | **PARTIAL** | Đã chuẩn bị patch capability `com.hakgroup.luongoffline` tại `docs/HAK_RC2_LUONG_ADAPTER_PATCH.md` & test `rc2-recovery-compat.test.js`; chờ tích hợp vào `HAK_APP_FSC` |
-| `RC-52` | Chưa xác minh quyền yêu cầu (License Center) | **NOT_RUN** | Thuộc `HAK_APP_FSC` (`RC2`) |
-| `RC-53` | Vault chưa xác thực lại (License Center) | **NOT_RUN** | Thuộc `HAK_APP_FSC` (`RC2`) |
-| `RC-54` | Lỗi ghi sổ phát hành (License Center) | **NOT_RUN** | Thuộc `HAK_APP_FSC` (`RC2`) |
+| `RC-51` | Product chưa đăng ký | **PARTIAL** | Patch chuẩn bị tại `docs/HAK_RC2_LUONG_ADAPTER_PATCH.md`. Cần chạy License Center RC2 thật với product chưa đăng ký và xác nhận issuer từ chối, không tạo phản hồi hay ghi phát hành thành công. |
+| `RC-52` | Chưa xác minh quyền yêu cầu (License Center) | **NOT_RUN** | Cần thao tác trực tiếp trên License Center RC2 với quyền yêu cầu chưa xác minh, xác nhận không có phản hồi được cấp. |
+| `RC-53` | Vault chưa xác thực lại (License Center) | **NOT_RUN** | Cần thao tác trực tiếp trên License Center RC2 khi chưa xác thực lại vault, xác nhận không có phản hồi được cấp. |
+| `RC-54` | Lỗi ghi sổ phát hành (License Center) | **NOT_RUN** | Cần gây lỗi ghi sổ phát hành trên License Center RC2 QA, xác nhận không báo thành công và không bàn giao phản hồi. |
 | `RC-55` | Golden fixture HAK V4 | **PASS** | `tests/unit/license-service.test.js`, `tests/unit/rc1-license-compat.test.js` |
 | `RC-56` | Issuer mới, verifier chưa hỗ trợ | **PASS** | `policy.json` `qa=false` chặn `HAKR1/HAKRA1` trên production |
-| `RC-57` | E2E License Center RC2 ↔ app | **PARTIAL** | Golden vector interop & negative cases PASS (`tests/unit/rc2-recovery-compat.test.js` 4/4 PASS); chờ tích hợp patch vào `HAK_APP_FSC` (`RC2`) |
+| `RC-57` | E2E License Center RC2 ↔ app | **PARTIAL** | Golden vectors và negative cases đạt trong `rc2-recovery-compat.test.js`. Cần lấy yêu cầu từ app QA, xử lý trên issuer RC2 thật bằng khóa QA, nhập phản hồi vào app và đối chiếu kết quả với checklist gốc. |
 | `RC-58` | Production artifact | **PASS** | `policy.json` (`qa=false`), `scripts/license-policy.cjs --check` PASS |
-| `RC-59` | Nâng cấp từ bản production trước | **PARTIAL** | CI silent upgrade `PASS`; cài đè GUI tương tác `NOT_RUN` |
-| `RC-60` | Kiểm thử hoàn chỉnh trên từng app | **PARTIAL** | Phần Lương QA hoàn chỉnh; chờ ghép E2E với `RC2` & duyệt cutover `LU-D03` |
+| `RC-59` | Nâng cấp từ bản production trước | **PARTIAL** | CI #813 đạt nâng cấp im lặng từ prerelease `2.1.40` với dữ liệu kiểm thử. Còn thiếu nâng cấp tương tác từ stable `2.1.38` và xác minh luồng recovery trước/sau nâng cấp. |
+| `RC-60` | Kiểm thử hoàn chỉnh trên từng app | **PARTIAL** | Đã có kiểm tra từng thành phần trong Lương QA. Còn thiếu ca trực tiếp nối issuer RC2 với app, tách khỏi quyết định cutover production `LU-D03`. |
