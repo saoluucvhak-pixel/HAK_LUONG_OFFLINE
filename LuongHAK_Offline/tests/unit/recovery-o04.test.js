@@ -137,3 +137,25 @@ test("O04 KCS B.5-B.9: live-PID lock >30s is NOT stolen, dead-PID lock recovers,
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+test("O04 preserves the pending request when writing verification journal fails", (t) => {
+  const { rawPub, privateKey } = genKeypair();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-o04-journal-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const now = 1_700_000_000;
+  const o04 = createO04Recovery({ publicKey: rawPub, machine: () => "m1", now: () => now, enabled: true, stateDir: tmp });
+  const expected = { expectedScope: "INSTALL_ADMIN", expectedAccountId: "sysop" };
+  const wire = o04.request({ scope: expected.expectedScope, accountId: expected.expectedAccountId });
+  const response = signHakra1(privateKey, rawPub, wire, {}, now);
+  const pending = path.join(tmp, "o04-pending.json"), before = fs.readFileSync(pending, "utf8");
+  const journal = path.join(tmp, "o04-journal.jsonl");
+  const append = fs.appendFileSync;
+  const mock = t.mock.method(fs, "appendFileSync", (file, ...args) => {
+    if (file === journal) throw Object.assign(new Error("No room for journal"), { code: "ENOSPC" });
+    return append(file, ...args);
+  });
+  assert.throws(() => o04.verifyResponse(response, expected), { code: "ENOSPC" });
+  assert.equal(fs.readFileSync(pending, "utf8"), before);
+  assert.equal(fs.existsSync(path.join(tmp, "o04-grants.json")), false);
+  mock.mock.restore();
+  assert.equal(o04.verifyResponse(response, expected).ok, true);
+});

@@ -359,11 +359,12 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
           exp: grantExp,
           state: "VERIFIED"
         };
+        // Kiểm chữ ký đã hoàn tất. Ghi nhật ký trước khi thay đổi quyền hoặc xóa yêu cầu đang chờ.
+        appendJournal("VERIFIED", { grantId, responseId: claims.responseId, scopeKey: sk });
+        appendAudit("O04_VERIFIED", { scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId });
         delete pendingMap[sk];
         saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
         saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
-        appendJournal("VERIFIED", { grantId, responseId: claims.responseId, scopeKey: sk });
-        appendAudit("O04_VERIFIED", { scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId });
         return { ok: true, scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId, grantTtlS: GRANT_TTL_S };
       });
     },
