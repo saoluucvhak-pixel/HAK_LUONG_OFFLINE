@@ -110,7 +110,12 @@ function mergePreservingHidden(incomingDoc, diskDoc, session) {
     merged.nguoidung = merged.nguoidung.map((u) => {
       if (!u || u.hash) return u;
       const orig = byName.get(String(u.tenDangNhap || "").trim().toLowerCase());
-      return orig ? Object.assign({}, u, { salt: orig.salt, iter: orig.iter, hash: orig.hash }) : u;
+      if (!orig) return u;
+      // Giữ đúng THỨ TỰ khóa của bản trên đĩa: write-policy băm JSON.stringify theo thứ tự khóa để phát hiện tài khoản bị sửa.
+      const restored = {};
+      for (const k of Object.keys(orig)) restored[k] = (k === "salt" || k === "iter" || k === "hash" || k === "resetCode") ? orig[k] : (k in u ? u[k] : orig[k]);
+      for (const k of Object.keys(u)) if (!(k in restored)) restored[k] = u[k];
+      return restored;
     });
   }
   return merged;

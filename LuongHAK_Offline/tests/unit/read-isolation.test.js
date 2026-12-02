@@ -8,7 +8,7 @@ const sampleDoc = {
   congty: [{ "Tên công ty": "Công ty Test", "Mã số thuế": "0312345678", secretNote: "internal" }],
   baomat: [{ cheDoTruyCap: "account", khoiPhuc: { salt: "aa", iter: 210000, hash: "secret-hash" } }],
   nguoidung: [
-    { tenDangNhap: "admin", vaiTro: "admin", khoa: false, salt: "s1", iter: 210000, hash: "h1" },
+    { tenDangNhap: "admin", vaiTro: "admin", khoa: false, salt: "s1", iter: 210000, hash: "h1", dangNhapLuc: "2026-01-01T00:00:00.000Z" },
     { tenDangNhap: "nhansu1", vaiTro: "nhansu", khoa: false, salt: "s2", iter: 210000, hash: "h2" }
   ],
   nhansu: [{ "Mã NV": "NV001", "Họ tên": "Nguyễn Văn A", "Số CCCD": "079000000001" }],
@@ -47,4 +47,6 @@ test("read-isolation: nhansu role cannot read payroll tables, and full save pres
   assert.deepEqual(merged.kyluong, sampleDoc.kyluong);
   assert.equal(merged.nguoidung[0].hash, "h1");
   assert.equal(merged.baomat[0].khoiPhuc.hash, "secret-hash");
+  // Thứ tự khóa của tài khoản khác phải giống hệt bản trên đĩa (write-policy băm theo thứ tự khóa)
+  assert.equal(JSON.stringify(merged.nguoidung[0]), JSON.stringify(sampleDoc.nguoidung[0]));
 });
