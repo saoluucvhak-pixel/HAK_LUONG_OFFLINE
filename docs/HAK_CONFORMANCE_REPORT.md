@@ -1,10 +1,15 @@
-# HAK_LUONG_OFFLINE — Báo cáo Tuân thủ Chuẩn V3.3 (G0 Baseline)
+# HAK_LUONG_OFFLINE — Báo cáo Tuân thủ Chuẩn V3.3 (G0–G5)
 
-- **Baseline Commit:** `ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a` (`main`, `v2.1.41`)
-- **Working Branch:** `feat/v33-conformance-and-hardening`
-- **PR #233 Reference:** `0e8d3e6cf62abcd67d89841665445db1440ca2b7` (`claude/lucid-johnson-cbg4sg`, draft `v2.1.42` — sửa `.confirm[hidden]` CSS và gợi ý Setup "Cài mới" khi xung đột MST; không ghi đè).
+- **Main Checkpoint:** `29060291e69b8fbaff17f9cab37792046876e1d6` (`v2.1.41` / `V10.4`)
+- **Working Branch:** `feat/ux01-v33-acceptance`
+- **PR #233 Reference:** `0e8d3e6cf62abcd67d89841665445db1440ca2b7` (`claude/lucid-johnson-cbg4sg` — đã tiếp nhận `.confirm[hidden]` CSS; giữ nguyên không ghi đè).
 
-## 1. Kết quả Kiểm thử Baseline G0 (`ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a`)
+## 1. Kết quả Kiểm thử G0–G4
+- **G0 (`ac3ec6d`):** Baseline sạch (`1734/1734` test, lint 0 warning, `policy.json` `qa=false`).
+- **G1–G4 (`feat/ux01-v33-acceptance`):**
+  - Thực thi đầy đủ UX-01 (`v33/company-registry.js`, Launcher, Install Admin, `main.js`, `app-src/`), Backup Manifest V2 (`main/fullbackup.js`), O04 QA (`main/license/recovery-o04.js`, mặc định `qa=false` trên production), và AUTO-ENV (`multi-company-v33-ui.cjs` chạy trên Electron + Playwright `1.64.1`).
+  - GitHub Actions Run [`#46883426862`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46883426862) đạt **7/7 jobs `success`** (`publish-release` `skipped`), Artifact `HAK-LUONG-V10.4-Windows-Setup-808` (`142,382,142` bytes, SHA-256 `1bb081e3c45898e2ed02a1642a86072437d6f1ad857e699996c7a01e6b8fe500`).
+  - Các bổ sung sau `#46883426862` (tích hợp O04 IPC/UI `24h/15m/5m`, kiểm tra cross-company/cross-product Backup Manifest V2, tạo/kiểm quyền `dataDir`/`backupDir`, và đồng bộ ma trận 205 tiêu chí) được chạy lại đầy đủ trên CI ở commit `HEAD` cuối cùng trước khi bàn giao KCS.
 
 | Lệnh kiểm tra | Kết quả | Chi tiết |
 |---|---|---|

@@ -94,13 +94,17 @@ function provisionCompanyLicense(issuer, licDir, companyName, mst) {
   assert.equal(loginRes.ok, true);
   const reqD = await lw.evaluate(() => window.hakCompany.requestCreateLicense(true));
   assert.equal(reqD.ok, true);
+  const customDataD = path.join(ROOT, "custom-data-d");
+  const customBackupD = path.join(ROOT, "custom-backup-d");
   const outD = issue(issuer, reqD.wire, { config: { TenCty: "Công ty D", MST: "0400000004" } });
   const createdD = await lw.evaluate(
-    ({ resp, fileB64 }) => window.hakCompany.createByLicense(resp, fileB64, { accessMode: "direct" }),
-    { resp: outD.response, fileB64: Buffer.from(outD.file).toString("base64") }
+    ({ resp, fileB64, dataDir, backupDir }) => window.hakCompany.createByLicense(resp, fileB64, { accessMode: "direct", dataDir, backupDir }),
+    { resp: outD.response, fileB64: Buffer.from(outD.file).toString("base64"), dataDir: customDataD, backupDir: customBackupD }
   );
   assert.equal(createdD.ok, true, "Tạo công ty D bằng giấy phép thành công");
   assert.equal(createdD.company.normalizedMst, "0400000004");
+  assert.equal(fs.existsSync(customDataD), true, "Thư mục dữ liệu riêng cho công ty D được tạo");
+  assert.equal(fs.existsSync(customBackupD), true, "Thư mục sao lưu riêng cho công ty D được tạo");
 
   // Thử tạo lại MST 0400000004 -> phải từ chối MST_CONFLICT
   const reqDup = await lw.evaluate(() => window.hakCompany.requestCreateLicense(true));
@@ -131,7 +135,7 @@ function provisionCompanyLicense(issuer, licDir, companyName, mst) {
 
   await launcherApp.close();
 
-  // 2. Mở công ty A (direct) và kiểm tra context A -> B -> A độc lập
+  // 2. Mở công ty A (direct mode — không đòi mật khẩu) và kiểm tra context A -> B -> C -> A + cô lập dữ liệu/thư mục
   const appA = await _electron.launch({
     executablePath: process.env.ELECTRON_PATH || require("electron"),
     args: ["--no-sandbox", "--company-id=" + coA.id, appPath],
@@ -142,6 +146,7 @@ function provisionCompanyLicense(issuer, licDir, companyName, mst) {
   const ctxA = await wA.evaluate(() => window.hakCompany && window.hakCompany.current());
   assert.equal(ctxA.companyId, coA.id);
   assert.equal(ctxA.normalizedMst, "0100000001");
+  assert.equal(ctxA.profileDir !== coB.profileDir && ctxA.profileDir !== coC.profileDir, true, "Thư mục hồ sơ A, B, C tách biệt");
   await appA.close();
 
   const appB = await _electron.launch({
@@ -155,6 +160,18 @@ function provisionCompanyLicense(issuer, licDir, companyName, mst) {
   assert.equal(ctxB.companyId, coB.id);
   assert.equal(ctxB.normalizedMst, "0200000002");
   await appB.close();
+
+  const appC = await _electron.launch({
+    executablePath: process.env.ELECTRON_PATH || require("electron"),
+    args: ["--no-sandbox", "--company-id=" + coC.id, appPath],
+    env: { ...baseEnv, HAK_LICENSE_DIR: path.join(coC.profileDir, "license") }
+  });
+  const wC = await appC.firstWindow();
+  await wC.waitForSelector("#main > *", { timeout: 20000 });
+  const ctxC = await wC.evaluate(() => window.hakCompany && window.hakCompany.current());
+  assert.equal(ctxC.companyId, coC.id);
+  assert.equal(ctxC.normalizedMst, "0300000003");
+  await appC.close();
 
   fs.rmSync(ROOT, { recursive: true, force: true });
   console.log("PASS E2E Launcher & Multi-Company V3.3 UI");

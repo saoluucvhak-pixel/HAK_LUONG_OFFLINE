@@ -224,6 +224,15 @@ function createCompanyRegistry(rootDir) {
       const dbId = databaseId || crypto.randomUUID();
       const targetProfileDir = customProfileDir ? canonicalPath(customProfileDir) : path.join(root, "companies", id);
       ensureProfileDirs(targetProfileDir);
+      const canonDataDir = dataDir ? canonicalPath(dataDir) : "";
+      const canonBackupDir = backupDir ? canonicalPath(backupDir) : "";
+      for (const dirToCheck of [canonDataDir, canonBackupDir]) {
+        if (!dirToCheck) continue;
+        fs.mkdirSync(dirToCheck, { recursive: true });
+        const probe = path.join(dirToCheck, ".hak-probe-" + process.pid + "-" + Date.now());
+        fs.writeFileSync(probe, "1", "utf8");
+        fs.unlinkSync(probe);
+      }
 
       const entry = {
         id,
@@ -233,8 +242,8 @@ function createCompanyRegistry(rootDir) {
         mst: String(mst).trim(),
         normalizedMst: normMst,
         profileDir: canonicalPath(targetProfileDir),
-        dataDir: dataDir ? canonicalPath(dataDir) : "",
-        backupDir: backupDir ? canonicalPath(backupDir) : "",
+        dataDir: canonDataDir,
+        backupDir: canonBackupDir,
         accessMode: accessMode || "account",
         status: "active",
         createdAt: new Date().toISOString(),

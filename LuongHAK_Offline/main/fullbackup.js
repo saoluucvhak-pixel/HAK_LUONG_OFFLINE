@@ -138,7 +138,7 @@ function create(o) {
 
 /** Kiểm tra gói KHÔNG ghi gì lên đĩa. @param vault (tuỳ chọn) để phân loại chứng từ new/same/conflict.
  *  → { ok, manifest, problems[], dataText, docs: [{id,name,size,state}] } */
-function inspect(file, vault) {
+function inspect(file, vault, opts) {
   const res = { ok: false, manifest: null, problems: [], dataText: null, docs: [], sqlite: null, warnings: [] };
   let zip; try { zip = Z.openZip(file); } catch (e) { res.problems.push(e.message); return res; }
   try {
@@ -146,6 +146,14 @@ function inspect(file, vault) {
     let m; try { m = JSON.parse(zip.readBuffer(me, 8 * 1048576).toString("utf8")); } catch (e) { res.problems.push("manifest.json hỏng: " + e.message); return res; }
     if (!m || m.format !== FORMAT) { res.problems.push("Không phải gói Full Backup của app (sai định dạng)"); return res; }
     if (m.version > VERSION) { res.problems.push("Gói do phiên bản MỚI HƠN tạo (v" + m.version + ") — hãy cập nhật app"); return res; }
+    const expectedProduct = (opts && opts.expectedProductId) || "com.hakgroup.luongoffline";
+    if (m.productId && m.productId !== expectedProduct) { res.problems.push("Gói sao lưu thuộc sản phẩm khác (" + m.productId + "), không thể khôi phục vào Tính Lương HAK"); }
+    if (opts && opts.expectedMst && m.mst) {
+      const norm = (v) => String(v || "").replace(/[\s.-]/g, "");
+      if (norm(m.mst) && norm(opts.expectedMst) && norm(m.mst) !== norm(opts.expectedMst)) {
+        res.problems.push("Gói sao lưu thuộc MST " + m.mst + ", khác công ty đang mở (" + opts.expectedMst + ") — chặn khôi phục chéo công ty");
+      }
+    }
     res.manifest = m; res.partial = m.complete === false;
     const de = zip.byName[(m.data || {}).path || ""];
     if (!de) res.problems.push("Thiếu data.json trong gói");

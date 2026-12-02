@@ -674,7 +674,7 @@ function checkStrongBackupPassword(pwd) {
       if (name) { f = fbResolve(String(name)); if (!/\.zip(\.hakenc)?$/i.test(f)) return { ok: false, problems: ["Không tìm thấy gói trong thư mục xuất"] }; }
       else if (process.env.HAK_FB_PICK) f = process.env.HAK_FB_PICK;
       else { const r = dialog.showOpenDialogSync(BrowserWindow.fromWebContents(e.sender), { title: "Chọn gói Full Backup (.zip / .hakenc)", filters: [{ name: "Gói sao lưu", extensions: ["zip", "hakenc"] }], properties: ["openFile"] }); if (!r || !r[0]) return { ok: false, cancelled: true }; f = r[0]; }
-      return await withPlain(f, password, async (pf) => { const rep = fullBackup.inspect(pf, vault);
+      return await withPlain(f, password, async (pf) => { const rep = fullBackup.inspect(pf, vault, { expectedProductId: "com.hakgroup.luongoffline", expectedMst: (activeCompany && activeCompany.normalizedMst) || "" });
       return { ok: rep.ok, problems: rep.problems, label: path.basename(f), manifest: rep.manifest && { createdAt: rep.manifest.createdAt, createdBy: rep.manifest.createdBy, appVersion: rep.manifest.appVersion, warnings: rep.manifest.warnings }, docs: rep.docs, ocrSamples: rep.ocrSamples || 0, text: rep.ok ? rep.dataText : null, encrypted: pf !== f }; });
     } catch (err) { return { ok: false, problems: [String(err && err.message || err)] }; }
   }));
@@ -1058,6 +1058,38 @@ function registerCompanyIpc(opts) {
     if (r && r.ok) companyRegistry.appendAdminAudit("REATTACH_COMPANY", { id });
     return r;
   }));
+
+  // O04 Recovery (HAKR1/HAKRA1): mặc định tắt trên production (policy.qa !== true); chỉ bật trong QA/dev khi cấu hình hợp lệ
+  const policyJson = (() => { try { return JSON.parse(fs2.readFileSync(path.join(__dirname, "main/license/policy.json"), "utf8")); } catch (err) { return { qa: false }; } })();
+  const o04Enabled = !!(!app.isPackaged && (policyJson.qa === true || process.env.HAK_O04_QA === "1"));
+  const o04PubKey = (!app.isPackaged && process.env.HAK_LICENSE_TEST_PUBKEY) || policyJson.publicKey || "";
+  const o04Recovery = require("./main/license/recovery-o04").createO04Recovery({
+    publicKey: o04PubKey,
+    machine: () => (licenseRuntime ? licenseRuntime.machine() : require("./main/license/machine").fingerprint()),
+    enabled: o04Enabled,
+    auditDir: app.getPath("userData")
+  });
+  ipcMain.handle("o04-status", async (e) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    return { ok: true, enabled: o04Recovery.isEnabled(), ...o04Recovery.limits() };
+  });
+  ipcMain.handle("o04-request", async (e, scope, mst) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try { return { ok: true, request: o04Recovery.request({ scope, mst }) }; }
+    catch (err) { return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) }; }
+  });
+  ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      const v = o04Recovery.verifyResponse(responseToken, { expectedScope: "INSTALL_ADMIN" });
+      o04Recovery.consumeGrant(v.grantId, "INSTALL_ADMIN");
+      const r = companyRegistry.recoverInstallAdmin(username, newPassword, "O04_HAKRA1");
+      if (r && r.ok && e && e.sender) installAdminSessions.delete(e.sender.id);
+      return r;
+    } catch (err) {
+      return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) };
+    }
+  });
 
   ipcMain.on("app-quit", () => { app.quit(); });
 }

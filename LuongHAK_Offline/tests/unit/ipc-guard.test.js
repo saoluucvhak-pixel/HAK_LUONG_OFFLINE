@@ -135,7 +135,8 @@ test("V8: mọi ipcMain.handle trừ allowlist đều đi qua guarded/guardedW (
     "company-launcher-list", "company-open", "company-switch-to-launcher", "company-pick-dir",
     "company-create", "company-create-license-request", "company-create-by-license",
     "company-renew-request", "company-renew-apply", "company-attach-existing",
-    "company-switch", "company-tombstone", "company-reattach"
+    "company-switch", "company-tombstone", "company-reattach",
+    "o04-status", "o04-request", "o04-reset-install-admin"
   ]);
   const open = [];
   src.split(/\r?\n/).forEach((ln) => { const m = ln.match(/ipcMain\.handle\("([^"]+)",\s*(.*)$/); if (m && !/^guarded(W)?\(/.test(m[2]) && !COMPANY_ALLOWLIST.has(m[1])) open.push(m[1]); });

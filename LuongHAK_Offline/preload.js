@@ -156,3 +156,10 @@ contextBridge.exposeInMainWorld("hakCompany", {
   reattach: (id) => ipcRenderer.invoke("company-reattach", id),
   quitApp: () => ipcRenderer.send("app-quit")
 });
+
+// O04 Recovery (HAKR1/HAKRA1 — tắt trên bản production khi policy qa=false)
+contextBridge.exposeInMainWorld("hakRecoveryO04", {
+  status: () => ipcRenderer.invoke("o04-status"),
+  request: (scope, mst) => ipcRenderer.invoke("o04-request", scope, mst),
+  resetInstallAdmin: (responseToken, username, newPassword) => ipcRenderer.invoke("o04-reset-install-admin", responseToken, username, newPassword)
+});

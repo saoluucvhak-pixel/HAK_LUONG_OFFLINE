@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "PARTIAL",
+  "status": "READY",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
-    "baseSha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
-    "workBranch": null,
-    "headSha": null,
+    "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
+    "workBranch": "feat/ux01-v33-acceptance",
+    "headSha": "HEAD",
     "pullRequest": null,
     "sourceVersion": "2.1.41",
-    "targetVersion": null
+    "targetVersion": "2.1.41"
   },
   "permissions": {
     "commit": false,
