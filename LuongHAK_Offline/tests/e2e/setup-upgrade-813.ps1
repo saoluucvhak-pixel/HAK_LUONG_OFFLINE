@@ -4,6 +4,9 @@ param(
   [Parameter(Mandatory)][string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+  throw 'This installer probe requires an isolated GitHub-hosted runner'
+}
 $guard = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-running.lock'
 $root = Join-Path $env:RUNNER_TEMP 'hak-windows-qa-813'
 $installDir = Join-Path $root 'Tinh Luong HAK'
@@ -13,7 +16,6 @@ $appExe = Join-Path $installDir 'Tinh Luong HAK.exe'
 $asar = Join-Path $installDir 'resources\app.asar'
 $results = [System.Collections.Generic.List[Object]]::new()
 $env:HAK_USER_DATA = $profile
-$env:HAK_LICENSE_DIR = Join-Path $root 'fixture-license-isolation'
 New-Item -ItemType Directory -Force $root,$OutDir | Out-Null
 . (Join-Path $PSScriptRoot 'setup-gui.ps1') -Setup $Candidate -OutDir $OutDir -FunctionsOnly
 
@@ -33,7 +35,11 @@ function Case([string]$id, [scriptblock]$probe) {
   $results | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $OutDir 'results.json') -Encoding utf8
 }
 
-function Hash([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
+function Hash([string]$file) {
+  $stream = [System.IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+  try { (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+  finally { $stream.Dispose() }
+}
 
 function InstalledVersion {
   (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
@@ -172,9 +178,13 @@ Case 'Setup-refuses-a-full-installation-volume' {
     $process = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$target" -PassThru
     try {
       Check ($process.WaitForExit(60000)) 'Setup did not reject the insufficient target space promptly'
-      Check ($process.ExitCode -ne 0) 'Setup reported success on a 96 MiB target volume'
-      Check ((Hash $asar) -eq $oldProgram -and (Hash $database) -eq $dataBefore) 'Low-space refusal altered the previous installation or SQLite'
-      "Setup refused target with $remaining bytes free (exit $($process.ExitCode)); previous installation and SQLite unchanged"
+      $oldPreserved = (Test-Path -LiteralPath $asar) -and ((Hash $asar) -eq $oldProgram)
+      $fixturePreserved = (Hash $database) -eq $dataBefore
+      $partialPayload = Test-Path -LiteralPath (Join-Path $target 'resourcespp.asar')
+      $details = "exit=$($process.ExitCode); target=$target; bytesFreeBefore=$remaining; oldAsarPreserved=$oldPreserved; sqlitePreserved=$fixturePreserved; targetHasAsar=$partialPayload"
+      Write-Host $details
+      Check ($process.ExitCode -ne 0 -and $oldPreserved -and $fixturePreserved) "Low-space safety check failed: $details"
+      $details
     } finally {
       if (-not $process.HasExited) { $process.Kill() }
     }
