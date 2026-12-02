@@ -173,3 +173,39 @@ test("Đại Hiệp bậc thang — công thức tương đương (tiền bù ng
     assert.equal(row(kq)["Lương bù SL"], Math.round(tienBuTuongDuong), "case " + i);
   });
 });
+
+test("Đại Hiệp bậc thang — công lễ (CL) và ngày không có sản lượng (không có xe, SL=0) vẫn được tính bù sản lượng và khớp chiTietBuNgayDaiHiep", () => {
+  const db = dbSP();
+  db.chamcong = [
+    { "Kỳ": "2026-09", "Mã NV": "NV", "Hình thức công": "BT", "07": 1, "08": 0.5 },
+    { "Kỳ": "2026-09", "Mã NV": "NV", "Hình thức công": "CL", "02": 1, "06": 1.5 },
+    { "Kỳ": "2026-09", "Mã NV": "NV", "Hình thức công": "PN", "09": 1 },
+  ];
+  db.sanluong = [
+    slRow("NV", 2026, 9, 2, 10, "P1"), // ngày 02: CL=1, SL=10 tấn → bù 200.000 - 60.000 = 140.000
+    // ngày 06 (CN): CL=1.5, không có xe (SL=0) → bù 1.5 * 200.000 = 300.000
+    // ngày 07: BT=1, không có xe (SL=0) → bù 200.000
+    slRow("NV", 2026, 9, 8, 5, "P2"), // ngày 08: BT=0.5, SL=5 tấn → bù 0.5 * 200.000 - 30.000 = 70.000
+    // ngày 09: PN=1, SL=0 → không bù (0)
+  ];
+  const kq = E.tinhBangLuong(db, 2026, 9, "daihiep");
+  assert.equal(row(kq)["Lương bù SL"], 140000 + 300000 + 200000 + 70000);
+  const detail = E.chiTietBuNgayDaiHiep(db, 2026, 9);
+  assert.equal(detail.length, 4);
+  assert.equal(Math.round(detail.reduce((s, x) => s + x.tienBu, 0)), row(kq)["Lương bù SL"]);
+  const d06 = detail.find((x) => x.ngay === "2026-09-06");
+  assert.equal(d06.slThucTe, 0);
+  assert.equal(d06.tienBu, 300000);
+});
+
+test("Bù theo bình quân tổ (to) — công lễ (CL) vẫn được tính vào số công bù sản lượng", () => {
+  const db = baseDb();
+  db.nhansu = [staff({ "Mã nhân viên": "A", "Mã tiền lương 1": "SP", "Mã PB": "02.02" })];
+  db.chamcong = [
+    { "Kỳ": "2026-09", "Mã NV": "A", "Hình thức công": "BT", "01": 1, "03": 1, "04": 1, "05": 1, "06": 1, "07": 1, "08": 1, "09": 1, "10": 1, "11": 1, "12": 1, "13": 1, "14": 1, "15": 1 }, // 14 BT
+    { "Kỳ": "2026-09", "Mã NV": "A", "Hình thức công": "CL", "02": 1 }, // 1 CL -> tổng 15 công (đủ ngưỡng 15)
+  ];
+  db.sanluong = [slRow("A", 2026, 9, 1, 300, "P1")]; // 300 * 6000 / 30 / 1 = 60.000/ngày < 200.000
+  const kq = E.tinhBangLuong(db, 2026, 9, "to");
+  assert.equal(row(kq, "A")["Lương bù SL"], Math.round((200000 - 60000) * 15));
+});

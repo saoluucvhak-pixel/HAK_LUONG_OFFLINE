@@ -255,19 +255,34 @@
     bar.appendChild(h("label", { class: "reason-lbl", text: "Lý do thay đổi" })); bar.appendChild(inReason); box.appendChild(bar);
     var rows = db.dm_congthuc.filter(function (r) { return (r["Loại"] || "") === loai; }).slice().sort(function (a, b) { var ca = String(a["Mã công thức"] || ""), cb = String(b["Mã công thức"] || ""); return ca < cb ? -1 : ca > cb ? 1 : (+b["Phiên bản"] || 1) - (+a["Phiên bản"] || 1); });
     if (!rows.length) { box.appendChild(h("div", { class: "empty", text: "Chưa có công thức " + noun + " nào do bạn tạo. Công thức có sẵn của hệ thống vẫn dùng được khi chọn ở Danh mục." })); return box; }
+    var selKey = st["ctSel_" + loai] || ((rows[0]["Mã công thức"] || "") + "#" + (rows[0]["Phiên bản"] || 1));
+    var selRow = rows.filter(function (r) { return ((r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1)) === selKey; })[0] || rows[0];
+    st["ctSel_" + loai] = (selRow["Mã công thức"] || "") + "#" + (selRow["Phiên bản"] || 1);
+    var topBar = h("div", { class: "bar", style: "margin:6px 0 10px;gap:6px;flex-wrap:wrap;padding:8px 10px;background:var(--bg2,#f8fafc);border:1px solid var(--line,#d8e0ea);border-radius:8px", "data-ct-top-actions": loai });
+    topBar.appendChild(h("span", { class: "hint", style: "margin-right:6px", html: "Đang chọn: <b>" + esc(selRow["Mã công thức"] || "") + " v" + (selRow["Phiên bản"] || 1) + "</b> (" + esc(selRow["Trạng thái"] || "Nháp") + ")" }));
+    var selTt = selRow["Trạng thái"] || "Nháp";
+    if (selTt === "Nháp" && can("dm.edit")) topBar.appendChild(btn("Sửa nháp", "", function () { ctSuaNhap(selRow); }));
+    FAP.actionsFor(selRow, ctFenv()).forEach(function (to) { topBar.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(selRow, to); })); });
+    if (can("dm.edit")) topBar.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(selRow); }));
+    if (can("dm.edit") && selTt !== "Hiệu lực" && selTt !== "Ngừng") topBar.appendChild(btn("Xóa", "red ghost", function () { ctXoa(selRow); }, "Chỉ xóa được bản chưa áp dụng (Nháp / Chờ duyệt / Đã duyệt)"));
+    box.appendChild(topBar);
     var t = h("table", { "data-ct-lib-table": loai });
     t.appendChild(h("tr", {}, ["Mã công thức", "Phiên bản", "Tên công thức", "Biểu thức", "Trạng thái", "Hiệu lực từ", "Hiệu lực đến", "Người lập", "Người duyệt", "Thao tác"].map(function (x) { return h("th", { text: x }); })));
     rows.forEach(function (r) {
-      var acts = h("td", { class: "t", style: "white-space:normal;min-width:260px" }), tt = r["Trạng thái"] || "Nháp";
-      if (tt === "Nháp" && can("dm.edit")) acts.appendChild(btn("Sửa nháp", "", function () { ctSuaNhap(r); }));
-      FAP.actionsFor(r, ctFenv()).forEach(function (to) { acts.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
-      if (can("dm.edit")) acts.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
-      if (can("dm.edit") && tt !== "Hiệu lực" && tt !== "Ngừng") acts.appendChild(btn("Xóa", "red ghost", function () { ctXoa(r); }, "Chỉ xóa được bản chưa áp dụng (Nháp / Chờ duyệt / Đã duyệt)")).setAttribute("data-ct-del", "1");
-      t.appendChild(h("tr", { "data-ct-ver": (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1) }, [
-        h("td", { class: "t", html: "<b>" + esc(r["Mã công thức"] || "") + "</b>" }), h("td", { class: "t", text: "v" + (r["Phiên bản"] || 1) }), h("td", { class: "t", text: r["Tên công thức"] || "" }),
-        h("td", { class: "t", style: "font-family:monospace;max-width:340px;word-break:break-all", text: r["Biểu thức"] || "" }),
+      var rKey = (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1);
+      var acts = h("td", { class: "t", style: "white-space:normal;min-width:240px" }), tt = r["Trạng thái"] || "Nháp";
+      var actWrap = h("div", { style: "display:flex;flex-wrap:wrap;gap:4px" });
+      if (tt === "Nháp" && can("dm.edit")) actWrap.appendChild(btn("Sửa nháp", "", function () { ctSuaNhap(r); }));
+      FAP.actionsFor(r, ctFenv()).forEach(function (to) { actWrap.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
+      if (can("dm.edit")) actWrap.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
+      if (can("dm.edit") && tt !== "Hiệu lực" && tt !== "Ngừng") actWrap.appendChild(btn("Xóa", "red ghost", function () { ctXoa(r); }, "Chỉ xóa được bản chưa áp dụng (Nháp / Chờ duyệt / Đã duyệt)")).setAttribute("data-ct-del", "1");
+      acts.appendChild(actWrap);
+      var tr = h("tr", { "data-ct-ver": rKey, class: "click" + (rKey === st["ctSel_" + loai] ? " sel" : ""), style: rKey === st["ctSel_" + loai] ? "background:var(--brandSoft,#eef3e8)" : "", on: { click: function (ev) { if (ev.target && ev.target.closest && ev.target.closest("button")) return; st["ctSel_" + loai] = rKey; render(); } } }, [
+        h("td", { class: "t", html: "<b>" + esc(r["Mã công thức"] || "") + "</b>" }), h("td", { class: "t", text: "v" + (r["Phiên bản"] || 1) }), h("td", { class: "t", style: "white-space:normal;min-width:140px", text: r["Tên công thức"] || "" }),
+        h("td", { class: "t", style: "font-family:monospace;white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:220px;max-width:340px", text: r["Biểu thức"] || "" }),
         h("td", { class: "t", html: "<span class='tag " + (tt === "Hiệu lực" ? "on" : "off") + "'>" + esc(tt) + "</span>" }),
-        h("td", { class: "t", text: r["Hiệu lực từ"] || "" }), h("td", { class: "t", text: r["Hiệu lực đến"] || "" }), h("td", { class: "t", text: r["Người lập"] || "" }), h("td", { class: "t", text: r["Người duyệt"] || "" }), acts]));
+        h("td", { class: "t", text: r["Hiệu lực từ"] || "" }), h("td", { class: "t", text: r["Hiệu lực đến"] || "" }), h("td", { class: "t", text: r["Người lập"] || "" }), h("td", { class: "t", text: r["Người duyệt"] || "" }), acts]);
+      t.appendChild(tr);
     });
     box.appendChild(h("div", { class: "tw" }, [t]));
     box.appendChild(h("div", { class: "hint", text: "Quy trình: Nháp → Gửi duyệt → Duyệt (người khác người lập) → Kích hoạt. Bản đã gửi duyệt trở đi không sửa nội dung — dùng “Sao chép bản mới”. Nhật ký chi tiết ở tab “Lịch sử phiên bản”." }));
@@ -299,12 +314,14 @@
     var t = h("table");
     t.appendChild(h("tr", {}, ["Phiên bản", "Hiệu lực từ", "Hiệu lực đến", "Trạng thái", "Công ty", "Biểu thức", "Người lập", "Người duyệt", "Kích hoạt", "Thao tác"].map(function (x) { return h("th", { text: x }); })));
     vers.forEach(function (r) {
-      var acts = h("td", { class: "t" });
-      FAP.actionsFor(r, ctFenv()).forEach(function (to) { acts.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
-      if (can("dm.edit")) acts.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
+      var acts = h("td", { class: "t", style: "white-space:normal;min-width:220px" });
+      var actWrap = h("div", { style: "display:flex;flex-wrap:wrap;gap:4px" });
+      FAP.actionsFor(r, ctFenv()).forEach(function (to) { actWrap.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
+      if (can("dm.edit")) actWrap.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
+      acts.appendChild(actWrap);
       t.appendChild(h("tr", { "data-ct-ver": (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1) }, [h("td", { class: "t", text: "v" + (r["Phiên bản"] || 1) }), h("td", { class: "t", text: r["Hiệu lực từ"] || "" }), h("td", { class: "t", text: r["Hiệu lực đến"] || "" }),
         h("td", { class: "t", html: "<span class='tag " + (r["Trạng thái"] === "Hiệu lực" ? "on" : "off") + "'>" + esc(r["Trạng thái"] || "Nháp") + "</span>" }),
-        h("td", { class: "t", text: r["Công ty"] || "(mọi công ty)" }), h("td", { class: "t", style: "font-family:monospace", text: r["Biểu thức"] || "" }),
+        h("td", { class: "t", text: r["Công ty"] || "(mọi công ty)" }), h("td", { class: "t", style: "font-family:monospace;white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:220px;max-width:340px", text: r["Biểu thức"] || "" }),
         h("td", { class: "t", text: (r["Người lập"] || "") + (r["Ngày lập"] ? " · " + fmtTime(r["Ngày lập"]) : "") }),
         h("td", { class: "t", text: (r["Người duyệt"] || "") + (r["Thời điểm duyệt"] ? " · " + fmtTime(r["Thời điểm duyệt"]) : "") }),
         h("td", { class: "t", text: (r["Người kích hoạt"] || "") + (r["Thời điểm kích hoạt"] ? " · " + fmtTime(r["Thời điểm kích hoạt"]) : "") + (r["Lý do thay đổi"] ? " — " + r["Lý do thay đổi"] : "") }), acts]));

@@ -31,7 +31,7 @@ function createStore(dir, protector, files) {
   return {
     dir,
     readLicense: () => read(licenseFile),
-    saveLicense: (session, file) => { try { fs.unlinkSync(seenFile); } catch (e) { /* chưa có */ } write(licenseFile, { v: 1, session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(file).toString("base64") }); },
+    saveLicense: (session, file) => { write(licenseFile, { v: 1, session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(file).toString("base64") }); },
     // Thời điểm chạy thành công gần nhất (chống chỉnh lùi đồng hồ). Lỗi đọc/ghi không chặn app: coi như chưa có.
     readLastSeen: () => { try { const v = read(seenFile); return v && Number.isFinite(v.t) ? v.t : 0; } catch (e) { return 0; } },
     writeLastSeen: (t) => { try { write(seenFile, { v: 1, t }); } catch (e) { /* không chặn */ } },

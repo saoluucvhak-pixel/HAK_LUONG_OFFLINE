@@ -342,6 +342,8 @@ jobs:
         run: node tests/e2e/sqlite-dir.cjs
       - name: Verify restore from the chosen SQLite folder on Windows
         run: node tests/e2e/sqlite-restore-from-dir.cjs
+      - name: Verify Launcher and V3.3 multi-company UI on Windows
+        run: node tests/e2e/multi-company-v33-ui.cjs
       - name: Upload Electron test evidence
         if: always()
         uses: actions/upload-artifact@v7

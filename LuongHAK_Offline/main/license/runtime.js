@@ -16,7 +16,7 @@ const P = require("./protocol");
 // Test tests/unit/license-service.test.js đối chiếu hằng số này với package.json.
 const DISPLAY_NAME = "Tinh Luong HAK";
 
-function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, platform }) {
+function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, platform, licenseDir }) {
   const e = env || process.env, packaged = !!app.isPackaged;
   const policy = policyLib.load({ packaged, env: e });
   // Kiểm thử từ mã nguồn: cho phép bộ bảo vệ "plain" và ghi đè mã máy; bản đóng gói luôn dùng safeStorage + máy thật.
@@ -25,7 +25,8 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   // Tính mã máy một lần mỗi tiến trình (Windows: reg.exe + PowerShell mất vài giây); mỗi lần mở app vẫn tính lại.
   let fingerprint = "";
   const machine = () => (testing && e.HAK_LICENSE_MACHINE_OVERRIDE) || fingerprint || (fingerprint = machineLib.fingerprint());
-  const store = storeLib.createStore(storeLib.defaultDir(e, platform), protector);
+  const defaultLicenseDir = storeLib.defaultDir(e, platform);
+  const store = storeLib.createStore(licenseDir || defaultLicenseDir, protector);
   // Đối chiếu mã số thuế của giấy phép với dữ liệu hiện có khi kích hoạt/cập nhật. Cài mới (Setup chọn "Cài mới") thì không đối chiếu: thông tin công ty theo giấy phép.
   const userData = () => app.getPath("userData");
   // Khi app đang chạy kho SQLite bị khóa độc quyền (đọc từ tiến trình khác không được) nên đọc qua kho đang mở; trước khi app khởi động (Setup, kích hoạt) thì đọc tệp chỉ-đọc.
@@ -53,9 +54,12 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   const validateUpdate = (config) => company.validate(config) || mstGuard(config);
   const service = createService({ publicKey: policy.publicKey, store, machine, validateConfig: validateActivation });
   // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): yêu cầu chờ lưu riêng; giấy phép cũ giữ nguyên cho tới khi bản mới được xác minh
-  const update = createService({ publicKey: policy.publicKey, store: storeLib.createStore(storeLib.defaultDir(e, platform), protector, { pending: "update-pending.hakreq" }), machine, validateConfig: validateUpdate });
+  const update = createService({ publicKey: policy.publicKey, store: storeLib.createStore(licenseDir || defaultLicenseDir, protector, { pending: "update-pending.hakreq" }), machine, validateConfig: validateUpdate });
   // Khôi phục mật khẩu quản trị: yêu cầu chờ lưu riêng, không lẫn với yêu cầu kích hoạt
-  const reset = createReset({ publicKey: policy.publicKey, store: storeLib.createStore(storeLib.defaultDir(e, platform), protector, { pending: "reset-pending.hakreq" }), machine });
+  const reset = createReset({ publicKey: policy.publicKey, store: storeLib.createStore(licenseDir || defaultLicenseDir, protector, { pending: "reset-pending.hakreq" }), machine });
+  // Tạo công ty mới bằng giấy phép: dùng yêu cầu chờ riêng để không đụng giấy phép của công ty đang mở
+  const newCoStore = storeLib.createStore(defaultLicenseDir, protector, { pending: "create-company-pending.hakreq" });
+  const newCoService = createService({ publicKey: policy.publicKey, store: newCoStore, machine, validateConfig: (config) => company.validate(config) });
   const page = path.join(__dirname, "..", "..", "ui", "license.html");
 
   function showActivation({ mode }) {
@@ -108,6 +112,86 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
   return {
     useStorage: (fn) => { liveStorage = fn; },
     policy, service, update, store, reset, machine, displayName: DISPLAY_NAME, product: service.product,
+    expiryWarningDays(statusObj) {
+      if (!statusObj || !statusObj.ok || !statusObj.expiresAt) return { daysLeft: 0, threshold: 0 };
+      const daysLeft = Math.max(0, Math.ceil((statusObj.expiresAt - Math.floor(Date.now() / 1000)) / 86400));
+      const threshold = daysLeft <= 1 ? 1 : daysLeft <= 3 ? 3 : daysLeft <= 7 ? 7 : daysLeft <= 15 ? 15 : daysLeft <= 30 ? 30 : 0;
+      return { daysLeft, threshold };
+    },
+    inspectCompanyLicense(companyProfileDir, isLegacy) {
+      const dir = isLegacy ? defaultLicenseDir : path.join(companyProfileDir, "license");
+      const stStore = storeLib.createStore(dir, protector);
+      const svc = createService({ publicKey: policy.publicKey, store: stStore, machine });
+      const s = svc.status();
+      if (!s.ok) {
+        return { ok: false, reason: s.reason || "none", message: s.message || "Chưa kích hoạt", expiresAt: null, daysLeft: 0, threshold: 0 };
+      }
+      const daysLeft = Math.max(0, Math.ceil((s.expiresAt - Math.floor(Date.now() / 1000)) / 86400));
+      const threshold = daysLeft <= 1 ? 1 : daysLeft <= 3 ? 3 : daysLeft <= 7 ? 7 : daysLeft <= 15 ? 15 : daysLeft <= 30 ? 30 : 0;
+      return { ok: true, expiresAt: s.expiresAt, daysLeft, threshold, config: s.config };
+    },
+    requestRenewCompany: (companyProfileDir, isLegacy, opts) => {
+      const dir = isLegacy ? defaultLicenseDir : path.join(companyProfileDir, "license");
+      const rStore = storeLib.createStore(dir, protector, { pending: "renew-pending.hakreq" });
+      const rSvc = createService({ publicKey: policy.publicKey, store: rStore, machine });
+      return rSvc.request({ fresh: !opts || opts.fresh !== false });
+    },
+    renewCompanyLicense(companyProfileDir, isLegacy, expectedMst, response, fileBuf) {
+      const fs = require("node:fs");
+      const dir = isLegacy ? defaultLicenseDir : path.join(companyProfileDir, "license");
+      const rStore = storeLib.createStore(dir, protector, { pending: "renew-pending.hakreq" });
+      const pending = rStore.readPending();
+      if (!pending) throw new P.LicenseError("Chưa có mã yêu cầu gia hạn. Hãy tạo mã yêu cầu mới.");
+      P.verifyResponse(response, policy.publicKey, pending.session);
+      const opened = P.openSetup(fileBuf, policy.publicKey, pending.session, machine(), { now: Math.floor(Date.now() / 1000), product: service.product });
+      const bad = company.validate(opened.config) || company.mstConflict(opened.config, expectedMst);
+      if (bad) throw new P.LicenseError(typeof bad === "string" ? bad : bad.message, "config");
+
+      const licFile = path.join(dir, "license.hak");
+      const bakFile = path.join(dir, "license.hak.bak");
+      const journalFile = path.join(dir, "renewal-journal.json");
+      fs.mkdirSync(dir, { recursive: true });
+      const hadPrev = fs.existsSync(licFile);
+      if (hadPrev) fs.copyFileSync(licFile, bakFile);
+      fs.writeFileSync(journalFile, JSON.stringify({ state: "IN_PROGRESS", at: new Date().toISOString(), expectedMst, expiresAt: opened.expiresAt }, null, 2));
+      try {
+        rStore.saveLicense(pending.session, fileBuf);
+        const checkSvc = createService({ publicKey: policy.publicKey, store: storeLib.createStore(dir, protector), machine });
+        const chk = checkSvc.status();
+        if (!chk.ok) throw new P.LicenseError(chk.message || "Giấy phép sau gia hạn không hợp lệ");
+        rStore.clearPending();
+        fs.writeFileSync(journalFile, JSON.stringify({ state: "COMMITTED", at: new Date().toISOString(), expectedMst, expiresAt: chk.expiresAt }, null, 2));
+        if (fs.existsSync(bakFile)) { try { fs.unlinkSync(bakFile); } catch (e0) {} }
+        return { ok: true, expiresAt: chk.expiresAt };
+      } catch (err) {
+        if (hadPrev && fs.existsSync(bakFile)) fs.copyFileSync(bakFile, licFile);
+        fs.writeFileSync(journalFile, JSON.stringify({ state: "ROLLED_BACK", at: new Date().toISOString(), error: err && err.message }, null, 2));
+        throw err;
+      }
+    },
+    requestNewCompany: (opts) => newCoService.request({ fresh: !opts || opts.fresh !== false }),
+    verifyNewCompany(response, fileBuf) {
+      const pending = newCoStore.readPending();
+      if (!pending) throw new P.LicenseError("Chưa có mã yêu cầu cho lần tạo công ty này. Hãy tạo mã yêu cầu mới.");
+      P.verifyResponse(response, policy.publicKey, pending.session);
+      const opened = P.openSetup(fileBuf, policy.publicKey, pending.session, machine(), { now: Math.floor(Date.now() / 1000), product: newCoService.product });
+      const bad = company.validate(opened.config);
+      if (bad) throw new P.LicenseError(typeof bad === "string" ? bad : bad.message, "config");
+      const parsed = company.parse(opened.config);
+      if (!parsed.ok) throw new P.LicenseError(parsed.error, "config");
+      if (!parsed.profile || !parsed.profile["Tên công ty"] || !parsed.profile["Mã số thuế"]) {
+        throw new P.LicenseError("Giấy phép .haksetup này chưa có thông tin công ty (Tên công ty, Mã số thuế).", "config");
+      }
+      return {
+        profile: parsed.profile,
+        expiresAt: opened.expiresAt,
+        commitLicense(targetLicenseDir) {
+          const targetStore = storeLib.createStore(targetLicenseDir, protector);
+          targetStore.saveLicense(pending.session, fileBuf);
+          newCoStore.clearPending();
+        }
+      };
+    },
     /** Cổng khởi động: đã kích hoạt hợp lệ → { ok:true }; chưa → mở cửa sổ kích hoạt cho tới khi thành công hoặc người dùng đóng. */
     async ensure() {
       const s = service.status();

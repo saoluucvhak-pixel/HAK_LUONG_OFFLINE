@@ -90,7 +90,7 @@ test("U-PA-04 tổ theo NGÀY CÂN từ hồ sơ: chưa vào làm / đã nghỉ 
 // ---- Bù lương: so với CÔNG THỨC CỦA CÔNG CỤ (viết lại từ code công cụ: computeLuong / slThamChieuTan) ----
 const GIA = 6000; // mức sàn 200.000đ/công lấy từ danh mục chuẩn (SP)
 function step(c, sun) { if (!sun) return c < 0.5 ? 0 : c < 1 ? 16.666667 : 33.333333; return c < 0.5 ? 0 : c < 1 ? 16.666667 : c < 1.5 ? 33.333333 : 49.9999999; }
-function congCu(days) { let bu = 0; days.forEach((d) => { if (d.tan > 0) { const pay = d.tan * GIA, th = step(d.bt, d.sun) * GIA; bu += Math.max(pay, th) - pay; } }); return Math.round(bu); }
+function congCu(days) { let bu = 0; days.forEach((d) => { if (d.ht === "PN") return; if (d.tan > 0 || d.bt > 0) { const pay = (d.tan || 0) * GIA, th = step(d.bt, d.sun) * GIA; bu += Math.max(pay, th) - pay; } }); return Math.round(bu); }
 function app(days, mode) {
   const db = baseDb(); db.nhansu = [staff({ "Mã tiền lương 1": "SP", "Mã PB": "02.02" })];
   const rows = {}; db.sanluong = [];
@@ -99,12 +99,12 @@ function app(days, mode) {
   db.chamcong = Object.values(rows);
   return E.tinhBangLuong(db, 2026, 9, mode).bangluong[0]["Lương bù SL"];
 }
-test("U-PA-05 bù theo ngày bậc thang (Đại Hiệp) = đúng số của công cụ ở mọi trường hợp (lẻ công, Chủ nhật, ngày không SL, ngày PN)", () => {
+test("U-PA-05 bù theo ngày bậc thang (Đại Hiệp) = đúng công thức mọi trường hợp (lẻ công, Chủ nhật, ngày không SL = 0, ngày CL lễ, ngày PN)", () => {
   const cases = [
     [{ day: 1, bt: 1, tan: 20 }], [{ day: 1, bt: 0.7, tan: 20 }], [{ day: 1, bt: 0.5, tan: 5 }], [{ day: 1, bt: 0.3, tan: 5 }],
-    [{ day: 1, bt: 1, tan: 0 }], [{ day: 2, bt: 1, tan: 0, ht: "PN" }], [{ day: 1, bt: 1, tan: 40 }],
+    [{ day: 1, bt: 1, tan: 0 }], [{ day: 1, bt: 1, tan: 0, ht: "CL" }], [{ day: 1, bt: 1, tan: 10, ht: "CL" }], [{ day: 2, bt: 1, tan: 0, ht: "PN" }], [{ day: 1, bt: 1, tan: 40 }],
     [{ day: 6, bt: 1.5, tan: 40, sun: true }], [{ day: 6, bt: 1.2, tan: 10, sun: true }], [{ day: 6, bt: 2, tan: 10, sun: true }], [{ day: 1, bt: 1.5, tan: 10 }],
-    [{ day: 1, bt: 1, tan: 10 }, { day: 2, bt: 0.5, tan: 1 }, { day: 6, bt: 1.5, tan: 5, sun: true }, { day: 7, bt: 1, tan: 0 }]
+    [{ day: 1, bt: 1, tan: 10 }, { day: 2, bt: 0.5, tan: 1 }, { day: 6, bt: 1.5, tan: 5, sun: true }, { day: 7, bt: 1, tan: 0 }, { day: 8, bt: 1, tan: 0, ht: "CL" }]
   ];
   cases.forEach((c) => assert.equal(app(c, "daihiep"), congCu(c), JSON.stringify(c)));
 });

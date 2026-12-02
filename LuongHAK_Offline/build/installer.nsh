@@ -53,12 +53,15 @@
 !macro customInstall
   ${ifNot} ${Silent}
     CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
-    FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\install-pending" w
-    FileWrite $0 "$HakInstallMode"
-    FileClose $0
-    ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hak-enroll-install' $1
-    ${If} $1 != 0
-      MessageBox MB_OK|MB_ICONEXCLAMATION "Chưa kích hoạt giấy phép HAK. Ứng dụng đã được cài nhưng sẽ chỉ mở sau khi bạn nhập mã phản hồi và file .haksetup do HAK cấp."
+    ${If} $HakInstallMode == "new"
+    ${OrIfNot} ${FileExists} "$LOCALAPPDATA\HAK\LuongOffline\license.hak"
+      FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\install-pending" w
+      FileWrite $0 "$HakInstallMode"
+      FileClose $0
+      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hak-enroll-install' $1
+      ${If} $1 != 0
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Chưa kích hoạt giấy phép HAK. Ứng dụng đã được cài nhưng sẽ chỉ mở sau khi bạn nhập mã phản hồi và file .haksetup do HAK cấp."
+      ${EndIf}
     ${EndIf}
   ${endIf}
 !macroend

@@ -20,6 +20,19 @@
 
 ---
 
+## Bổ sung hoàn thiện quy trình Cài đặt & Đa công ty (02/12/2026)
+
+- **Registry & MST (`v33/company-registry.js`):** chuẩn hóa MST 10 / 10-3 nghiêm ngặt (giữ số 0 đầu, từ chối ký tự sai không tách lọc ký tự lạ, mã lỗi `INVALID_MST`), kiểm tra trùng MST cả khi đã gỡ (`tombstone`), khóa liên tiến trình (`companies.lock`), journal + LKG (`companies.json.lkg`, không fallback rỗng khi hỏng, không fallback `default-legacy` khi context sai), `reattachCompany` kiểm tra `product`, `databaseId`, `normalizedMst`.
+- **Install Admin (`v33/company-registry.js`, `main.js`):** phát hiện file credential bị hỏng (`CORRUPT`, không ghi đè), khóa bền vững (`install-admin-lockout.json`), session riêng (`15` phút), step-up cho tạo/gỡ/đăng ký lại/gắn dữ liệu có sẵn, nhật ký `install-admin-audit.jsonl`.
+- **Launcher & Đổi công ty (`main.js`, `preload.js`, `app-src/`):** mở app không truyền `--company-id` khi đã có sổ công ty sẽ vào Launcher (tìm theo tên/MST, nút "Tìm lại thư mục", ẩn đường dẫn nhạy cảm trước xác thực, không tự mở công ty gần nhất, không đòi Install Admin để mở công ty); tạo công ty bằng giấy phép (`HAK4.` + `HAKA4` + `.haksetup`), tùy chọn thư mục dữ liệu/sao lưu và chế độ sử dụng; đổi công ty hỏi Lưu/Bỏ/Hủy nếu có thay đổi chưa lưu, đợi OCR/tác vụ nền kết thúc, gọi `backupOnClose` + đóng DB, thu hồi session và quay về Launcher.
+- **Bảo vệ đồng hồ, Chặn ghi giữa phiên & PR #233 (`main/license/store.js`, `company.js`, `main.js`, `ui/license.css`):** `saveLicense` không xóa `lastseen.hakclk`; `company.sync` không cho phép `confirmedMst` ghi đè dữ liệu công ty khác; `main.js` chặn thao tác ghi/xuất/chốt/sao lưu nếu giấy phép hết hạn hoặc đồng hồ lùi giữa phiên; thêm `.confirm[hidden] { display: none; }` trong `ui/license.css`.
+- **Backup Manifest V2 & O04 Recovery QA (`main/fullbackup.js`, `main/license/recovery-o04.js`):** bổ sung `backupFormat: "manifest-v2"`, `productId`, `companyId`, `databaseId`, `mst` vào manifest; chuẩn bị module O04 `HAKR1`/`HAKRA1` (`COMPANY_ADMIN` / `INSTALL_ADMIN`, mặc định `enabled=false` trên production).
+- **Gia hạn & Cảnh báo (`main/license/runtime.js`, `main/license/update-ipc.js`, `main/license/info.js`):** cảnh báo 30/15/7/3/1 ngày, journal gia hạn (`renewal-journal.json`) + rollback `license.hak.bak` khi lỗi, cô lập thư mục `license` từng công ty.
+- **Bộ cài (`build/installer.nsh`):** phân biệt cài mới (`new`) và cập nhật (`update`), giữ nguyên `license.hak` hợp lệ khi cập nhật.
+- **Kiểm thử cục bộ đã xác nhận:** `eslint --max-warnings 0` PASS; `license-policy.cjs --check` PASS (`qa=false`); `build-app.cjs --check` PASS; `node --test "tests/unit/*.test.js" "tests/regression/*.test.js"`: **1712/1713 PASS** (duy nhất `saveXlsx-pro.test.js:65` timeout 50ms khi chạy song song, chạy riêng PASS **4/4**). *(Lưu ý: chưa chạy full CI / Windows Runner trên GitHub Actions và chưa chạy Playwright UI E2E do môi trường cục bộ chưa cài `playwright` và `electron.exe`.)*
+
+---
+
 ## Hạng mục `BLOCKED` (giữ nguyên theo Issue #234 — KHÔNG tự ý thay đổi)
 
 1. **`LU-D02` (Xung đột `payroll.close`):** `core/permissions.js` giữ `payroll.close` cho `ketoanluong`, chờ phê duyệt chủ sở hữu.

@@ -77,8 +77,10 @@
   // ---------- Lưu trữ ----------
   // Bản cài (.exe): lưu ra file data.json trong thư mục dữ liệu của app (window.hakStore, xem preload.js).
   // Mở bằng trình duyệt: lưu trong localStorage.
-  var store = window.hakStore || null, fromLocal = false, loadError = null, readOnly = false;
+  var isLauncherMode = typeof window !== "undefined" && window.location && /[?&]mode=launcher(?:&|$)/.test(window.location.search || "");
+  var store = isLauncherMode ? null : (window.hakStore || null), fromLocal = false, loadError = null, readOnly = false;
   var db = (function () {
+    if (isLauncherMode) return {};
     if (store) {
       var res = store.load();
       if (res && res.ok === false) { loadError = res; readOnly = true; return {}; } // file hỏng: KHÔNG ghi đè, chuyển sang màn hình khôi phục
@@ -2834,6 +2836,478 @@
     });
   }
 
+  // ---------- Đa công ty: Install Admin, Launcher, Tạo/Gia hạn/Gỡ/Đăng ký lại công ty ----------
+  function ensureInstallAdmin(onOk) {
+    if (!window.hakCompany || !window.hakCompany.installAdminStatus) { onOk(); return; }
+    var stAdm = window.hakCompany.installAdminStatus();
+    if (stAdm && stAdm.corrupt) { alert("⛔ " + (stAdm.error || "File quản trị bản cài bị hỏng")); return; }
+    var ses = window.hakCompany.installAdminSession ? window.hakCompany.installAdminSession() : { active: false };
+    if (ses && ses.active) { onOk(); return; }
+
+    var isSetup = !(stAdm && stAdm.configured);
+    var body = h("div");
+    var uInp = h("input", { class: "i", style: "width:100%", autocomplete: "username", "data-ia-user": "1" });
+    var pInp = h("input", { class: "i", type: "password", style: "width:100%", autocomplete: isSetup ? "new-password" : "current-password", "data-ia-pass": "1" });
+    var p2Inp = isSetup ? h("input", { class: "i", type: "password", style: "width:100%", autocomplete: "new-password", "data-ia-pass2": "1" }) : null;
+    var msg = h("div", { class: "warn", style: "display:none;margin-top:8px" });
+    body.appendChild(h("div", { class: "hint", text: isSetup ? "Thiết lập tài khoản Quản trị bản cài (Install Admin) độc lập với tài khoản từng công ty. Tên ≥ 3 ký tự, mật khẩu ≥ 8 ký tự." : "Nhập tài khoản Quản trị bản cài (Install Admin) để thực hiện thao tác quản lý công ty." }));
+    body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Tên đăng nhập Install Admin" }), uInp]));
+    body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mật khẩu" }), pInp]));
+    if (p2Inp) body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Nhập lại mật khẩu" }), p2Inp]));
+    body.appendChild(msg);
+    modal(isSetup ? "Thiết lập Quản trị bản cài" : "Xác thực Quản trị bản cài", body, function (close) {
+      var busy = false;
+      var okBtn = btn(isSetup ? "Thiết lập & Tiếp tục" : "Xác nhận", "pri", function () {
+        if (busy) return;
+        msg.style.display = "none";
+        if (isSetup && pInp.value !== p2Inp.value) { msg.textContent = "⚠ Hai lần nhập mật khẩu không khớp"; msg.style.display = ""; return; }
+        busy = true; okBtn.disabled = true;
+        var fn = isSetup ? window.hakCompany.setupInstallAdmin(uInp.value, pInp.value) : window.hakCompany.loginInstallAdmin(uInp.value, pInp.value);
+        fn.then(function (r) {
+          if (!r || !r.ok) { msg.textContent = "⚠ " + ((r && r.error) || "Xác thực không thành công"); msg.style.display = ""; busy = false; okBtn.disabled = false; return; }
+          close();
+          onOk();
+        }, function (e) { msg.textContent = "⚠ " + (e && e.message || e); msg.style.display = ""; busy = false; okBtn.disabled = false; });
+      });
+      return [btn("Hủy", "ghost", close), okBtn];
+    });
+    setTimeout(function () { uInp.focus(); }, 0);
+  }
+
+  function switchCompanySafe(targetId) {
+    if (!window.hakCompany) return;
+    var go = function () {
+      st.kq = null;
+      if (targetId && window.hakCompany.open) window.hakCompany.open(targetId);
+      else if (window.hakCompany.switchToLauncher) window.hakCompany.switchToLauncher();
+      else if (targetId) window.hakCompany.switch(targetId, { relaunch: true });
+    };
+    if (!dirty) { go(); return; }
+    var body = h("div", {}, [h("p", { text: "Bạn có dữ liệu chưa lưu. Chọn cách xử lý trước khi chuyển công ty:" })]);
+    modal("Dữ liệu chưa lưu", body, function (close) {
+      return [
+        btn("Hủy", "ghost", close),
+        btn("Bỏ thay đổi & Chuyển", "", function () { dirty = false; close(); go(); }),
+        btn("Lưu & Chuyển", "pri", function () {
+          if (!saveNow()) { alert("Không lưu được dữ liệu: " + lastSaveError); return; }
+          close(); go();
+        })
+      ];
+    });
+  }
+
+  function openCreateCompanyModal(onDone) {
+    if (!window.hakCompany) return;
+    ensureInstallAdmin(function () {
+      window.hakCompany.requestCreateLicense(true).then(function (reqRes) {
+        if (!reqRes || !reqRes.ok) { alert((reqRes && reqRes.error) || "Không tạo được mã yêu cầu cấp phép"); return; }
+        var body = h("div");
+        var wire = h("textarea", { class: "i", readonly: "readonly", rows: "3", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: reqRes.wire || "" });
+        wire.value = reqRes.wire || "";
+        var respInp = h("input", { class: "i", style: "width:100%", placeholder: "Dán mã phản hồi HAKA4…", "data-co-resp": "1" });
+        var filePick = h("input", { type: "file", accept: ".haksetup", "data-co-file": "1" });
+        var fileState = { data: "", name: "" };
+        filePick.addEventListener("change", function () {
+          fileState.data = ""; fileState.name = "";
+          var f = filePick.files[0]; if (!f) return;
+          if (f.size > 32768) { alert("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); filePick.value = ""; return; }
+          var fr = new FileReader();
+          fr.onload = function () { fileState.data = String(fr.result || "").split(",")[1] || ""; fileState.name = f.name; };
+          fr.readAsDataURL(f);
+        });
+        var dataDirState = { dir: "" }, backupDirState = { dir: "" };
+        var dataDirTxt = h("span", { class: "hint", text: "Mặc định (thư mục riêng của công ty)" });
+        var backupDirTxt = h("span", { class: "hint", text: "Mặc định (backups của công ty)" });
+        var modeSel = h("select", { class: "i", style: "width:100%" }, [
+          h("option", { value: "account", text: "Sử dụng tài khoản đăng nhập (khuyên dùng)" }),
+          h("option", { value: "direct", text: "Một người sử dụng" })
+        ]);
+        var switchChk = h("input", { type: "checkbox" }); switchChk.checked = true;
+        var msg = h("div", { class: "warn", style: "display:none;margin-top:8px" });
+        body.appendChild(h("div", { class: "hint", text: "Gửi mã yêu cầu bên dưới cho HAK để cấp giấy phép cho công ty mới. Tên công ty và Mã số thuế sẽ tự động lấy từ file .haksetup." }));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [
+          h("label", { text: "Mã yêu cầu gửi HAK" }), wire,
+          h("div", { class: "bar", style: "margin-top:6px;gap:6px" }, [
+            btn("Sao chép mã yêu cầu", "", function () { wire.select(); try { document.execCommand("copy"); toast("Đã sao chép mã yêu cầu"); } catch (e) {} }),
+            btn("Tạo mã mới", "ghost", function () {
+              window.hakCompany.requestCreateLicense(true).then(function (nr) {
+                if (nr && nr.ok) { wire.value = nr.wire || ""; toast("Đã tạo mã yêu cầu mới"); }
+              });
+            })
+          ])
+        ]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã phản hồi HAKA4 do HAK cấp *" }), respInp]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "File giấy phép .haksetup *" }), filePick]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [
+          h("label", { text: "Thư mục lưu dữ liệu (tùy chọn)" }),
+          h("div", { class: "bar", style: "margin:0;gap:8px" }, [
+            btn("Chọn thư mục…", "ghost", function () { window.hakCompany.pickDir("Chọn thư mục lưu dữ liệu").then(function (r) { if (r && r.ok) { dataDirState.dir = r.dir; dataDirTxt.textContent = r.dir; } }); }),
+            dataDirTxt
+          ])
+        ]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [
+          h("label", { text: "Thư mục sao lưu (tùy chọn)" }),
+          h("div", { class: "bar", style: "margin:0;gap:8px" }, [
+            btn("Chọn thư mục…", "ghost", function () { window.hakCompany.pickDir("Chọn thư mục sao lưu").then(function (r) { if (r && r.ok) { backupDirState.dir = r.dir; backupDirTxt.textContent = r.dir; } }); }),
+            backupDirTxt
+          ])
+        ]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Chế độ sử dụng" }), modeSel]));
+        body.appendChild(h("label", { style: "display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer" }, [switchChk, h("span", { text: "Mở công ty mới ngay sau khi tạo" })]));
+        body.appendChild(msg);
+        modal("Tạo công ty mới bằng giấy phép HAK", body, function (close) {
+          var busy = false;
+          var okBtn = btn("Tạo công ty từ giấy phép", "pri", function () {
+            if (busy) return;
+            msg.style.display = "none";
+            if (!respInp.value.trim()) { msg.textContent = "⚠ Nhập mã phản hồi HAKA4 do HAK cấp"; msg.style.display = ""; return; }
+            if (!fileState.data) { msg.textContent = "⚠ Chọn file .haksetup do HAK cấp"; msg.style.display = ""; return; }
+            busy = true; okBtn.disabled = true;
+            window.hakCompany.createByLicense(respInp.value, fileState.data, { dataDir: dataDirState.dir, backupDir: backupDirState.dir, accessMode: modeSel.value }).then(function (res) {
+              if (!res || !res.ok) {
+                msg.textContent = "⚠ " + ((res && res.error) || "Không tạo được công ty");
+                msg.style.display = "";
+                busy = false; okBtn.disabled = false;
+                return;
+              }
+              if (switchChk.checked && res.company && res.company.id) {
+                close();
+                window.hakCompany.open(res.company.id).then(function (sw) {
+                  if (!sw || !sw.ok) { alert((sw && sw.error) || "Đã tạo công ty nhưng chưa mở được"); if (onDone) onDone(res.company); else render(); }
+                });
+                return;
+              }
+              close();
+              toast("Đã tạo công ty: " + res.company.name);
+              if (onDone) onDone(res.company); else render();
+            }, function (e) {
+              msg.textContent = "⚠ " + (e && e.message || e);
+              msg.style.display = "";
+              busy = false; okBtn.disabled = false;
+            });
+          });
+          return [btn("Hủy", "ghost", close), okBtn];
+        });
+        setTimeout(function () { respInp.focus(); }, 0);
+      });
+    });
+  }
+
+  function openRenewCompanyModal(co, onDone) {
+    if (!window.hakCompany || !window.hakCompany.requestRenew) return;
+    window.hakCompany.requestRenew(co.id, true).then(function (reqRes) {
+      if (!reqRes || !reqRes.ok) { alert((reqRes && reqRes.error) || "Không tạo được mã yêu cầu gia hạn"); return; }
+      var body = h("div");
+      var wire = h("textarea", { class: "i", readonly: "readonly", rows: "3", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: reqRes.wire || "" });
+      wire.value = reqRes.wire || "";
+      var respInp = h("input", { class: "i", style: "width:100%", placeholder: "Dán mã phản hồi HAKA4…" });
+      var filePick = h("input", { type: "file", accept: ".haksetup" });
+      var fileState = { data: "" };
+      filePick.addEventListener("change", function () {
+        fileState.data = ""; var f = filePick.files[0]; if (!f) return;
+        var fr = new FileReader(); fr.onload = function () { fileState.data = String(fr.result || "").split(",")[1] || ""; }; fr.readAsDataURL(f);
+      });
+      var msg = h("div", { class: "warn", style: "display:none;margin-top:8px" });
+      body.appendChild(h("div", { class: "hint", text: "Gia hạn giấy phép cho: " + co.name + " (MST: " + (co.mst || "—") + ")." }));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã yêu cầu gia hạn" }), wire, h("div", { class: "bar", style: "margin-top:6px" }, [btn("Sao chép mã", "", function () { wire.select(); try { document.execCommand("copy"); toast("Đã sao chép"); } catch (e) {} })])]));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã phản hồi HAKA4 *" }), respInp]));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "File .haksetup gia hạn *" }), filePick]));
+      body.appendChild(msg);
+      modal("Gia hạn giấy phép — " + co.name, body, function (close) {
+        var okBtn = btn("Xác nhận gia hạn", "pri", function () {
+          msg.style.display = "none";
+          if (!respInp.value.trim() || !fileState.data) { msg.textContent = "⚠ Nhập mã HAKA4 và chọn file .haksetup"; msg.style.display = ""; return; }
+          window.hakCompany.applyRenew(co.id, respInp.value, fileState.data).then(function (res) {
+            if (!res || !res.ok) { msg.textContent = "⚠ " + ((res && res.error) || "Không gia hạn được"); msg.style.display = ""; return; }
+            close();
+            toast("Đã gia hạn giấy phép cho " + co.name);
+            if (onDone) onDone(); else render();
+          });
+        });
+        return [btn("Hủy", "ghost", close), okBtn];
+      });
+    });
+  }
+
+  function openAttachExistingModal(onDone) {
+    if (!window.hakCompany || !window.hakCompany.attachExisting) return;
+    ensureInstallAdmin(function () {
+      window.hakCompany.requestCreateLicense(true).then(function (reqRes) {
+        if (!reqRes || !reqRes.ok) { alert((reqRes && reqRes.error) || "Không tạo được mã yêu cầu"); return; }
+        var body = h("div"), dirState = { dir: "" }, dirLabel = h("span", { class: "hint", text: "(chưa chọn thư mục)" });
+        var wire = h("textarea", { class: "i", readonly: "readonly", rows: "3", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: reqRes.wire || "" });
+        wire.value = reqRes.wire || "";
+        var respInp = h("input", { class: "i", style: "width:100%", placeholder: "Dán mã phản hồi HAKA4…" });
+        var filePick = h("input", { type: "file", accept: ".haksetup" });
+        var fileState = { data: "" };
+        filePick.addEventListener("change", function () { fileState.data = ""; var f = filePick.files[0]; if (!f) return; var fr = new FileReader(); fr.onload = function () { fileState.data = String(fr.result || "").split(",")[1] || ""; }; fr.readAsDataURL(f); });
+        var msg = h("div", { class: "warn", style: "display:none;margin-top:8px" });
+        body.appendChild(h("div", { class: "hint", text: "Chọn thư mục đang chứa data.sqlite hoặc data.json của công ty và nạp giấy phép .haksetup tương ứng để gắn vào danh sách công ty." }));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Thư mục dữ liệu có sẵn *" }), h("div", { class: "bar", style: "margin:0;gap:8px" }, [btn("Chọn thư mục…", "", function () { window.hakCompany.pickDir("Chọn thư mục dữ liệu có sẵn").then(function (r) { if (r && r.ok) { dirState.dir = r.dir; dirLabel.textContent = r.dir; } }); }), dirLabel])]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã yêu cầu gửi HAK" }), wire]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã phản hồi HAKA4 *" }), respInp]));
+        body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "File .haksetup *" }), filePick]));
+        body.appendChild(msg);
+        modal("Mở dữ liệu có sẵn", body, function (close) {
+          return [btn("Hủy", "ghost", close), btn("Gắn vào danh sách", "pri", function () {
+            msg.style.display = "none";
+            if (!dirState.dir || !respInp.value.trim() || !fileState.data) { msg.textContent = "⚠ Chọn thư mục, nhập HAKA4 và chọn file .haksetup"; msg.style.display = ""; return; }
+            window.hakCompany.attachExisting(dirState.dir, respInp.value, fileState.data).then(function (r) {
+              if (!r || !r.ok) { msg.textContent = "⚠ " + ((r && r.error) || "Không gắn được dữ liệu"); msg.style.display = ""; return; }
+              close(); toast("Đã thêm " + r.company.name); if (onDone) onDone(); else render();
+            });
+          })];
+        });
+      });
+    });
+  }
+
+  function openTombstoneModal(co, onDone) {
+    ensureInstallAdmin(function () {
+      var body = h("div");
+      var mstInp = h("input", { class: "i", style: "width:100%", placeholder: "Nhập đúng MST: " + (co.mst || "") });
+      var reasonInp = h("input", { class: "i", style: "width:100%", value: "Ngừng sử dụng" });
+      var msg = h("div", { class: "warn", style: "display:none;margin-top:8px" });
+      body.appendChild(h("div", { class: "hint", text: "Gỡ công ty \"" + co.name + "\" khỏi danh sách đang hoạt động. Cơ sở dữ liệu, sao lưu, chứng từ và giấy phép trên đĩa KHÔNG bị xóa." }));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Xác nhận Mã số thuế (" + (co.mst || "—") + ") *" }), mstInp]));
+      body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Lý do" }), reasonInp]));
+      body.appendChild(msg);
+      modal("Gỡ công ty khỏi danh sách", body, function (close) {
+        return [btn("Hủy", "ghost", close), btn("Xác nhận gỡ", "red", function () {
+          msg.style.display = "none";
+          window.hakCompany.tombstone(co.id, reasonInp.value, mstInp.value).then(function (r) {
+            if (!r || !r.ok) { msg.textContent = "⚠ " + ((r && r.error) || "Không gỡ được công ty"); msg.style.display = ""; return; }
+            close(); toast("Đã ngừng sử dụng công ty " + co.name); if (onDone) onDone(); else render();
+          });
+        })];
+      });
+    });
+  }
+
+  var _launcherData = null;
+  function loadLauncherData(force) {
+    if (!window.hakCompany || !window.hakCompany.launcherList) return;
+    if (_launcherData && !force) return;
+    _launcherData = { loading: true };
+    window.hakCompany.launcherList().then(function (res) {
+      _launcherData = res || { ok: false, error: "Không đọc được danh sách công ty" };
+      render();
+    });
+  }
+
+  var _launcherQuery = "";
+  function tabLauncher() {
+    loadLauncherData(false);
+    var wrap = h("div", { style: "max-width:1080px;margin:24px auto;padding:0 16px", "data-launcher": "1" });
+    var topCard = h("div", { class: "card" });
+    var reload = function () { _launcherData = null; loadLauncherData(true); render(); };
+    topCard.appendChild(h("div", { style: "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px" }, [
+      h("div", {}, [
+        h("h3", { text: "🏢 Tính Lương HAK — Chọn công ty làm việc", style: "margin:0" }),
+        h("div", { class: "hint", text: "Chọn công ty để mở trực tiếp, hoặc thêm công ty mới bằng giấy phép HAK." })
+      ]),
+      h("div", { class: "bar", style: "margin:0;gap:8px;flex-wrap:wrap" }, [
+        btn("+ Thêm công ty", "pri", function () { openCreateCompanyModal(reload); }),
+        btn("📂 Mở dữ liệu có sẵn", "", function () { openAttachExistingModal(reload); }),
+        btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }),
+        btn("↻ Làm mới", "ghost", reload),
+        btn("Thoát", "ghost", function () { if (window.hakCompany.quitApp) window.hakCompany.quitApp(); })
+      ])
+    ]));
+    var searchInp = h("input", { type: "search", "data-launcher-search": "1", value: _launcherQuery, placeholder: "Tìm công ty theo tên hoặc MST…", style: "margin-top:10px;max-width:360px", on: { input: function (e) {
+      _launcherQuery = String(e.target.value || "");
+      var pos = e.target.selectionStart;
+      render();
+      var el = document.querySelector("[data-launcher-search='1']");
+      if (el) { el.focus(); try { if (typeof pos === "number") el.setSelectionRange(pos, pos); } catch (ex) { /* ignore */ } }
+    } } });
+    topCard.appendChild(searchInp);
+    wrap.appendChild(topCard);
+
+    if (!_launcherData || _launcherData.loading) {
+      wrap.appendChild(h("div", { class: "card" }, [h("div", { class: "hint", text: "Đang tải danh sách công ty…" })]));
+      return wrap;
+    }
+    if (!_launcherData.ok) {
+      wrap.appendChild(h("div", { class: "card" }, [h("div", { class: "warn", text: "⚠ " + (_launcherData.error || "Lỗi nạp danh sách công ty") })]));
+      return wrap;
+    }
+
+    var q = _launcherQuery.trim().toLowerCase();
+    var matchCo = function (c) {
+      if (!q) return true;
+      return String(c.name || "").toLowerCase().indexOf(q) >= 0 || String(c.mst || "").toLowerCase().indexOf(q) >= 0;
+    };
+    var all = (_launcherData.companies || []).filter(matchCo);
+    var active = all.filter(function (c) { return c.status !== "tombstoned"; });
+    var paused = all.filter(function (c) { return c.status === "tombstoned"; });
+    var fmtExp = function (sec) { if (!sec) return "—"; var d = new Date(sec * 1000); return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + "/" + d.getFullYear(); };
+    var fmtIso = function (iso) { if (!iso) return "Chưa mở"; var d = new Date(iso); return isNaN(d.getTime()) ? "—" : ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + "/" + d.getFullYear(); };
+    var modeText = function (m) { return m === "direct" ? "Một người sử dụng" : m === "account" || m === "legacy" ? "Tài khoản đăng nhập" : "Chưa thiết lập"; };
+
+    var c2 = h("div", { class: "card" });
+    c2.appendChild(h("h3", { text: "Công ty đang hoạt động (" + active.length + ")" }));
+    if (!active.length) {
+      c2.appendChild(h("div", { class: "hint", text: q ? "Không tìm thấy công ty phù hợp với từ khóa." : "Chưa có công ty nào đang hoạt động. Bấm \"+ Thêm công ty\" để tạo công ty mới bằng giấy phép HAK." }));
+    } else {
+      var tbl = h("table", { class: "t" }), tb = h("tbody");
+      tbl.appendChild(h("thead", {}, [h("tr", {}, ["Tên công ty", "MST", "Hết hạn", "Còn lại", "Giấy phép", "Chế độ", "Lần mở gần nhất", "Dữ liệu", "Thao tác"].map(function (x) { return h("th", { text: x }); }))]));
+      active.forEach(function (co) {
+        var lic = co.license || {};
+        var licStatus = lic.ok ? (lic.threshold > 0 ? "Sắp hết hạn (" + lic.daysLeft + " ngày)" : "Còn hạn") : (lic.message || "Hết hạn / Chưa kích hoạt");
+        var licCls = lic.ok ? (lic.threshold > 0 ? "warn" : "ok") : "warn";
+        var nameEl = h("td", { class: "t" }, [
+          h("b", { text: co.name }),
+          co.isLastActive ? h("span", { class: "ok", style: "margin-left:6px;font-size:11px;padding:2px 6px", text: "Gần nhất" }) : null
+        ]);
+        var bar = h("div", { class: "bar", style: "margin:0;gap:6px;flex-wrap:wrap" }, [
+          btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
+          co.dirMissing ? btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }) : null,
+          btn("Gia hạn", "", function () { openRenewCompanyModal(co, reload); }),
+          btn("Gỡ", "ghost", function () { openTombstoneModal(co, reload); })
+        ]);
+        tb.appendChild(h("tr", { "data-launcher-co": co.id, style: co.isLastActive ? "background:rgba(37,99,235,0.06)" : "" }, [
+          nameEl,
+          h("td", { class: "t", text: co.mst || "—" }),
+          h("td", { class: "t", text: fmtExp(lic.expiresAt) }),
+          h("td", { class: "t", text: lic.ok ? (lic.daysLeft + " ngày") : "0 ngày" }),
+          h("td", { class: "t" }, [h("span", { class: licCls, style: "padding:2px 6px;display:inline-block", text: licStatus })]),
+          h("td", { class: "t", text: modeText(co.accessMode) }),
+          h("td", { class: "t", text: fmtIso(co.lastOpenedAt) }),
+          h("td", { class: "t" }, [h("span", { class: co.dirMissing ? "warn" : "ok", style: "padding:2px 6px;display:inline-block", text: co.dirMissing ? "Thiếu thư mục" : "Sẵn sàng" })]),
+          h("td", { class: "t" }, [bar])
+        ]));
+      });
+      tbl.appendChild(tb);
+      c2.appendChild(h("div", { class: "tw" }, [tbl]));
+    }
+    wrap.appendChild(c2);
+
+    if (paused.length) {
+      var c3 = h("div", { class: "card" });
+      c3.appendChild(h("h3", { text: "Công ty đã ngừng sử dụng (" + paused.length + ")" }));
+      var tbl3 = h("table", { class: "t" }), tb3 = h("tbody");
+      tbl3.appendChild(h("thead", {}, [h("tr", {}, ["Tên công ty", "MST", "Lý do", "Thao tác"].map(function (x) { return h("th", { text: x }); }))]));
+      paused.forEach(function (co) {
+        tb3.appendChild(h("tr", {}, [
+          h("td", { class: "t", text: co.name }),
+          h("td", { class: "t", text: co.mst || "—" }),
+          h("td", { class: "t", text: co.tombstoneReason || "Ngừng sử dụng" }),
+          h("td", { class: "t" }, [btn("Đăng ký lại", "", function () {
+            ensureInstallAdmin(function () {
+              window.hakCompany.reattach(co.id).then(function (r) {
+                if (!r || !r.ok) alert((r && r.error) || "Không đăng ký lại được");
+                else { toast("Đã khôi phục công ty " + co.name); reload(); }
+              });
+            });
+          })])
+        ]));
+      });
+      tbl3.appendChild(tb3);
+      c3.appendChild(h("div", { class: "tw" }, [tbl3]));
+      wrap.appendChild(c3);
+    }
+    return wrap;
+  }
+
+  function companySwitcherBox() {
+    if (!window.hakCompany) return null;
+    var all = window.hakCompany.list() || [];
+    var active = all.filter(function (c) { return c.status !== "tombstoned"; });
+    var cur = window.hakCompany.current() || {};
+    var curId = cur.companyId || "";
+    var box = h("div", { class: "fld", style: "margin:0 0 12px;padding:10px;border:1px solid var(--bd,#d8e0ea);border-radius:8px;background:var(--bg2,#f8fafc)", "data-company-switcher": "1" });
+    box.appendChild(h("label", { text: "Công ty làm việc", style: "font-weight:600;margin-bottom:6px;display:block" }));
+    var row = h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" });
+    var sel = h("select", { class: "i", style: "flex:1;min-width:180px", "data-company-select": "1" });
+    if (cur.isLegacySingleCompany && !active.some(function (c) { return c.id === curId; })) {
+      var curLabel = (congTy()["Tên công ty"] || "Công ty mặc định") + (congTy()["Mã số thuế"] ? " (" + congTy()["Mã số thuế"] + ")" : "");
+      sel.appendChild(h("option", { value: curId || "default-legacy", text: curLabel }));
+    }
+    active.forEach(function (c) {
+      var opt = h("option", { value: c.id, text: c.name + (c.mst ? " (" + c.mst + ")" : "") });
+      if (c.id === curId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    if (!sel.options.length) sel.appendChild(h("option", { value: "", text: congTy()["Tên công ty"] || "(Chưa tạo công ty)" }));
+    sel.addEventListener("change", function () {
+      var nextId = sel.value;
+      if (!nextId || nextId === curId) return;
+      switchCompanySafe(nextId);
+    });
+    row.appendChild(sel);
+    row.appendChild(btn("+ Tạo công ty", "", function () { openCreateCompanyModal(); }));
+    box.appendChild(row);
+    return box;
+  }
+  function tabChuyenCongTy() {
+    var wrap = h("div");
+    if (!window.hakCompany) {
+      wrap.appendChild(h("div", { class: "card" }, [h("h3", { text: "🏢 Chuyển công ty" }), h("div", { class: "hint", text: "Chức năng quản lý nhiều công ty chỉ khả dụng trên bản cài đặt máy tính (.exe)." })]));
+      return wrap;
+    }
+    var cur = window.hakCompany.current() || {};
+    var all = window.hakCompany.list() || [];
+    var active = all.filter(function (c) { return c.status !== "tombstoned"; });
+    var paused = all.filter(function (c) { return c.status === "tombstoned"; });
+    var c1 = h("div", { class: "card", "data-company-manager": "1" });
+    c1.appendChild(h("h3", { text: "🏢 Công ty đang mở" }));
+    c1.appendChild(h("div", { class: "ok", html: "<b>" + esc(congTy()["Tên công ty"] || cur.name || "Công ty mặc định") + "</b>" + ((congTy()["Mã số thuế"] || cur.mst) ? " · MST: <code>" + esc(congTy()["Mã số thuế"] || cur.mst) + "</code>" : "") + "<br>Thư mục dữ liệu: <code>" + esc(cur.profileDir || "") + "</code>" }));
+    c1.appendChild(h("div", { class: "bar", style: "margin-top:10px;gap:8px" }, [
+      btn("Về màn hình Launcher (chọn công ty khác)", "pri", function () { switchCompanySafe(""); }),
+      btn("+ Tạo công ty mới", "", function () { openCreateCompanyModal(); })
+    ]));
+    wrap.appendChild(c1);
+
+    var c2 = h("div", { class: "card" });
+    c2.appendChild(h("h3", { text: "Danh sách công ty (" + active.length + " đang hoạt động)" }));
+    if (!active.length) {
+      c2.appendChild(h("div", { class: "hint", text: "Hiện đang dùng dữ liệu đơn công ty. Bấm \"+ Tạo công ty mới\" ở trên để thêm công ty thứ 2 (dữ liệu công ty hiện tại vẫn được giữ nguyên)." }));
+    } else {
+      var tbl = h("table", { class: "t" }), tb = h("tbody");
+      tbl.appendChild(h("thead", {}, [h("tr", {}, ["Tên công ty", "Mã số thuế", "Trạng thái", "Thao tác"].map(function (x) { return h("th", { text: x }); }))]));
+      active.forEach(function (co) {
+        var isCur = co.id === cur.companyId;
+        var acts = h("td", { class: "t" });
+        var bar = h("div", { class: "bar", style: "margin:0;gap:6px" });
+        if (!isCur) {
+          bar.appendChild(btn("Chuyển sang công ty này", "pri", function () { switchCompanySafe(co.id); }));
+          bar.appendChild(btn("Gỡ", "ghost", function () { openTombstoneModal(co); }));
+        } else {
+          bar.appendChild(h("span", { class: "ok", style: "padding:4px 8px", text: "Đang mở" }));
+        }
+        acts.appendChild(bar);
+        tb.appendChild(h("tr", {}, [h("td", { class: "t", text: co.name }), h("td", { class: "t", text: co.mst || "—" }), h("td", { class: "t", text: isCur ? "Đang mở" : "Hoạt động" }), acts]));
+      });
+      tbl.appendChild(tb);
+      c2.appendChild(h("div", { class: "tw" }, [tbl]));
+    }
+    wrap.appendChild(c2);
+
+    if (paused.length) {
+      var c3 = h("div", { class: "card" });
+      c3.appendChild(h("h3", { text: "Công ty đã ngừng sử dụng (" + paused.length + ")" }));
+      var tbl3 = h("table", { class: "t" }), tb3 = h("tbody");
+      tbl3.appendChild(h("thead", {}, [h("tr", {}, ["Tên công ty", "Mã số thuế", "Thao tác"].map(function (x) { return h("th", { text: x }); }))]));
+      paused.forEach(function (co) {
+        var bar3 = h("div", { class: "bar", style: "margin:0" });
+        bar3.appendChild(btn("Đăng ký lại", "", function () {
+          ensureInstallAdmin(function () {
+            window.hakCompany.reattach(co.id).then(function (r) {
+              if (!r || !r.ok) alert((r && r.error) || "Không khôi phục được");
+              else { toast("Đã khôi phục công ty " + co.name); render(); }
+            });
+          });
+        }));
+        tb3.appendChild(h("tr", {}, [h("td", { class: "t", text: co.name }), h("td", { class: "t", text: co.mst || "—" }), h("td", { class: "t" }, [bar3])]));
+      });
+      tbl3.appendChild(tb3);
+      c3.appendChild(h("div", { class: "tw" }, [tbl3]));
+      wrap.appendChild(c3);
+    }
+    return wrap;
+  }
+
   function cardAudit() {
     var c = h("div", { class: "card" }), list = (db.auditlog || []).slice().reverse();
     c.appendChild(h("h3", { text: "🕘 Nhật ký thao tác" }));
@@ -3605,19 +4079,34 @@
     bar.appendChild(h("label", { class: "reason-lbl", text: "Lý do thay đổi" })); bar.appendChild(inReason); box.appendChild(bar);
     var rows = db.dm_congthuc.filter(function (r) { return (r["Loại"] || "") === loai; }).slice().sort(function (a, b) { var ca = String(a["Mã công thức"] || ""), cb = String(b["Mã công thức"] || ""); return ca < cb ? -1 : ca > cb ? 1 : (+b["Phiên bản"] || 1) - (+a["Phiên bản"] || 1); });
     if (!rows.length) { box.appendChild(h("div", { class: "empty", text: "Chưa có công thức " + noun + " nào do bạn tạo. Công thức có sẵn của hệ thống vẫn dùng được khi chọn ở Danh mục." })); return box; }
+    var selKey = st["ctSel_" + loai] || ((rows[0]["Mã công thức"] || "") + "#" + (rows[0]["Phiên bản"] || 1));
+    var selRow = rows.filter(function (r) { return ((r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1)) === selKey; })[0] || rows[0];
+    st["ctSel_" + loai] = (selRow["Mã công thức"] || "") + "#" + (selRow["Phiên bản"] || 1);
+    var topBar = h("div", { class: "bar", style: "margin:6px 0 10px;gap:6px;flex-wrap:wrap;padding:8px 10px;background:var(--bg2,#f8fafc);border:1px solid var(--line,#d8e0ea);border-radius:8px", "data-ct-top-actions": loai });
+    topBar.appendChild(h("span", { class: "hint", style: "margin-right:6px", html: "Đang chọn: <b>" + esc(selRow["Mã công thức"] || "") + " v" + (selRow["Phiên bản"] || 1) + "</b> (" + esc(selRow["Trạng thái"] || "Nháp") + ")" }));
+    var selTt = selRow["Trạng thái"] || "Nháp";
+    if (selTt === "Nháp" && can("dm.edit")) topBar.appendChild(btn("Sửa nháp", "", function () { ctSuaNhap(selRow); }));
+    FAP.actionsFor(selRow, ctFenv()).forEach(function (to) { topBar.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(selRow, to); })); });
+    if (can("dm.edit")) topBar.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(selRow); }));
+    if (can("dm.edit") && selTt !== "Hiệu lực" && selTt !== "Ngừng") topBar.appendChild(btn("Xóa", "red ghost", function () { ctXoa(selRow); }, "Chỉ xóa được bản chưa áp dụng (Nháp / Chờ duyệt / Đã duyệt)"));
+    box.appendChild(topBar);
     var t = h("table", { "data-ct-lib-table": loai });
     t.appendChild(h("tr", {}, ["Mã công thức", "Phiên bản", "Tên công thức", "Biểu thức", "Trạng thái", "Hiệu lực từ", "Hiệu lực đến", "Người lập", "Người duyệt", "Thao tác"].map(function (x) { return h("th", { text: x }); })));
     rows.forEach(function (r) {
-      var acts = h("td", { class: "t", style: "white-space:normal;min-width:260px" }), tt = r["Trạng thái"] || "Nháp";
-      if (tt === "Nháp" && can("dm.edit")) acts.appendChild(btn("Sửa nháp", "", function () { ctSuaNhap(r); }));
-      FAP.actionsFor(r, ctFenv()).forEach(function (to) { acts.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
-      if (can("dm.edit")) acts.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
-      if (can("dm.edit") && tt !== "Hiệu lực" && tt !== "Ngừng") acts.appendChild(btn("Xóa", "red ghost", function () { ctXoa(r); }, "Chỉ xóa được bản chưa áp dụng (Nháp / Chờ duyệt / Đã duyệt)")).setAttribute("data-ct-del", "1");
-      t.appendChild(h("tr", { "data-ct-ver": (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1) }, [
-        h("td", { class: "t", html: "<b>" + esc(r["Mã công thức"] || "") + "</b>" }), h("td", { class: "t", text: "v" + (r["Phiên bản"] || 1) }), h("td", { class: "t", text: r["Tên công thức"] || "" }),
-        h("td", { class: "t", style: "font-family:monospace;max-width:340px;word-break:break-all", text: r["Biểu thức"] || "" }),
+      var rKey = (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1);
+      var acts = h("td", { class: "t", style: "white-space:normal;min-width:240px" }), tt = r["Trạng thái"] || "Nháp";
+      var actWrap = h("div", { style: "display:flex;flex-wrap:wrap;gap:4px" });
+      if (tt === "Nháp" && can("dm.edit")) actWrap.appendChild(btn("Sửa nháp", "", function () { ctSuaNhap(r); }));
+      FAP.actionsFor(r, ctFenv()).forEach(function (to) { actWrap.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
+      if (can("dm.edit")) actWrap.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
+      if (can("dm.edit") && tt !== "Hiệu lực" && tt !== "Ngừng") actWrap.appendChild(btn("Xóa", "red ghost", function () { ctXoa(r); }, "Chỉ xóa được bản chưa áp dụng (Nháp / Chờ duyệt / Đã duyệt)")).setAttribute("data-ct-del", "1");
+      acts.appendChild(actWrap);
+      var tr = h("tr", { "data-ct-ver": rKey, class: "click" + (rKey === st["ctSel_" + loai] ? " sel" : ""), style: rKey === st["ctSel_" + loai] ? "background:var(--brandSoft,#eef3e8)" : "", on: { click: function (ev) { if (ev.target && ev.target.closest && ev.target.closest("button")) return; st["ctSel_" + loai] = rKey; render(); } } }, [
+        h("td", { class: "t", html: "<b>" + esc(r["Mã công thức"] || "") + "</b>" }), h("td", { class: "t", text: "v" + (r["Phiên bản"] || 1) }), h("td", { class: "t", style: "white-space:normal;min-width:140px", text: r["Tên công thức"] || "" }),
+        h("td", { class: "t", style: "font-family:monospace;white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:220px;max-width:340px", text: r["Biểu thức"] || "" }),
         h("td", { class: "t", html: "<span class='tag " + (tt === "Hiệu lực" ? "on" : "off") + "'>" + esc(tt) + "</span>" }),
-        h("td", { class: "t", text: r["Hiệu lực từ"] || "" }), h("td", { class: "t", text: r["Hiệu lực đến"] || "" }), h("td", { class: "t", text: r["Người lập"] || "" }), h("td", { class: "t", text: r["Người duyệt"] || "" }), acts]));
+        h("td", { class: "t", text: r["Hiệu lực từ"] || "" }), h("td", { class: "t", text: r["Hiệu lực đến"] || "" }), h("td", { class: "t", text: r["Người lập"] || "" }), h("td", { class: "t", text: r["Người duyệt"] || "" }), acts]);
+      t.appendChild(tr);
     });
     box.appendChild(h("div", { class: "tw" }, [t]));
     box.appendChild(h("div", { class: "hint", text: "Quy trình: Nháp → Gửi duyệt → Duyệt (người khác người lập) → Kích hoạt. Bản đã gửi duyệt trở đi không sửa nội dung — dùng “Sao chép bản mới”. Nhật ký chi tiết ở tab “Lịch sử phiên bản”." }));
@@ -3649,12 +4138,14 @@
     var t = h("table");
     t.appendChild(h("tr", {}, ["Phiên bản", "Hiệu lực từ", "Hiệu lực đến", "Trạng thái", "Công ty", "Biểu thức", "Người lập", "Người duyệt", "Kích hoạt", "Thao tác"].map(function (x) { return h("th", { text: x }); })));
     vers.forEach(function (r) {
-      var acts = h("td", { class: "t" });
-      FAP.actionsFor(r, ctFenv()).forEach(function (to) { acts.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
-      if (can("dm.edit")) acts.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
+      var acts = h("td", { class: "t", style: "white-space:normal;min-width:220px" });
+      var actWrap = h("div", { style: "display:flex;flex-wrap:wrap;gap:4px" });
+      FAP.actionsFor(r, ctFenv()).forEach(function (to) { actWrap.appendChild(btn(CT_LBL[to], to === "Hiệu lực" ? "pri" : "", function () { ctChuyen(r, to); })); });
+      if (can("dm.edit")) actWrap.appendChild(btn("⎘ Sao chép bản mới", "", function () { ctSaoChep(r); }));
+      acts.appendChild(actWrap);
       t.appendChild(h("tr", { "data-ct-ver": (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1) }, [h("td", { class: "t", text: "v" + (r["Phiên bản"] || 1) }), h("td", { class: "t", text: r["Hiệu lực từ"] || "" }), h("td", { class: "t", text: r["Hiệu lực đến"] || "" }),
         h("td", { class: "t", html: "<span class='tag " + (r["Trạng thái"] === "Hiệu lực" ? "on" : "off") + "'>" + esc(r["Trạng thái"] || "Nháp") + "</span>" }),
-        h("td", { class: "t", text: r["Công ty"] || "(mọi công ty)" }), h("td", { class: "t", style: "font-family:monospace", text: r["Biểu thức"] || "" }),
+        h("td", { class: "t", text: r["Công ty"] || "(mọi công ty)" }), h("td", { class: "t", style: "font-family:monospace;white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:220px;max-width:340px", text: r["Biểu thức"] || "" }),
         h("td", { class: "t", text: (r["Người lập"] || "") + (r["Ngày lập"] ? " · " + fmtTime(r["Ngày lập"]) : "") }),
         h("td", { class: "t", text: (r["Người duyệt"] || "") + (r["Thời điểm duyệt"] ? " · " + fmtTime(r["Thời điểm duyệt"]) : "") }),
         h("td", { class: "t", text: (r["Người kích hoạt"] || "") + (r["Thời điểm kích hoạt"] ? " · " + fmtTime(r["Thời điểm kích hoạt"]) : "") + (r["Lý do thay đổi"] ? " — " + r["Lý do thay đổi"] : "") }), acts]));
@@ -7221,9 +7712,16 @@
     return panel;
   }
   function setupAdminScreen() {
-    if (st.setupMode === "restore") return restoreFirstRunScreen();
+    var box = typeof companySwitcherBox === "function" ? companySwitcherBox() : null;
+    if (st.setupMode === "restore") {
+      var rscr = restoreFirstRunScreen();
+      if (box && rscr.firstChild) rscr.firstChild.insertBefore(box, rscr.firstChild.children[1] || null);
+      return rscr;
+    }
     var scr = store && store.configureAccess ? desktopSetupScreen() : setupAdminForm();
-    var card = scr.firstChild; card.insertBefore(setupChooser("new"), card.children[1] || null);
+    var card = scr.firstChild;
+    card.insertBefore(setupChooser("new"), card.children[1] || null);
+    if (box) card.insertBefore(box, card.children[1] || null);
     return scr;
   }
   function setupAdminForm() {
@@ -7264,7 +7762,7 @@
     return true;
   }
   function loginScreen() {
-    return authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
+    var scr = authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
       if (store && store.login) {
         var r = store.login(v.u.trim(), v.p);
         if (!r || !r.ok) throw new Error((r && r.error) || "Sai tên đăng nhập hoặc mật khẩu");
@@ -7291,6 +7789,9 @@
         render();
       });
     }, [btn("Quên mật khẩu Admin…", "ghost", function () { st.authView = "recover"; render(); })].concat(window.hakReset ? [btn("Quên mật khẩu quản trị (HAK phục hồi)…", "ghost", openHakReset)] : []));
+    var box = typeof companySwitcherBox === "function" ? companySwitcherBox() : null;
+    if (box && scr.firstChild) scr.firstChild.insertBefore(box, scr.firstChild.children[1] || null);
+    return scr;
   }
   /** Quên mật khẩu quản trị: tạo yêu cầu HAK4 MỚI (main lưu riêng, dùng một lần) rồi mở màn nhập phản hồi của HAK. */
   function openHakReset() {
@@ -7488,7 +7989,7 @@
     ["grp", "Báo cáo khác"], ["rp_pb", "🏢", "Tổng hợp theo phòng ban"], ["baocaoluong", "📈", "Báo cáo lương khác"], ["baocao", "📊", "Báo cáo nhân sự"],
     ["grp", "Báo cáo nghiệp vụ"], ["rp_ns", "👥", "Danh sách nhân sự"], ["rp_th", "🎁", "Bảng kê thưởng / trừ"], ["rp_tu", "💵", "Bảng kê tạm ứng"], ["rp_com", "🍚", "Tổng hợp suất cơm"],
     ["grp", "Danh mục"], ["dm", "📚", "Danh mục"],
-    ["grp", "Cài đặt"], ["appearance", "🏖", "Giao diện"], ["access", "🔑", "Chế độ đăng nhập"], ["caidat", "🛠", "Công thức & phương pháp"], ["backup", "⚙", "Công ty & Sao lưu"], ["huongdan", "📖", "Hướng dẫn & Quy chế"]
+    ["grp", "Cài đặt"], ["appearance", "🏖", "Giao diện"], ["access", "🔑", "Chế độ đăng nhập"], ["caidat", "🛠", "Công thức & phương pháp"], ["chuyencongty", "🏢", "Chuyển công ty"], ["backup", "⚙", "Công ty & Sao lưu"], ["huongdan", "📖", "Hướng dẫn & Quy chế"]
   ];
   // Tab nào cần quyền xem nào (kiểm tra cả khi mở bằng trạng thái đã lưu, không chỉ ẩn menu)
   var TAB_PERM = { ocr: "input.edit", ocrlib: "input.view", luong: "payroll.view", bangtinh: "payroll.view", slips: "payroll.view", rp_tonghop: "payroll.view", rp_pb: "payroll.view", rp_tncn: "payroll.view", rp_ctnv: "payroll.view", rp_cttt: "payroll.view", rp_soct: "payroll.view", rp_thanhtoan: "payroll.view", rp_ck: "payroll.view", rp_tm: "payroll.view", kyluong: "payroll.view", baocaoluong: "payroll.view", doichieu: "payroll.view", nhansu: "hr.view", nv: "hr.view", baocao: "report.view", nvns: "hr.view", capphat: "hr.view", caidat: "payroll.view", ktbl: "payroll.view" };
@@ -7502,7 +8003,7 @@
     if (S[t]) return can("input.view");
     return TAB_PERM[t] ? can(TAB_PERM[t]) : true;
   }
-  var TITLES = { access: "Chế độ đăng nhập", appearance: "Giao diện", nvns: "Nghiệp vụ nhân sự", capphat: "Cấp phát sữa phúc lợi và bảo hộ lao động", ktbl: "Kiểm tra bảng lương", caidat: "Cài đặt — Công thức & phương pháp tính lương", ocr: "Đọc ảnh bảng chấm công / chấm cơm (OCR)", ocrlib: "OCR & Chứng từ — Thư viện mẫu", home: "Tổng quan", luong: "Tính lương", bangtinh: "Bảng tính lương", rp_tonghop: "Bảng tổng hợp lương", rp_pb: "Bảng tổng hợp lương theo phòng ban", rp_tncn: "Báo cáo khấu trừ thuế TNCN", rp_ctnv: "Bảng tổng hợp chi tiết lương toàn bộ nhân viên", rp_thanhtoan: "Bảng thanh toán lương", rp_cttt: "Chi tiết thanh toán", rp_soct: "Sổ chứng từ thanh toán", rp_ck: "Bảng kê chuyển khoản", rp_tm: "Bảng thanh toán lương tiền mặt", slips: "Phiếu lương chi tiết", dm: "Danh mục", backup: "Công ty & Sao lưu", nhansu: "Nhân sự", nv: "Hồ sơ nhân viên", baocao: "Báo cáo nhân sự", rp_ns: "Danh sách nhân sự", rp_sl: "Bảng kê phiếu cân sản lượng", rp_bd: "Bảng kê Ban dăm xuất hàng", rp_th: "Bảng kê thưởng / trừ", rp_tu: "Bảng kê tạm ứng lương", rp_com: "Tổng hợp suất cơm", kyluong: "Kỳ lương đã chốt", baocaoluong: "Báo cáo lương", doichieu: "Đối chiếu lương Power Query", huongdan: "Hướng dẫn & Quy chế lương" };
+  var TITLES = { access: "Chế độ đăng nhập", appearance: "Giao diện", chuyencongty: "Chuyển công ty", nvns: "Nghiệp vụ nhân sự", capphat: "Cấp phát sữa phúc lợi và bảo hộ lao động", ktbl: "Kiểm tra bảng lương", caidat: "Cài đặt — Công thức & phương pháp tính lương", ocr: "Đọc ảnh bảng chấm công / chấm cơm (OCR)", ocrlib: "OCR & Chứng từ — Thư viện mẫu", home: "Tổng quan", luong: "Tính lương", bangtinh: "Bảng tính lương", rp_tonghop: "Bảng tổng hợp lương", rp_pb: "Bảng tổng hợp lương theo phòng ban", rp_tncn: "Báo cáo khấu trừ thuế TNCN", rp_ctnv: "Bảng tổng hợp chi tiết lương toàn bộ nhân viên", rp_thanhtoan: "Bảng thanh toán lương", rp_cttt: "Chi tiết thanh toán", rp_soct: "Sổ chứng từ thanh toán", rp_ck: "Bảng kê chuyển khoản", rp_tm: "Bảng thanh toán lương tiền mặt", slips: "Phiếu lương chi tiết", dm: "Danh mục", backup: "Công ty & Sao lưu", nhansu: "Nhân sự", nv: "Hồ sơ nhân viên", baocao: "Báo cáo nhân sự", rp_ns: "Danh sách nhân sự", rp_sl: "Bảng kê phiếu cân sản lượng", rp_bd: "Bảng kê Ban dăm xuất hàng", rp_th: "Bảng kê thưởng / trừ", rp_tu: "Bảng kê tạm ứng lương", rp_com: "Tổng hợp suất cơm", kyluong: "Kỳ lương đã chốt", baocaoluong: "Báo cáo lương", doichieu: "Đối chiếu lương Power Query", huongdan: "Hướng dẫn & Quy chế lương" };
   function updateNav() { document.querySelectorAll("#nav button[data-k]").forEach(function (b) { var k = b.getAttribute("data-k"), n = $(".n", b); if (n && ALL[k]) n.textContent = countOf(k); }); }
   function periodBox() {
     var m = h("select"), y = h("input", { class: "i", type: "number", style: "width:80px", value: st.nam });
@@ -7719,6 +8220,14 @@
   function renderInner() {
     renderFromNav = navSwitch; navSwitch = false;
     applySkin(curSkin()); applyTheme(curTheme());
+    if (typeof window !== "undefined" && window.location && /[?&]mode=launcher(?:&|$)/.test(window.location.search || "") && typeof tabLauncher === "function") {
+      shellState = null;
+      $("#nav").innerHTML = "";
+      var tl = $("#top"); tl.innerHTML = ""; tl.appendChild(h("h2", { text: "Chọn công ty" }));
+      var ml = $("#main"); ml.innerHTML = ""; ml.appendChild(tabLauncher());
+      sideFoot("Chế độ đa công ty");
+      return;
+    }
     if (loadError) { shellState = null; $("#nav").innerHTML = ""; $("#top").innerHTML = "<h2>Khôi phục dữ liệu</h2>"; var mm = $("#main"); mm.innerHTML = ""; mm.appendChild(recoveryScreen()); return; }
     if (!session) {
       shellState = null;
@@ -7792,6 +8301,7 @@
     top.appendChild(h("button", { class: "topbtn srch", type: "button", "aria-label": "Tìm kiếm", title: "Tìm nhanh màn hình, nhân viên, báo cáo (Ctrl+K)", on: { click: quickSearch } }, ["🔍 Tìm kiếm", h("kbd", { text: "Ctrl K" })]));
     if (needPeriodBox()) top.appendChild(periodBox());
     if (FILES) top.appendChild(h("button", { class: "topbtn", type: "button", "data-files": "1", title: "Xem / mở các file Excel, báo cáo đã tải", "aria-label": "File đã tải", on: { click: filesDrawer } }, ["📂", h("span", { class: "lbl", text: " File đã tải" })])); // 005B-UI001: chữ ẩn khi hẹp, giữ biểu tượng
+    if (window.hakCompany) top.appendChild(h("button", { class: "topbtn", type: "button", "data-switch-company": "1", title: "Chuyển công ty / Tạo công ty mới", "aria-label": "Chuyển công ty", on: { click: function () { if (!leaveOk()) return; st.tab = "chuyencongty"; saveUi(); render(); } } }, ["🏢", h("span", { class: "lbl", text: " Đổi công ty" })]));
     var direct = C.accessMode.mode(db) === "direct";
     var roleName = direct ? "Một người sử dụng" : (PERM.ROLES[session.vaiTro] || {}).ten || "vai trò không hợp lệ — liên hệ Admin";
     top.appendChild(h("span", { class: "who", text: roleName, title: session.hoTen + " · " + roleName, "data-user": session.tenDangNhap }));
@@ -7801,6 +8311,7 @@
     shellState = { sig: shellSig(), period: needPeriodBox() };
     } // hết nhánh dựng lại cả khung
     var m = $("#main"); m.innerHTML = ""; refreshNVList();
+    { var li0 = typeof licenseInfo === "function" ? licenseInfo() : null; if (li0 && li0.ok && li0.warningThreshold > 0) m.appendChild(h("div", { class: "warn", "data-license-warning": String(li0.warningThreshold) }, [document.createTextNode("⚠ Giấy phép công ty còn " + li0.daysLeft + " ngày nữa sẽ hết hạn. "), btn("Gia hạn giấy phép", "", function () { st.tab = "backup"; st.slTab = "gp"; saveUi(); render(); })])); }
     if((db._yearArchives||[]).some(function(r){return r.active&&r.year===Number(st.nam);})&&st.tab!=="backup")m.appendChild(h("div",{class:"warn","data-archived-year-notice":"1"},[document.createTextNode("Hồ sơ năm "+st.nam+" đã nằm trong kho riêng. Dữ liệu năm này không được tải vào vùng đang làm. "),btn("Mở kho hồ sơ năm","",function(){st.tab="backup";saveUi();render();})]));
     { var SH = window.HAKUi && window.HAKUi.screenHints, sht = SH ? SH.text(st.tab) : ""; if (sht) m.appendChild(h("div", { class: "hint screen-hint", "data-screen-hint": st.tab, text: sht })); } // Q11: bước của quy trình lương
     if (st.tab === "home") m.appendChild(tabHome());
@@ -7812,6 +8323,7 @@
     else if (st.tab === "ocr") m.appendChild(tabOCR());
     else if (st.tab === "ocrlib") m.appendChild(tabOcrLib());
     else if (st.tab === "backup") m.appendChild(tabSaoLuu());
+    else if (st.tab === "chuyencongty") m.appendChild(tabChuyenCongTy());
     else if (st.tab === "dm") m.appendChild(tabDanhMuc());
     else if (st.tab === "caidat") m.appendChild(tabCaiDat());
     else if (st.tab === "access") m.appendChild(tabAccessMode());

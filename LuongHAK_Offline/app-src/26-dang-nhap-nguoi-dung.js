@@ -117,9 +117,16 @@
     return panel;
   }
   function setupAdminScreen() {
-    if (st.setupMode === "restore") return restoreFirstRunScreen();
+    var box = typeof companySwitcherBox === "function" ? companySwitcherBox() : null;
+    if (st.setupMode === "restore") {
+      var rscr = restoreFirstRunScreen();
+      if (box && rscr.firstChild) rscr.firstChild.insertBefore(box, rscr.firstChild.children[1] || null);
+      return rscr;
+    }
     var scr = store && store.configureAccess ? desktopSetupScreen() : setupAdminForm();
-    var card = scr.firstChild; card.insertBefore(setupChooser("new"), card.children[1] || null);
+    var card = scr.firstChild;
+    card.insertBefore(setupChooser("new"), card.children[1] || null);
+    if (box) card.insertBefore(box, card.children[1] || null);
     return scr;
   }
   function setupAdminForm() {
@@ -160,7 +167,7 @@
     return true;
   }
   function loginScreen() {
-    return authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
+    var scr = authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
       if (store && store.login) {
         var r = store.login(v.u.trim(), v.p);
         if (!r || !r.ok) throw new Error((r && r.error) || "Sai tên đăng nhập hoặc mật khẩu");
@@ -187,6 +194,9 @@
         render();
       });
     }, [btn("Quên mật khẩu Admin…", "ghost", function () { st.authView = "recover"; render(); })].concat(window.hakReset ? [btn("Quên mật khẩu quản trị (HAK phục hồi)…", "ghost", openHakReset)] : []));
+    var box = typeof companySwitcherBox === "function" ? companySwitcherBox() : null;
+    if (box && scr.firstChild) scr.firstChild.insertBefore(box, scr.firstChild.children[1] || null);
+    return scr;
   }
   /** Quên mật khẩu quản trị: tạo yêu cầu HAK4 MỚI (main lưu riêng, dùng một lần) rồi mở màn nhập phản hồi của HAK. */
   function openHakReset() {

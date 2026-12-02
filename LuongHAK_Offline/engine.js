@@ -380,7 +380,7 @@
     list.forEach(function (row) {
       var ma = row["Mã NV"]; if (!ma) return;
       var k = kyChamCong(row); if (!k || k.y !== nam || k.m !== thang) return;
-      var r = res[ma] || (res[ma] = { tongCong: 0, congChuNhat: 0, congTangCa: 0, congLe: 0, congPhep: 0, congCom: 0, congDiChuyen: 0, congTrungChuyen: 0, nhanTheoNgay: {}, nhanBTTheoNgay: {}, congChinhTheoNgay: {}, congBT: 0, congBTTheoNgay: {} });
+      var r = res[ma] || (res[ma] = { tongCong: 0, congChuNhat: 0, congTangCa: 0, congLe: 0, congPhep: 0, congCom: 0, congDiChuyen: 0, congTrungChuyen: 0, nhanTheoNgay: {}, nhanBTTheoNgay: {}, congChinhTheoNgay: {}, congBT: 0, congBTTheoNgay: {}, congLeTheoNgay: {} });
       var ht = String(row["Hình thức công"] || "BT").trim().toUpperCase();
       var laCong = ht !== "CC", laTC = /TC/.test(ht), tong = 0;
       for (var d = 1; d <= 31; d++) {
@@ -410,6 +410,7 @@
           r.congChinhTheoNgay[ten] = (r.congChinhTheoNgay[ten] || 0) + t.soCong;
         }
         if (ht === "BT") { r.congBTTheoNgay[ten] = (r.congBTTheoNgay[ten] || 0) + t.soCong; r.congBT += t.soCong; } // α19: công BT riêng (cơ chế bù kiểu công cụ HAK)
+        if (ht === "CL") { r.congLeTheoNgay[ten] = (r.congLeTheoNgay[ten] || 0) + t.soCong; } // công lễ vẫn tính bù sản lượng
       }
       if (laCong) r.tongCong += tong;
       if (laTC) r.congTangCa += tong;
@@ -546,7 +547,7 @@
         var dm20 = dmLuong[ns["Mã tiền lương 2"]] || null, laSP20 = !!(dm20 && /SP/i.test(dm20["Mã hình thức lương"] || ""));
         var gBD = laSP20 ? money(dm20["Số tiền khoán"]) : money(dmL0["Đơn giá bơm dăm"]);
         var k = ns["Mã PB"] || "", o = toSum[k] || (toSum[k] = { tien: 0, n: 0 });
-        o.tien += (sl.tong[ma] || 0) * money(dmL0["Số tiền khoán"]) + (qc2026 ? 0 : (bd.tong[ma] || 0) * gBD); if (cc[ma] && cc[ma].congBT > 0) o.n++; // Chỉ người có công BT trong kỳ tham gia mẫu số; tiền SL tổ giữ nguyên. 2026 (C4): tiền tổ chỉ tính sản lượng
+        o.tien += (sl.tong[ma] || 0) * money(dmL0["Số tiền khoán"]) + (qc2026 ? 0 : (bd.tong[ma] || 0) * gBD); if (cc[ma] && (cc[ma].congBT + (cc[ma].congLe || 0)) > 0) o.n++; // Chỉ người có công BT/CL trong kỳ tham gia mẫu số; tiền SL tổ giữ nguyên. 2026 (C4): tiền tổ chỉ tính sản lượng
       });
       Object.keys(toSum).forEach(function (k) { binhQuanTo[k] = toSum[k].n ? toSum[k].tien / soNgayThang / toSum[k].n : 0; });
     }
@@ -558,7 +559,7 @@
       if (nghi && new Date(nghi) < dauKy) return;
       var dmT = dmTC[ns["Mã tăng ca"]] || null;
       var isTC5 = dmT && (ns["Mã tăng ca"] === "TC5" || dmT["Loại công thức"] === "TC5");
-      var c = cc[ma] || { tongCong: 0, congChuNhat: 0, congTangCa: 0, congLe: 0, congPhep: 0, congCom: 0, congDiChuyen: 0, congTrungChuyen: 0, nhanTheoNgay: {}, nhanBTTheoNgay: {}, congChinhTheoNgay: {}, congBT: 0, congBTTheoNgay: {} };
+      var c = cc[ma] || { tongCong: 0, congChuNhat: 0, congTangCa: 0, congLe: 0, congPhep: 0, congCom: 0, congDiChuyen: 0, congTrungChuyen: 0, nhanTheoNgay: {}, nhanBTTheoNgay: {}, congChinhTheoNgay: {}, congBT: 0, congBTTheoNgay: {}, congLeTheoNgay: {} };
       var luongTT = money(ns["Lương thỏa thuận"]), luongTTMoi = luongTT, chiaPL = false;
       // Q-22 (R-56): phụ lục mới hiệu lực từ ngày tuNgay trong kỳ, chọn "Từ ngày hiệu lực" → lương thỏa thuận của kỳ =
       // bình quân theo công: (mức cũ × công chính trước ngày + mức mới × công chính từ ngày) / tổng công chính. Không có trường này = như cũ.
@@ -595,7 +596,7 @@
       if (qc2026) {
         if (maTL1 === "SP") {
           var loaiTG = String(dmL ? dmL["Loại công thức"] : "").trim();
-          congTinhTG = loaiTG === "TG_LE_TANGCA" ? (c.congLe || 0) + (c.congTangCa || 0) : (c.congLe || 0) + (c.congPhep || 0);
+          congTinhTG = loaiTG === "TG_LE_TANGCA" ? (c.congLe || 0) + (c.congTangCa || 0) : (c.congPhep || 0);
         } else congTinhTG = c.tongCong - (isTC5 ? c.congTangCa || 0 : 0); // C10: công TC5 (ca vị trí khác) đã trả riêng — không tính lại vào lương TG // 2026: C1 trả đủ công đi làm (không cắt ở công chuẩn)
       }
       var luongTG;
@@ -612,14 +613,18 @@
         luongSL = Math.round(tan * donGiaSL);
         var nguong = num(dmL["ĐK_Bù lương (công tối thiểu)"]), giaBu = money(dmL["Đơn giá bù lương"]);
         if (cheDoBu === "daihiep") {
-          // Mỗi NGÀY có sản lượng: tiền ngày = MAX(tấn ngày × đơn giá, bậc thang(công BT ngày) × mức sàn); bù = tổng phần chênh. Không xét ngưỡng.
+          // Mỗi NGÀY có công BT/CL hoặc có sản lượng: tiền ngày = MAX(tấn ngày × đơn giá, bậc thang(công BT+CL ngày) × mức sàn); ngày không có sản lượng tính SL = 0 và vẫn bù. Không xét ngưỡng.
           if (giaBu > 0) {
-            var snD = sl.ngay[ma] || {}, buF = 0, thieuBT = [];
-            Object.keys(snD).forEach(function (t) {
-              var tanN = snD[t] || 0; if (tanN <= 0) return;
+            var snD = sl.ngay[ma] || {}, buF = 0, thieuBT = [], daySet = Object.create(null);
+            Object.keys(snD).forEach(function (t) { if (snD[t] > 0) daySet[t] = 1; });
+            Object.keys(c.congBTTheoNgay).forEach(function (t) { if (c.congBTTheoNgay[t] > 0) daySet[t] = 1; });
+            Object.keys(c.congLeTheoNgay).forEach(function (t) { if (c.congLeTheoNgay[t] > 0) daySet[t] = 1; });
+            Object.keys(daySet).sort().forEach(function (t) {
+              var tanN = snD[t] || 0;
+              var congBTN = (c.congBTTheoNgay[t] || 0) + (c.congLeTheoNgay[t] || 0);
+              if (tanN <= 0 && congBTN <= 0) return;
               var payN = tanN * donGiaSL, chuNhatN = new Date(nam, thang - 1, +t).getDay() === 0;
-              var congBTN = c.congBTTheoNgay[t] || 0;
-              if (congBTN <= 0) thieuBT.push(t); // có sản lượng nhưng chưa chấm công BT ngày đó — không suy đoán, chỉ cảnh báo
+              if (tanN > 0 && congBTN <= 0) thieuBT.push(t); // có sản lượng nhưng chưa chấm công BT/CL ngày đó — không suy đoán, chỉ cảnh báo
               var th = bacThang(congBTN, chuNhatN) * giaBu;
               if (th > payN) buF += th - payN;
             });
@@ -627,9 +632,9 @@
             luongBu = Math.round(buF);
           }
         } else if (cheDoBu === "to") {
-          // Bình quân tổ < mức sàn → người đủ ngưỡng công (công BT ≥ "Ngưỡng công bù theo tổ") được bù (mức sàn − bình quân tổ) × công BT
-          var bq = binhQuanTo[ns["Mã PB"] || ""] || 0, ngTo = num(dmL["Ngưỡng công bù theo tổ"]);
-          if (giaBu > 0 && c.congBT >= ngTo && c.congBT > 0 && bq < giaBu) luongBu = Math.round((giaBu - bq) * c.congBT);
+          // Bình quân tổ < mức sàn → người đủ ngưỡng công (công BT+CL ≥ "Ngưỡng công bù theo tổ") được bù (mức sàn − bình quân tổ) × (công BT+CL)
+          var bq = binhQuanTo[ns["Mã PB"] || ""] || 0, ngTo = num(dmL["Ngưỡng công bù theo tổ"]), congBuTo = (c.congBT || 0) + (c.congLe || 0);
+          if (giaBu > 0 && congBuTo >= ngTo && congBuTo > 0 && bq < giaBu) luongBu = Math.round((giaBu - bq) * congBuTo);
         } else if (cheDoBu === "ngay") {
           if (nguong > 0 && giaBu > 0) {
             var cn = c.congChinhTheoNgay, sn = sl.ngay[ma] || {};
@@ -927,11 +932,17 @@
       var donGiaSL = money(dmL["Số tiền khoán"]), giaBu = money(dmL["Đơn giá bù lương"]);
       if (donGiaSL <= 0 || giaBu <= 0) return;
       var slChuan = giaBu / donGiaSL; // SL_CHUAN_1_NGAY — luôn tính từ danh mục, không hardcode
-      var c = cc[ma] || { congBTTheoNgay: {} }, snD = sl.ngay[ma] || {};
-      Object.keys(snD).sort().forEach(function (t) {
-        var tanN = snD[t] || 0; if (tanN <= 0) return;
+      var c = cc[ma] || { congBTTheoNgay: {}, congLeTheoNgay: {} }, snD = sl.ngay[ma] || {};
+      var daySet = Object.create(null);
+      Object.keys(snD).forEach(function (t) { if (snD[t] > 0) daySet[t] = 1; });
+      Object.keys(c.congBTTheoNgay || {}).forEach(function (t) { if (c.congBTTheoNgay[t] > 0) daySet[t] = 1; });
+      Object.keys(c.congLeTheoNgay || {}).forEach(function (t) { if (c.congLeTheoNgay[t] > 0) daySet[t] = 1; });
+      Object.keys(daySet).sort().forEach(function (t) {
+        var tanN = snD[t] || 0;
+        var congBTN = (c.congBTTheoNgay && c.congBTTheoNgay[t] || 0) + (c.congLeTheoNgay && c.congLeTheoNgay[t] || 0);
+        if (tanN <= 0 && congBTN <= 0) return;
         var chuNhatN = new Date(nam, thang - 1, +t).getDay() === 0;
-        var congBTN = c.congBTTheoNgay[t] || 0, heSo = bacThang(congBTN, chuNhatN);
+        var heSo = bacThang(congBTN, chuNhatN);
         var slThamChieu = slChuan * heSo, slBu = Math.max(0, slThamChieu - tanN);
         var tienBu = Math.max(0, heSo * giaBu - tanN * donGiaSL); // công thức tương đương — không làm tròn ở bước này
         out.push({

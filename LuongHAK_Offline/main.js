@@ -87,12 +87,26 @@ function registerIpc() {
   // Mọi lệnh bất đồng bộ (ipcMain.handle) cũng phải đúng nguồn (lớp dưới guarded: thêm đăng nhập + quyền)
   const _handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
+  // Kiểm tra giấy phép giữa phiên cho mọi thao tác ghi/xuất/chốt/sao lưu (§17)
+  let _licCache = { at: 0, res: { ok: true } };
+  const licenseWriteBlocked = () => {
+    if (!licenseRuntime || !licenseRuntime.service) return "";
+    const now = Date.now();
+    if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {
+      _licCache = { at: now, res: licenseRuntime.service.status() };
+    }
+    return _licCache.res.ok ? "" : (_licCache.res.message || "Giấy phép không còn hiệu lực — vui lòng gia hạn trước khi ghi hoặc xuất dữ liệu.");
+  };
   // Lệnh nhạy cảm: kiểm nguồn + đăng nhập + quyền trước khi chạy
-  const wl = (fn) => async (e, ...a) => (yearBusy ? {ok:false,error:"Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất"} : fbJob ? { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" } : restorer && restorer.busy() ? { ok: false, error: "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" } : fn(e, ...a)); // khóa ghi trong lúc COMMIT khôi phục
+  const wl = (fn) => async (e, ...a) => {
+    const licErr = licenseWriteBlocked();
+    if (licErr) return { ok: false, error: licErr, licenseBlocked: true };
+    return (yearBusy ? {ok:false,error:"Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất"} : fbJob ? { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" } : restorer && restorer.busy() ? { ok: false, error: "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" } : fn(e, ...a)); // khóa ghi trong lúc COMMIT khôi phục
+  };
   const guardedW = (perm, fn) => guarded(perm, wl(fn)); // lệnh GHI: bị chặn trong lúc COMMIT khôi phục
   const guarded = (perm, fn) => async (e, ...a) => { const d = guard.deny(e, perm); return d ? { ok: false, error: d, problems: [d] } : fn(e, ...a); };
   const syncGuard = (e, perm) => guard.deny(e, perm) || "";
-  const syncWriteBusy = () => (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" : "");
+  const syncWriteBusy = () => (licenseWriteBlocked() || (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" : ""));
   const inRecovery = () => { try { const ld = storage.load(); return !ld || !ld.ok || !!(storage.needsRecovery && storage.needsRecovery()); } catch (err) { return true; } };
   // V9: phiên do TIẾN TRÌNH CHÍNH tạo sau khi tự kiểm mật khẩu với tài khoản trên đĩa; renderer không gửi được danh sách quyền
   ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = guard.login(e, name, pw); });
@@ -128,7 +142,7 @@ function registerIpc() {
     busy: () => syncWriteBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
   ipcMain.on("license-info", (e) => { try { e.returnValue = require("./main/license/info").info({ service: licenseRuntime.service, machine: licenseRuntime.machine, displayName: licenseRuntime.displayName }); } catch (err) { e.returnValue = { ok: false }; } });
   // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): kênh riêng, cần quyền system.admin (main/license/update-ipc.js)
-  require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow() });
+  require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow(), store: () => licenseRuntime.store });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
   // V10.1: main tự xác minh mã khôi phục Admin, cấp phiên khôi phục ngắn hạn (1 tài khoản, 1 lần ghi) — policy chỉ chấp nhận đặt lại Admin khi có phiên này
   ipcMain.on("auth-recover", (e, code, name) => { try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
@@ -610,7 +624,7 @@ function checkStrongBackupPassword(pwd) {
       let sqliteSnapshot = null, sqliteSnapshotError = "", snapTmp = "";
       if (storage.snapshotForPackage) { try { snapTmp = path.join(app.getPath("userData"), "fb-snapshot-" + Date.now() + ".sqlite"); const sn = storage.snapshotForPackage(snapTmp); if (sn.ok) sqliteSnapshot = { file: snapTmp, rev: sn.rev, records: sn.records, schema: sn.schema }; else sqliteSnapshotError = sn.error || "không rõ lý do"; } catch (err) { sqliteSnapshotError = String(err && err.message || err); } }
       dropSnap = () => { if (snapTmp) for (const x of ["", "-wal", "-shm"]) { try { require("fs").rmSync(snapTmp + x, { force: true }); } catch (err) { /* bỏ qua */ } } };
-      fbJob = require("./main/fullbackup-worker").run({ dataText: ld.text, sqliteSnapshot, sqliteSnapshotError, yearArchiveDir:years.root, docsDir: sp.docs, ocrDir: sp.ocrLib, spoolDir: path.join(app.getPath("userData"), "ocr-spool"), destDir: fbDir(), appVersion: app.getVersion(), user: guard.userOf(e), allowPartial: !!(info && info.allowPartial === true),
+      fbJob = require("./main/fullbackup-worker").run({ dataText: ld.text, sqliteSnapshot, sqliteSnapshotError, yearArchiveDir:years.root, docsDir: sp.docs, ocrDir: sp.ocrLib, spoolDir: path.join(app.getPath("userData"), "ocr-spool"), destDir: fbDir(), appVersion: app.getVersion(), user: guard.userOf(e), allowPartial: !!(info && info.allowPartial === true), productId: "com.hakgroup.luongoffline", companyId: (activeCompany && activeCompany.companyId) || "", databaseId: (activeCompany && activeCompany.databaseId) || "",
         restoreConfig: { note: "đường dẫn thư mục là của máy gốc; khi khôi phục sang máy khác dùng thư mục mặc định hoặc chọn lại", customPaths: Object.keys(storage.readSettings()).filter((k) => /Dir$/.test(k)) } },
       (m) => { try { if (!sender.isDestroyed()) sender.send("fb-progress", m); } catch (x) { /* cửa sổ đã đóng */ } });
       const r = await fbJob.promise; fbJob = null; dropSnap();
@@ -771,13 +785,255 @@ function checkStrongBackupPassword(pwd) {
   // Người thực hiện mặc định cho nhật ký thao tác: tài khoản Windows + tên máy (chưa có đăng nhập riêng — Phase phân quyền)
   ipcMain.on("app-user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (err) { u = process.env.USERNAME || process.env.USER || ""; } e.returnValue = { user: u, host: os.hostname() }; });
   // Đa công ty & Install Admin (V3.3 §05, §06, §08, §12, LU-D01)
-  ipcMain.on("company-list", (e) => { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); });
+  registerCompanyIpc({ wl });
+}
+
+const installAdminSessions = new Map();
+const INSTALL_ADMIN_TTL_MS = 15 * 60 * 1000;
+function getInstallAdminSession(e) {
+  const id = e && e.sender ? e.sender.id : 0;
+  const s = installAdminSessions.get(id);
+  if (!s) return null;
+  if (Date.now() > s.expiresAt) { installAdminSessions.delete(id); return null; }
+  s.expiresAt = Date.now() + INSTALL_ADMIN_TTL_MS;
+  return s;
+}
+function requireInstallAdmin(e) {
+  const st = companyRegistry.installAdminStatus();
+  if (st.corrupt) return st.error;
+  if (!st.configured) return "Chưa thiết lập Quản trị bản cài (Install Admin)";
+  const s = getInstallAdminSession(e);
+  if (!s) return "Cần xác thực Quản trị bản cài (Install Admin) để thực hiện thao tác này";
+  return "";
+}
+function peekAccessModeForDir(profileDir) {
+  const fs2 = require("fs");
+  try {
+    const jsonPath = path.join(profileDir, "data.json");
+    if (fs2.existsSync(jsonPath)) {
+      const d = JSON.parse(fs2.readFileSync(jsonPath, "utf8"));
+      return accessMode.mode(d);
+    }
+    const dbPath = path.join(profileDir, "data.sqlite");
+    if (fs2.existsSync(dbPath)) {
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const row = db.prepare("SELECT value FROM kv WHERE key='data'").get();
+        if (row && row.value) return accessMode.mode(JSON.parse(row.value));
+      } finally { db.close(); }
+    }
+  } catch (e) { /* chưa có dữ liệu hoặc chưa thiết lập */ }
+  return "setup";
+}
+function registerCompanyIpc(opts) {
+  const wlFn = (opts && opts.wl) || ((fn) => fn);
+  const fs2 = require("fs");
+  const P = require("./main/license/protocol");
+
+  ipcMain.on("company-list", (e) => { try { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); } catch (err) { e.returnValue = []; } });
   ipcMain.on("company-current", (e) => { e.returnValue = activeCompany; });
-  ipcMain.on("company-install-admin-status", (e) => { e.returnValue = { configured: companyRegistry.hasInstallAdmin() }; });
+  ipcMain.on("company-install-admin-status", (e) => { e.returnValue = companyRegistry.installAdminStatus(); });
+  ipcMain.on("company-install-admin-session", (e) => {
+    const s = getInstallAdminSession(e);
+    e.returnValue = s ? { active: true, username: s.username } : { active: false };
+  });
   ipcMain.on("company-verify-install-admin", (e, u, p) => { e.returnValue = companyRegistry.verifyInstallAdmin(u, p); });
-  ipcMain.handle("company-setup-install-admin", guardedW("system.admin", async (_e, u, p) => companyRegistry.setupInstallAdmin(u, p)));
-  ipcMain.handle("company-create", guardedW("system.admin", async (_e, payload) => companyRegistry.registerCompany(payload || {})));
-  ipcMain.handle("company-switch", guardedW("system.admin", async (_e, targetId, opts) => {
+
+  ipcMain.handle("company-install-admin-setup", async (e, u, p) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const r = companyRegistry.setupInstallAdmin(u, p);
+    if (r && r.ok) {
+      installAdminSessions.set(e.sender.id, { username: r.username, expiresAt: Date.now() + INSTALL_ADMIN_TTL_MS });
+    }
+    return r;
+  });
+  ipcMain.handle("company-install-admin-login", async (e, u, p) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const r = companyRegistry.verifyInstallAdmin(u, p);
+    if (r && r.ok) {
+      installAdminSessions.set(e.sender.id, { username: r.username, expiresAt: Date.now() + INSTALL_ADMIN_TTL_MS });
+    }
+    return r;
+  });
+  ipcMain.handle("company-install-admin-logout", async (e) => {
+    if (e && e.sender) installAdminSessions.delete(e.sender.id);
+    return { ok: true };
+  });
+  ipcMain.handle("company-setup-install-admin", async (e, u, p) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    return companyRegistry.setupInstallAdmin(u, p);
+  });
+
+  ipcMain.handle("company-launcher-list", async (e) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      const list = companyRegistry.listCompanies({ includeTombstoned: true });
+      const activeId = companyRegistry.getActiveCompanyId();
+      const enriched = list.map((co) => {
+        const lic = licenseRuntime ? licenseRuntime.inspectCompanyLicense(co.profileDir, !!co.isLegacyRoot) : { ok: false, reason: "unknown" };
+        const dataRoot = co.dataDir || co.profileDir;
+        const dirMissing = !dataRoot || !fs2.existsSync(dataRoot);
+        const mode = dirMissing ? "unknown" : peekAccessModeForDir(dataRoot);
+        return {
+          id: co.id,
+          name: co.name,
+          mst: co.mst,
+          normalizedMst: co.normalizedMst,
+          status: co.status,
+          tombstoneReason: co.tombstoneReason || "",
+          createdAt: co.createdAt || null,
+          lastOpenedAt: co.lastOpenedAt || null,
+          isLegacyRoot: !!co.isLegacyRoot,
+          isLastActive: co.id === activeId,
+          accessMode: mode,
+          dirMissing,
+          license: lic
+        };
+      });
+      return { ok: true, activeCompanyId: activeId, companies: enriched, installAdmin: companyRegistry.installAdminStatus() };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  });
+
+  // Mở công ty từ Launcher — KHÔNG yêu cầu Install Admin
+  ipcMain.handle("company-open", wlFn(async (_e, targetId) => {
+    const r = companyRegistry.switchCompany(targetId);
+    if (!r || !r.ok) return r;
+    if (storage && storage.close) storage.close();
+    app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")).concat(r.relaunchArgs) });
+    app.exit(0);
+    return r;
+  }));
+
+  // Đổi công ty từ bên trong app: ngừng nhận tác vụ, đợi tác vụ nền/OCR kết thúc, flush + backupOnClose, thu hồi session, quay về Launcher (§13)
+  let switchingCompany = false;
+  ipcMain.handle("company-switch-to-launcher", wlFn(async (e) => {
+    if (switchingCompany) return { ok: false, error: "Đang chuyển công ty — vui lòng chờ." };
+    switchingCompany = true;
+    try {
+      if (ocr && ocr.terminate) await Promise.race([ocr.terminate().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      if (storage && storage.backupOnClose) storage.backupOnClose();
+      if (storage && storage.close) storage.close();
+      guard.logout(e);
+      if (e && e.sender) installAdminSessions.delete(e.sender.id);
+      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")) });
+      app.exit(0);
+      return { ok: true };
+    } catch (err) {
+      switchingCompany = false;
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-pick-dir", async (e, title) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    if (process.env.HAK_PICK_DIR) return { ok: true, dir: process.env.HAK_PICK_DIR };
+    const res = await dialog.showOpenDialog({ title: title || "Chọn thư mục", properties: ["openDirectory", "createDirectory"] });
+    return res.canceled || !res.filePaths[0] ? { ok: false, cancelled: true } : { ok: true, dir: res.filePaths[0] };
+  });
+
+  ipcMain.handle("company-create-license-request", async (e, fresh) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    try { return { ok: true, ...licenseRuntime.requestNewCompany({ fresh: fresh !== false }) }; }
+    catch (err) { return { ok: false, error: "Không tạo được mã yêu cầu: " + String(err && err.message || err) }; }
+  });
+
+  ipcMain.handle("company-create-by-license", wlFn(async (e, response, fileBase64, opts) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    opts = opts || {};
+    try {
+      if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+      if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup do HAK cấp cho công ty mới.");
+      const verified = licenseRuntime.verifyNewCompany(response.replace(/\s+/g, ""), Buffer.from(fileBase64, "base64"));
+      let legacyInfo = null;
+      if (storage && activeCompany && activeCompany.isLegacySingleCompany) {
+        try {
+          const ld = storage.load();
+          const d0 = ld && ld.ok && ld.text ? JSON.parse(ld.text) : null;
+          const c0 = d0 && Array.isArray(d0.congty) && d0.congty[0] ? d0.congty[0] : null;
+          if (c0) legacyInfo = { name: c0["Tên công ty"] || "", mst: c0["Mã số thuế"] || "" };
+        } catch (err) { /* best effort */ }
+      }
+      const reg = companyRegistry.registerCompany({
+        name: verified.profile["Tên công ty"],
+        mst: verified.profile["Mã số thuế"],
+        dataDir: opts.dataDir || "",
+        backupDir: opts.backupDir || "",
+        accessMode: opts.accessMode || "account",
+        legacyInfo
+      });
+      if (!reg || !reg.ok) return reg;
+      verified.commitLicense(path.join(reg.company.profileDir, "license"));
+      companyRegistry.appendAdminAudit("CREATE_COMPANY", { id: reg.company.id, mst: reg.company.normalizedMst, name: reg.company.name });
+      return { ok: true, company: reg.company, expiresAt: verified.expiresAt };
+    } catch (err) {
+      return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không tạo được công ty từ giấy phép: " + String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-renew-request", async (e, companyId, fresh) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      const co = companyRegistry.listCompanies({ includeTombstoned: true }).find((c) => c.id === companyId);
+      if (!co) return { ok: false, error: "Không tìm thấy công ty" };
+      return { ok: true, ...licenseRuntime.requestRenewCompany(co.profileDir, !!co.isLegacyRoot, { fresh: fresh !== false }) };
+    } catch (err) {
+      return { ok: false, error: "Không tạo được mã yêu cầu gia hạn: " + String(err && err.message || err) };
+    }
+  });
+
+  ipcMain.handle("company-renew-apply", wlFn(async (e, companyId, response, fileBase64) => {
+    try {
+      const co = companyRegistry.listCompanies({ includeTombstoned: true }).find((c) => c.id === companyId);
+      if (!co) return { ok: false, error: "Không tìm thấy công ty" };
+      if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+      if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup gia hạn do HAK cấp.");
+      const res = licenseRuntime.renewCompanyLicense(co.profileDir, !!co.isLegacyRoot, co.mst, response.replace(/\s+/g, ""), Buffer.from(fileBase64, "base64"));
+      companyRegistry.appendAdminAudit("RENEW_COMPANY_LICENSE", { id: co.id, mst: co.normalizedMst, expiresAt: res.expiresAt });
+      return res;
+    } catch (err) {
+      return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không gia hạn được giấy phép: " + String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-attach-existing", wlFn(async (e, existingDir, response, fileBase64) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    try {
+      if (!existingDir || !fs2.existsSync(existingDir)) return { ok: false, error: "Thư mục dữ liệu không tồn tại" };
+      const hasSqlite = fs2.existsSync(path.join(existingDir, "data.sqlite"));
+      const hasJson = fs2.existsSync(path.join(existingDir, "data.json"));
+      if (!hasSqlite && !hasJson) return { ok: false, error: "Thư mục không chứa data.sqlite hoặc data.json" };
+      if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+      if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup do HAK cấp.");
+      const verified = licenseRuntime.verifyNewCompany(response.replace(/\s+/g, ""), Buffer.from(fileBase64, "base64"));
+      const reg = companyRegistry.registerCompany({
+        name: verified.profile["Tên công ty"],
+        mst: verified.profile["Mã số thuế"],
+        profileDir: existingDir,
+        accessMode: peekAccessModeForDir(existingDir)
+      });
+      if (!reg || !reg.ok) return reg;
+      verified.commitLicense(path.join(reg.company.profileDir, "license"));
+      companyRegistry.appendAdminAudit("ATTACH_EXISTING_COMPANY", { id: reg.company.id, mst: reg.company.normalizedMst, dir: existingDir });
+      return { ok: true, company: reg.company };
+    } catch (err) {
+      return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không gắn được dữ liệu có sẵn: " + String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-create", wlFn(async (e, payload) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    return companyRegistry.registerCompany(payload || {});
+  }));
+
+  ipcMain.handle("company-switch", wlFn(async (_e, targetId, opts) => {
     const r = companyRegistry.switchCompany(targetId);
     if (r.ok && opts && opts.relaunch) {
       if (storage && storage.close) storage.close();
@@ -786,8 +1042,24 @@ function checkStrongBackupPassword(pwd) {
     }
     return r;
   }));
-  ipcMain.handle("company-tombstone", guardedW("system.admin", async (_e, id, reason) => companyRegistry.tombstoneCompany(id, reason)));
-  ipcMain.handle("company-reattach", guardedW("system.admin", async (_e, id) => companyRegistry.reattachCompany(id)));
+
+  ipcMain.handle("company-tombstone", wlFn(async (e, id, reason, confirmMst) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    const r = companyRegistry.tombstoneCompany(id, reason, { confirmMst });
+    if (r && r.ok) companyRegistry.appendAdminAudit("TOMBSTONE_COMPANY", { id, reason });
+    return r;
+  }));
+
+  ipcMain.handle("company-reattach", wlFn(async (e, id) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    const r = companyRegistry.reattachCompany(id);
+    if (r && r.ok) companyRegistry.appendAdminAudit("REATTACH_COMPANY", { id });
+    return r;
+  }));
+
+  ipcMain.handle("app-quit", async () => { app.quit(); return { ok: true }; });
 }
 
 function createWindow() {
@@ -845,9 +1117,33 @@ app.whenReady().then(() => {
   }
   // Cấp phép offline HAK v4: không mở dữ liệu, IPC hay cửa sổ làm việc khi chưa có giấy phép hợp lệ (kiểm tra lại chữ ký, mã app, mã máy, hạn dùng ở MỖI lần chạy).
   // Setup (NSIS) gọi `--hak-enroll-install` để bắt kích hoạt ngay khi cài; lối mở trực tiếp (shortcut, exe, electron .) vẫn đi qua cùng cổng này.
-  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage }); }
+  const regExists = require("fs").existsSync(path.join(app.getPath("userData"), "companies.json")) || require("fs").existsSync(path.join(app.getPath("userData"), "companies.json.lkg"));
+  if (activeCompany && (activeCompany.corrupt || activeCompany.invalidContext) && !(!requestedCompanyId && regExists)) {
+    dialog.showErrorBox("Lỗi hồ sơ công ty", activeCompany.error || "Ngữ cảnh công ty không hợp lệ");
+    app.exit(1);
+    return;
+  }
+  const activeCoLicDir = (activeCompany && activeCompany.profileDir && !activeCompany.isLegacySingleCompany && (require("fs").existsSync(path.join(activeCompany.profileDir, "license", "license.haklic")) || require("fs").existsSync(path.join(activeCompany.profileDir, "license", "license.hak"))))
+    ? path.join(activeCompany.profileDir, "license")
+    : "";
+  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, licenseDir: activeCoLicDir }); }
   catch (err) { dialog.showErrorBox("Cấp phép HAK", "Không khởi tạo được bộ kiểm tra giấy phép: " + String(err && err.message || err)); app.exit(1); return; }
   if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }
+
+  // Launcher: nếu đã có sổ công ty và không truyền --company-id, hiển thị màn hình chọn công ty (không tự mở công ty gần nhất)
+  if (!requestedCompanyId && !process.env.HAK_NO_LAUNCHER && regExists) {
+    registerCompanyIpc({});
+    const lwin = new BrowserWindow({
+      width: 1200, height: 780, title: "Tính Lương HAK — Chọn công ty", icon: path.join(__dirname, "ui", "icon.png"), backgroundColor: "#f3f6fa",
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js") }
+    });
+    Menu.setApplicationMenu(null);
+    lwin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    lwin.webContents.on("will-navigate", (ev, url) => { if (!url.startsWith("file://")) ev.preventDefault(); });
+    lwin.loadFile(path.join(__dirname, "index.html"), { query: { mode: "launcher" } });
+    return;
+  }
+
   licenseRuntime.ensure().then((gate) => {
     if (!gate.ok) { app.quit(); return; }
     boot();
