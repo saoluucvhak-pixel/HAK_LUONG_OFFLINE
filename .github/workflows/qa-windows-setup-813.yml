@@ -2,7 +2,7 @@ name: QA Windows upgrade gates for build 813
 on:
   push:
     branches: [qa/windows-setup-813]
-    paths: ['.github/workflows/qa-windows-setup-813.yml', 'LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1', 'LuongHAK_Offline/tests/e2e/setup-overlap-813.cjs', 'LuongHAK_Offline/tests/e2e/setup-gui.ps1']
+    paths: ['.github/workflows/qa-windows-setup-813.yml', 'LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1', 'LuongHAK_Offline/tests/e2e/setup-overlap-813.cjs', 'LuongHAK_Offline/tests/e2e/setup-wal-813.cjs', 'LuongHAK_Offline/tests/e2e/setup-gui.ps1']
 permissions:
   actions: read
   contents: read

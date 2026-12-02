@@ -94,11 +94,29 @@ Case 'TC-64-Stable-app-writing-while-Setup-starts' {
 Case 'TC-30-Cancel-GUI-before-install' { Probe-Abort 'cancel' }
 
 Case 'TC-66-LU-24-Real-stable-to-candidate-GUI' {
-  $before = Hash $database
-  Run-Setup 'TC-66-production-2138-to-813' $installDir '' 'update' | Out-Host
-  Check ((InstalledVersion) -match '^2\.1\.41(\.|$)') 'Upgrade did not install candidate 2.1.41'
-  Check ((Hash $database) -eq $before) 'Interactive update changed the staged SQLite file before activation'
-  'Upgraded real v2.1.38 to pinned #813 and verified the SQLite file before production activation'
+  $writerScript = Join-Path $PSScriptRoot 'setup-wal-813.cjs'
+  $ready = Join-Path $root 'wal-size'
+  $resume = Join-Path $root 'wal-close'
+  $writer = Start-Process -FilePath node -ArgumentList "`"$writerScript`" hold `"$database`" `"$ready`" `"$resume`"" -PassThru
+  try {
+    for ($i = 0; $i -lt 60 -and -not (Test-Path -LiteralPath $ready); $i++) {
+      Check (-not $writer.HasExited) 'WAL fixture writer failed to start'
+      Start-Sleep -Milliseconds 250
+    }
+    Check (Test-Path -LiteralPath $ready) 'Fixture did not create uncheckpointed WAL'
+    $bytes = Get-Content -LiteralPath $ready -Raw
+    $before = Hash $database
+    $beforeWal = Hash "$database-wal"
+    Run-Setup 'TC-66-production-2138-to-813' $installDir '' 'update' | Out-Host
+    Check ((InstalledVersion) -match '^2\.1\.41(\.|$)') 'Upgrade did not install candidate 2.1.41'
+    Check ((Hash $database) -eq $before -and (Hash "$database-wal") -eq $beforeWal) 'Upgrade changed the staged SQLite or WAL before activation'
+    node $writerScript inspect $database | Out-Host
+    Check ($LASTEXITCODE -eq 0) 'SQLite integrity or committed WAL row verification failed'
+    "Upgraded real v2.1.38 to pinned #813; SQLite and $bytes WAL bytes unchanged before production activation"
+  } finally {
+    New-Item -ItemType File -Force $resume | Out-Null
+    if (-not $writer.WaitForExit(5000)) { $writer.Kill() }
+  }
 }
 
 Case 'Repair-same-version-reinstall-application-file' {
@@ -122,6 +140,47 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
   Check ($code -eq 0 -and (InstalledVersion) -match '^2\.1\.41(\.|$)') "Reinstall failed (exit $code)"
   Check ((Hash $database) -eq $before) 'Reinstall changed staged SQLite'
   'Pinned candidate uninstalled and reinstalled; SQLite unchanged'
+}
+
+Case 'Rollback-binary-to-verified-stable-installer' {
+  $before = Hash $database
+  $code = Silent-Setup $Previous
+  Check ($code -eq 0 -and (InstalledVersion) -match '^2\.1\.38(\.|$)') "Stable reinstallation for rollback failed (exit $code)"
+  Check ((Hash $database) -eq $before) 'Binary rollback changed staged SQLite'
+  'Verified previous binary restored; SQLite unchanged. Does not exercise automatic rollback during extraction'
+}
+
+Case 'Setup-refuses-a-full-installation-volume' {
+  $vhd = Join-Path $root 'qa-full-disk.vhd'
+  $commands = Join-Path $root 'create-qa-vhd.txt'
+  if (Test-Path -LiteralPath $vhd) { throw "Fixture virtual disk already exists" }
+  "create vdisk file=`"$vhd`" maximum=96 type=expandable" | Set-Content -LiteralPath $commands -Encoding ascii
+  diskpart /s $commands | Out-Host
+  Check ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $vhd)) 'Windows Runner did not create its isolated test VHD'
+  try {
+    $disk = Mount-DiskImage -ImagePath $vhd -PassThru | Get-Disk
+    Check ($disk.PartitionStyle -eq 'RAW' -and $disk.Size -lt 100MB) 'Refusing to format a disk that does not match the empty fixture VHD'
+    Initialize-Disk -Number $disk.Number -PartitionStyle MBR | Out-Null
+    $partition = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+    Format-Volume -Partition $partition -FileSystem NTFS -NewFileSystemLabel 'HAK_QA_FULL' -Confirm:$false | Out-Null
+    $volume = Get-Volume -DriveLetter $partition.DriveLetter
+    $target = Join-Path ($partition.DriveLetter + ':\') 'Tinh Luong HAK'
+    $remaining = [long]$volume.SizeRemaining
+    Check ($remaining -gt 0 -and $remaining -lt 100MB) 'Fixture volume is not smaller than the pinned installer payload'
+    $oldProgram = Hash $asar
+    $dataBefore = Hash $database
+    $process = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$target" -PassThru
+    try {
+      Check ($process.WaitForExit(60000)) 'Setup did not reject the insufficient target space promptly'
+      Check ($process.ExitCode -ne 0) 'Setup reported success on a 96 MiB target volume'
+      Check ((Hash $asar) -eq $oldProgram -and (Hash $database) -eq $dataBefore) 'Low-space refusal altered the previous installation or SQLite'
+      "Setup refused target with $remaining bytes free (exit $($process.ExitCode)); previous installation and SQLite unchanged"
+    } finally {
+      if (-not $process.HasExited) { $process.Kill() }
+    }
+  } finally {
+    Dismount-DiskImage -ImagePath $vhd -ErrorAction SilentlyContinue | Out-Null
+  }
 }
 
 Case 'TC-64-Forced-stop-releases-Setup-guard' { Probe-Abort 'kill' }
