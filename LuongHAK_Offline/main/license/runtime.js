@@ -16,7 +16,7 @@ const P = require("./protocol");
 // Test tests/unit/license-service.test.js đối chiếu hằng số này với package.json.
 const DISPLAY_NAME = "Tinh Luong HAK";
 
-function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, platform, licenseDir }) {
+function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, platform, licenseDir, companyDataDir }) {
   const e = env || process.env, packaged = !!app.isPackaged;
   const policy = policyLib.load({ packaged, env: e });
   // Kiểm thử từ mã nguồn: cho phép bộ bảo vệ "plain" và ghi đè mã máy; bản đóng gói luôn dùng safeStorage + máy thật.
@@ -38,7 +38,7 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
         if (loaded && loaded.ok && loaded.text) { const c = JSON.parse(loaded.text).congty; return Array.isArray(c) && c[0] ? c[0]["Mã số thuế"] : ""; }
       } catch (err) { /* thử đọc tệp */ }
     }
-    return (probe.readCompany(userData()).company || {})["Mã số thuế"];
+    return (probe.readCompany(companyDataDir || userData()).company || {})["Mã số thuế"];
   };
   const mstGuard = (config) => company.mstConflict(config, existingMst());
   // Cài mới mà MST giấy phép khác dữ liệu cũ: KHÔNG từ chối nhưng phải CẢNH BÁO và chờ người dùng xác nhận (thông tin công ty sẽ đổi theo giấy phép); Cập nhật: từ chối.
@@ -147,8 +147,8 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
       const bad = company.validate(opened.config) || company.mstConflict(opened.config, expectedMst);
       if (bad) throw new P.LicenseError(typeof bad === "string" ? bad : bad.message, "config");
 
-      const licFile = path.join(dir, "license.hak");
-      const bakFile = path.join(dir, "license.hak.bak");
+      const licFile = path.join(dir, "license.haklic");
+      const bakFile = path.join(dir, "license.haklic.bak");
       const journalFile = path.join(dir, "renewal-journal.json");
       fs.mkdirSync(dir, { recursive: true });
       const hadPrev = fs.existsSync(licFile);
@@ -156,6 +156,7 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
       fs.writeFileSync(journalFile, JSON.stringify({ state: "IN_PROGRESS", at: new Date().toISOString(), expectedMst, expiresAt: opened.expiresAt }, null, 2));
       try {
         rStore.saveLicense(pending.session, fileBuf);
+        if (!rStore.readLastSeen()) rStore.writeLastSeen(Math.floor(Date.now() / 1000));
         const checkSvc = createService({ publicKey: policy.publicKey, store: storeLib.createStore(dir, protector), machine });
         const chk = checkSvc.status();
         if (!chk.ok) throw new P.LicenseError(chk.message || "Giấy phép sau gia hạn không hợp lệ");
@@ -188,6 +189,7 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
         commitLicense(targetLicenseDir) {
           const targetStore = storeLib.createStore(targetLicenseDir, protector);
           targetStore.saveLicense(pending.session, fileBuf);
+          if (!targetStore.readLastSeen()) targetStore.writeLastSeen(Math.floor(Date.now() / 1000));
           newCoStore.clearPending();
         }
       };

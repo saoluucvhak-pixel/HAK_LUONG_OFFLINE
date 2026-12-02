@@ -3190,15 +3190,17 @@
     if (!active.length) {
       c2.appendChild(h("div", { class: "hint", text: q ? "Không tìm thấy công ty phù hợp với từ khóa." : "Chưa có công ty nào đang hoạt động. Bấm \"+ Thêm công ty\" để tạo công ty mới bằng giấy phép HAK." }));
     } else {
-      var tbl = h("table", { class: "t" }), tb = h("tbody");
-      tbl.appendChild(h("thead", {}, [h("tr", {}, ["Tên công ty", "MST", "Hết hạn", "Còn lại", "Giấy phép", "Chế độ", "Lần mở gần nhất", "Dữ liệu", "Thao tác"].map(function (x) { return h("th", { text: x }); }))]));
+      var tbl = h("table", { class: "t", style: "font-size:12.5px" }), tb = h("tbody");
+      tbl.appendChild(h("thead", {}, [h("tr", {}, ["Tên công ty", "MST", "Hạn dùng", "Giấy phép", "Chế độ", "Dữ liệu", "Thao tác"].map(function (x) { return h("th", { text: x }); }))]));
       active.forEach(function (co) {
         var lic = co.license || {};
-        var licStatus = lic.ok ? (lic.threshold > 0 ? "Sắp hết hạn (" + lic.daysLeft + " ngày)" : "Còn hạn") : (lic.message || "Hết hạn / Chưa kích hoạt");
+        var licStatus = lic.ok ? (lic.threshold > 0 ? "Sắp hết (" + lic.daysLeft + "d)" : "Còn hạn") : (lic.message || "Hết hạn / Chưa kích hoạt");
         var licCls = lic.ok ? (lic.threshold > 0 ? "warn" : "ok") : "warn";
-        var nameEl = h("td", { class: "t" }, [
+        var expLabel = lic.ok ? (fmtExp(lic.expiresAt) + " (" + lic.daysLeft + " ngày)") : (fmtExp(lic.expiresAt));
+        var nameEl = h("td", { class: "t", style: "max-width:250px;white-space:normal" }, [
           h("b", { text: co.name }),
-          co.isLastActive ? h("span", { class: "ok", style: "margin-left:6px;font-size:11px;padding:2px 6px", text: "Gần nhất" }) : null
+          co.isLastActive ? h("span", { class: "ok", style: "margin-left:6px;font-size:11px;padding:2px 6px", text: "Gần nhất" }) : null,
+          co.lastOpenedAt ? h("div", { class: "hint", style: "font-size:11px;margin-top:2px", text: "Mở gần nhất: " + fmtIso(co.lastOpenedAt) }) : null
         ]);
         var bar = h("div", { class: "bar", style: "margin:0;gap:6px;flex-wrap:wrap" }, [
           btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
@@ -3209,11 +3211,9 @@
         tb.appendChild(h("tr", { "data-launcher-co": co.id, style: co.isLastActive ? "background:rgba(37,99,235,0.06)" : "" }, [
           nameEl,
           h("td", { class: "t", text: co.mst || "—" }),
-          h("td", { class: "t", text: fmtExp(lic.expiresAt) }),
-          h("td", { class: "t", text: lic.ok ? (lic.daysLeft + " ngày") : "0 ngày" }),
-          h("td", { class: "t" }, [h("span", { class: licCls, style: "padding:2px 6px;display:inline-block", text: licStatus })]),
+          h("td", { class: "t", text: expLabel }),
+          h("td", { class: "t", style: "max-width:170px;white-space:normal" }, [h("span", { class: licCls, style: "padding:2px 6px;display:inline-block", text: licStatus })]),
           h("td", { class: "t", text: modeText(co.accessMode) }),
-          h("td", { class: "t", text: fmtIso(co.lastOpenedAt) }),
           h("td", { class: "t" }, [h("span", { class: co.dirMissing ? "warn" : "ok", style: "padding:2px 6px;display:inline-block", text: co.dirMissing ? "Thiếu thư mục" : "Sẵn sàng" })]),
           h("td", { class: "t" }, [bar])
         ]));

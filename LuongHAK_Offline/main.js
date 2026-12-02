@@ -1188,10 +1188,10 @@ app.whenReady().then(() => {
     app.exit(1);
     return;
   }
-  const activeCoLicDir = (activeCompany && activeCompany.profileDir && !activeCompany.isLegacySingleCompany && (require("fs").existsSync(path.join(activeCompany.profileDir, "license", "license.haklic")) || require("fs").existsSync(path.join(activeCompany.profileDir, "license", "license.hak"))))
+  const activeCoLicDir = (activeCompany && activeCompany.profileDir && !activeCompany.isLegacySingleCompany)
     ? path.join(activeCompany.profileDir, "license")
     : "";
-  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, licenseDir: activeCoLicDir }); }
+  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, licenseDir: activeCoLicDir, companyDataDir: activeDataDir }); }
   catch (err) { dialog.showErrorBox("Cấp phép HAK", "Không khởi tạo được bộ kiểm tra giấy phép: " + String(err && err.message || err)); app.exit(1); return; }
   if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }
 
