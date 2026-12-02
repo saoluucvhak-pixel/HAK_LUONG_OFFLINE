@@ -97,15 +97,17 @@ function mergePreservingHidden(incomingDoc, diskDoc, session) {
   const perms = Array.isArray(session.perms) ? session.perms : [];
   const hidden = hiddenTablesForPerms(perms);
   const isAdmin = perms.includes("system.admin");
+  // Phiên khôi phục (đặt lại Admin bằng mã): renderer được phép thay baomat + mật khẩu Admin được chọn, nhưng KHÔNG được làm mất bí mật của tài khoản khác
+  const recovery = !!session.recovery;
   const merged = Object.assign({}, incomingDoc);
   delete merged._preAuthBootstrap;
   for (const tbl of hidden) {
     if (diskDoc[tbl] !== undefined) merged[tbl] = diskDoc[tbl];
   }
-  if (!isAdmin && Array.isArray(diskDoc.baomat)) {
+  if (!isAdmin && !recovery && Array.isArray(diskDoc.baomat)) {
     merged.baomat = diskDoc.baomat;
   }
-  if (!isAdmin && Array.isArray(merged.nguoidung) && Array.isArray(diskDoc.nguoidung)) {
+  if ((!isAdmin || recovery) && Array.isArray(merged.nguoidung) && Array.isArray(diskDoc.nguoidung)) {
     const byName = new Map(diskDoc.nguoidung.map((u) => [String(u.tenDangNhap || "").trim().toLowerCase(), u]));
     merged.nguoidung = merged.nguoidung.map((u) => {
       if (!u || u.hash) return u;

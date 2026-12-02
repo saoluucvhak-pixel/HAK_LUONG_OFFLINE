@@ -246,8 +246,9 @@ function registerIpc() {
         try { curDoc = (ld && ld.ok && ld.text) ? JSON.parse(ld.text) : {}; } catch (e2) { curDoc = {}; }
       }
       let nextDoc = applyMutationToDoc(curDoc, mutation);
-      if (c) {
-        nextDoc = readIsolation.mergePreservingHidden(nextDoc, curDoc, c);
+      const mergeSess = c || (rcv ? { user: rcv.user, perms: [], recovery: true } : null);
+      if (mergeSess) {
+        nextDoc = readIsolation.mergePreservingHidden(nextDoc, curDoc, mergeSess);
         if (mutation && mutation.tables && mutation.tables.nguoidung && Array.isArray(nextDoc.nguoidung)) {
           mutation = Object.assign({}, mutation, { tables: Object.assign({}, mutation.tables, { nguoidung: nextDoc.nguoidung }) });
         }
@@ -304,11 +305,11 @@ function registerIpc() {
       const c = guard.current(e), who = c ? { user: c.user, perms: c.perms } : null;
       const rcv = guard.recoveryFor(e);
       let parsed = null; try { parsed = JSON.parse(text); } catch (e2) { parsed = null; } // phân tích MỘT lần cho policy, kho năm và kho dữ liệu
-      if (parsed && c) {
+      if (parsed && (c || rcv)) {
         let diskDoc = storage.currentDoc ? storage.currentDoc() : null;
         if (diskDoc && diskDoc.doc && typeof diskDoc.doc === "object") diskDoc = diskDoc.doc;
         if (!diskDoc) { const ld0 = storage.load(); try { diskDoc = (ld0 && ld0.ok && ld0.text) ? JSON.parse(ld0.text) : null; } catch (e3) { diskDoc = null; } }
-        if (diskDoc) { parsed = readIsolation.mergePreservingHidden(parsed, diskDoc, c); text = JSON.stringify(parsed); }
+        if (diskDoc) { parsed = readIsolation.mergePreservingHidden(parsed, diskDoc, c || { user: rcv.user, perms: [], recovery: true }); text = JSON.stringify(parsed); }
       }
       const v = policy().check(text, who, { restoring: !!(restorer && restorer.busy()), recovery: rcv, parsed });
       if (!v.ok) { if (process.env.HAK_DEBUG_POLICY) require("fs").appendFileSync(process.env.HAK_DEBUG_POLICY, v.error + "\n"); e.returnValue = (opts && opts.structured) ? { ok: false, error: v.error } : v.error; return; }

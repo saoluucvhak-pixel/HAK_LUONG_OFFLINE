@@ -7252,19 +7252,24 @@
         });
       });
   }
+  /** V3.3: sau khi main cấp phiên, nạp lại dữ liệu ĐÃ LỌC THEO QUYỀN (trước đăng nhập renderer chỉ giữ metadata khởi tạo). */
+  function reloadAfterAuth(loadedIn) {
+    var loaded = loadedIn || (store && store.load ? store.load() : null);
+    if (!loaded || !loaded.ok || !loaded.text) return false;
+    db = JSON.parse(loaded.text);
+    try { HRM.migrate(db); INT.normalizeDataset(db); } catch (eMig) { /* non-fatal */ }
+    ensureTables(); baseSig = String(loaded.baseSig || baseSig || "");
+    inputReviewsSaved = !!(db._inputReviews && db.schemaVersion >= 5);
+    dbRev++; st.kq = null; st.kqStale = true;
+    return true;
+  }
   function loginScreen() {
     return authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
       if (store && store.login) {
         var r = store.login(v.u.trim(), v.p);
         if (!r || !r.ok) throw new Error((r && r.error) || "Sai tên đăng nhập hoặc mật khẩu");
         var loaded = store.load ? store.load() : null;
-        if (loaded && loaded.ok && loaded.text) {
-          db = JSON.parse(loaded.text);
-          try { HRM.migrate(db); INT.normalizeDataset(db); } catch (eMig) { /* non-fatal */ }
-          ensureTables(); baseSig = String(loaded.baseSig || baseSig || "");
-          inputReviewsSaved = !!(db._inputReviews && db.schemaVersion >= 5);
-          dbRev++; st.kq = null; st.kqStale = true;
-        }
+        if (loaded && loaded.ok && loaded.text) reloadAfterAuth(loaded);
         var u = C.accessMode.accounts(db).find(function (account) { return account.tenDangNhap.trim().toLowerCase() === (r.user || v.u).trim().toLowerCase(); }) || { tenDangNhap: r.user || v.u.trim(), vaiTro: r.role };
         session = u; lastActive = Date.now(); u.dangNhapLuc = new Date().toISOString();
         audit("Đăng nhập", u.tenDangNhap);
@@ -7331,11 +7336,13 @@
         if (!rec || !rec.khoiPhuc) throw new Error("Dữ liệu này không có mã khôi phục");
         var bad = PERM.validatePassword(v.p); if (bad) throw new Error(bad);
         if (v.p !== v.p2) throw new Error("Hai lần nhập mật khẩu không khớp");
-        return AUTH.verify(v.c.trim().toUpperCase().replace(/-/g, ""), rec.khoiPhuc).then(function (ok) {
+        // V3.3: trước đăng nhập renderer KHÔNG còn giữ băm mã khôi phục — tiến trình chính xác minh mã (kèm giới hạn số lần sai bền vững)
+        var verifyCode = (store && store.recover) ? Promise.resolve(true) : AUTH.verify(v.c.trim().toUpperCase().replace(/-/g, ""), rec.khoiPhuc);
+        return verifyCode.then(function (ok) {
           if (!ok) { PERM.noteFail("#recovery"); throw new Error("Mã khôi phục không đúng"); }
           if (!u || u.vaiTro !== "admin") throw new Error("Không có tài khoản Admin tên này");
           // V10.1: tiến trình chính xác minh lại mã trên dữ liệu đĩa và cấp phiên khôi phục; không có phiên này main từ chối ghi đặt lại Admin
-          if (store && store.recover) { var rr = store.recover(v.c, u.tenDangNhap); if (!rr || !rr.ok) throw new Error((rr && rr.error) || "Tiến trình chính từ chối khôi phục"); }
+          if (store && store.recover) { var rr = store.recover(v.c, u.tenDangNhap); if (!rr || !rr.ok) { PERM.noteFail("#recovery"); throw new Error((rr && rr.error) || "Tiến trình chính từ chối khôi phục"); } }
           PERM.noteOk("#recovery");
           var code = randomCode();
           return Promise.all([AUTH.make(v.p), AUTH.make(code.replace(/-/g, ""))]).then(function (keys) {
@@ -7347,6 +7354,7 @@
             session = u;
             return Promise.resolve().then(function () {
               st.authView = ""; if (!mainLogin(u.tenDangNhap, v.p)) { session = null; throw new Error("Đã đặt lại mật khẩu nhưng chưa thiết lập được phiên — đăng nhập lại"); }
+              reloadAfterAuth(); session = PERM.findUser(db, u.tenDangNhap) || u;
               showRecoveryCode(code);
             });
           });
