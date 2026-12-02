@@ -47,7 +47,7 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
     if (bad) return bad;
     const conflict = mstGuard(config);
     if (!conflict) return "";
-    if (store.installMarkerMode() !== "new") return conflict;
+    if (store.installMarkerMode() !== "new") return conflict + " Nếu muốn tạo công ty mới riêng biệt mà giữ nguyên dữ liệu công ty cũ, hãy mở app và chọn Công ty & Sao lưu → + Tạo công ty mới (hoặc Launcher).";
     if (opts && opts.confirmMstChange) return "";
     return { code: "mst-confirm", message: "CẢNH BÁO: " + conflict.replace(/ Giấy phép này thuộc công ty khác\.$/, "") + ". Nếu tiếp tục, thông tin công ty trong ứng dụng sẽ đổi theo giấy phép (dữ liệu lương cũ vẫn giữ nguyên). Đánh dấu ô xác nhận rồi bấm Kích hoạt lần nữa." };
   };
