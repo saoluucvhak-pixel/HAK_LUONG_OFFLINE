@@ -26,13 +26,38 @@ const payGate = require("./main/payroll-gate");
 const passwordKdf = require("./v33/password-kdf");
 const readIsolation = require("./v33/read-isolation");
 const { createCompanyRegistry } = require("./v33/company-registry");
+const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
 // Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
 if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
 const companyRegistry = createCompanyRegistry(app.getPath("userData"));
 const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();
 const activeCompany = companyRegistry.resolveActiveContext(requestedCompanyId);
-const activeDataDir = activeCompany.profileDir || app.getPath("userData");
+const activeDataDir = activeCompany.dataDir || activeCompany.profileDir || app.getPath("userData");
+let mountedData = activeCompany.ok && !activeCompany.isLegacySingleCompany ? companyData.inspect(activeCompany) : null;
+let activeDataError = "";
+function dataDirectoryError() {
+  if (!mountedData || activeDataError) return activeDataError;
+  const current = companyData.inspect(activeCompany);
+  if (!mountedData.ok || !current.ok || mountedData.dev !== current.dev || mountedData.ino !== current.ino
+      || mountedData.dbDev !== current.dbDev || mountedData.dbIno !== current.dbIno) {
+    activeDataError = current.error || mountedData.error || "Thư mục dữ liệu đã đổi trong phiên này. Hãy đóng và mở lại hồ sơ.";
+  }
+  return activeDataError;
+}
+
+function assertDataAvailable() {
+  const error = dataDirectoryError();
+  if (error) throw new Error(error);
+}
+
+function adoptRestoredDataFile() {
+  const current = companyData.inspect(activeCompany, true);
+  if (!current.ok || current.dev !== mountedData.dev || current.ino !== mountedData.ino) {
+    throw new Error(current.error || "Thư mục dữ liệu đã đổi trong khi khôi phục.");
+  }
+  mountedData = current;
+}
 // Danh sách tài khoản ĐỌC TỪ ĐĨA tại tiến trình chính (cache theo mtime+size) — renderer không quyết định quyền
 const accessMode = require("./core/access-mode");
 const configureAccess = require("./main/access-mode").configure;
@@ -40,7 +65,7 @@ let usersCache = { sig: null, mode: "", users: [], recovery: null };
 function readAccessFromDisk() {
   const unavailable = { mode: "", users: [], recovery: null };
   try {
-    if (!storage) return unavailable;
+    if (!storage || dataDirectoryError()) return unavailable;
     const sig = storage.sig ? storage.sig() : fileSig(storage.dataFile)();
     if (sig === usersCache.sig) return usersCache;
     const ld = storage.load();
@@ -106,6 +131,8 @@ function registerIpc() {
   const licenseWriteBlocked = () => {
     const setupError = setupLockError();
     if (setupError) return setupError;
+    const dataError = dataDirectoryError();
+    if (dataError) return dataError;
     if (!licenseRuntime || !licenseRuntime.service) return "";
     const now = Date.now();
     if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {
@@ -315,6 +342,8 @@ function registerIpc() {
 
   ipcMain.on("store-save", (e, text, baseSig, opts) => {
     try {
+      const dataError = dataDirectoryError();
+      if (dataError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: dataError } : dataError; return; }
       if (typeof text === "object" && text !== null && (text.table || text.tables || text.action || text.mutations)) {
         e.returnValue = handleDeltaSave(text, baseSig, e, opts);
         return;
@@ -456,7 +485,7 @@ function registerIpc() {
   const fbResolve = (name) => { const d = storage.readSettings().backupDir; if (!d) return exportsDir.resolve(name) || ""; const f = path.join(d, path.basename(name)); return require("fs").existsSync(f) ? f : ""; };
   // Cài đặt lưu trữ: 4 thư mục (chứng từ gốc, thư viện mẫu OCR, sao lưu chính, sao lưu dự phòng). Chuyển = chép + kiểm SHA-256, KHÔNG xóa nguồn.
   const SP = require("./main/storage-paths");
-  const spCur = () => SP.resolve(app.getPath("userData"), storage.readSettings(), exportsDir.dir());
+  const spCur = () => SP.resolve(activeDataDir, storage.readSettings(), exportsDir.dir());
   /* @pure:isNestedOrSame */
   function isNestedOrSame(a, b, pathMod, platform) {
     const p = pathMod || path;
@@ -471,7 +500,7 @@ function registerIpc() {
   const checkDirConflict = (target, excludeKind) => {
     const t = String(target || "");
     if (!t || !path.isAbsolute(t)) return "cần đường dẫn đầy đủ";
-    const userDataDir = app.getPath("userData");
+    const userDataDir = activeDataDir;
     if (isNestedOrSame(t, userDataDir)) return "không được đặt trong hoặc chứa thư mục dữ liệu ứng dụng (userData)";
     const autoBackupDir = storage.info().backupDir;
     if (autoBackupDir && isNestedOrSame(t, autoBackupDir)) return "không được đặt trong hoặc chứa thư mục sao lưu tự động (backups)";
@@ -487,7 +516,7 @@ function registerIpc() {
     }
     return "";
   };
-  ipcMain.handle("paths-get", guarded("backup.restore", async () => ({ ok: true, paths: spCur(), defaults: SP.defaults(app.getPath("userData"), exportsDir.dir()), labels: SP.LABEL, custom: Object.fromEntries(SP.KINDS.map((k) => [k, !!storage.readSettings()[SP.KEY[k]]])) })));
+  ipcMain.handle("paths-get", guarded("backup.restore", async () => ({ ok: true, paths: spCur(), defaults: SP.defaults(activeDataDir, exportsDir.dir()), labels: SP.LABEL, custom: Object.fromEntries(SP.KINDS.map((k) => [k, !!storage.readSettings()[SP.KEY[k]]])) })));
   ipcMain.handle("paths-pick", guarded("backup.restore", async (e, kind) => {
     if (process.env.HAK_PICK_DIR) return { ok: true, dir: process.env.HAK_PICK_DIR };
     const labels = { json: "Sao lưu JSON", sqlite: "Sao lưu SQLite", ...SP.LABEL };
@@ -524,7 +553,7 @@ function registerIpc() {
       if (conflict) return { ok: false, error: conflict, state: "INVALID_TARGET" };
       const source = spCur()[k];
       let encryptedCopy;
-      const result = SP.move({ kind: k, dir: target, userData: app.getPath("userData"), settings: storage.readSettings(), exportsDir: exportsDir.dir(), writeSettings: storage.writeSettings,
+      const result = SP.move({ kind: k, dir: target, userData: activeDataDir, settings: storage.readSettings(), exportsDir: exportsDir.dir(), writeSettings: storage.writeSettings,
         verifyStore: (k, d) => { // mở thử kho ở thư mục MỚI trước khi đổi cấu hình
           if (k === "backup") {
             // Bộ chuyển thư mục chung xử lý ZIP. Chép thêm gói mã hóa trước khi lưu đường dẫn mới.
@@ -535,7 +564,7 @@ function registerIpc() {
           if (k === "ocrLib") { const v = require("./main/ocr-library").createStore(d, { spoolDir: path.join(require("os").tmpdir(), "hak-verify-spool") }).verify(); return v.ok ? "" : v.bad.length + " ảnh mẫu lỗi, " + v.corruptLines + " dòng nhật ký hỏng"; }
           return "";
         },
-        onApplied: (n) => { if (kind === "docs") vault = createVault(n.docs); else if (kind === "ocrLib") ocrLib = require("./main/ocr-library").createStore(n.ocrLib, { spoolDir: path.join(app.getPath("userData"), "ocr-spool") }); } });
+        onApplied: (n) => { if (kind === "docs") vault = createVault(n.docs); else if (kind === "ocrLib") ocrLib = require("./main/ocr-library").createStore(n.ocrLib, { spoolDir: path.join(activeDataDir, "ocr-spool") }); } });
       if (result.ok && encryptedCopy) {
         result.files += encryptedCopy.files;
         result.bytes += encryptedCopy.bytes;
@@ -544,7 +573,7 @@ function registerIpc() {
     } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
   }));
   // 012-A (issue #113): thư mục sao lưu JSON — khóa cài đặt MỚI `jsonDir` (chỉ thêm; cấu hình cũ vẫn đọc được). dùng lại validate/copy kiểm SHA-256 của main/storage-paths.js.
-  const jsonDirOf = () => { const s0 = storage.readSettings() || {}; return s0.jsonDir ? String(s0.jsonDir) : path.join(app.getPath("userData"), "json_backups"); };
+  const jsonDirOf = () => { const s0 = storage.readSettings() || {}; return s0.jsonDir ? String(s0.jsonDir) : path.join(activeDataDir, "json_backups"); };
   // v2.1.5: thư mục sao lưu SQLite chọn được — khóa cài đặt MỚI `sqliteDir` (chỉ thêm). Các bản chụp vẫn ghi trong thư mục dữ liệu (backups) TRƯỚC, rồi chép có kiểm SHA-256 sang thư mục này (xem main/sqlite-storage.js snapshotNow).
   const sqliteDirOf = () => { const s0 = storage.readSettings() || {}; return s0.sqliteDir ? String(s0.sqliteDir) : storage.info().backupDir; };
   const SNAP_NAME = /^(data-snapshot\.sqlite|snap_\d{8}-\d{6}-\d{3}_[a-z0-9-]+\.sqlite)$/i;
@@ -891,9 +920,9 @@ function registerCompanyIpc(opts) {
       const activeId = companyRegistry.getActiveCompanyId();
       const enriched = list.map((co) => {
         const lic = licenseRuntime ? licenseRuntime.inspectCompanyLicense(co.profileDir, !!co.isLegacyRoot) : { ok: false, reason: "unknown" };
-        const dataRoot = co.dataDir || co.profileDir;
-        const dirMissing = !dataRoot || !fs2.existsSync(dataRoot);
-        const mode = dirMissing ? "unknown" : peekAccessModeForDir(dataRoot);
+        const dataStatus = companyData.inspect(co);
+        const dirMissing = !dataStatus.ok;
+        const mode = dirMissing ? "unknown" : peekAccessModeForDir(dataStatus.dir);
         return {
           id: co.id,
           name: co.name,
@@ -907,6 +936,8 @@ function registerCompanyIpc(opts) {
           isLastActive: co.id === activeId,
           accessMode: mode,
           dirMissing,
+          externalData: !!co.externalData,
+          previousLocation: !co.externalData && !!co.dataDir && co.dataDir !== co.profileDir,
           license: lic
         };
       });
@@ -1210,10 +1241,20 @@ app.whenReady().then(() => {
   // Cấp phép offline HAK v4: không mở dữ liệu, IPC hay cửa sổ làm việc khi chưa có giấy phép hợp lệ (kiểm tra lại chữ ký, mã app, mã máy, hạn dùng ở MỖI lần chạy).
   // Setup (NSIS) gọi `--hak-enroll-install` để bắt kích hoạt ngay khi cài; lối mở trực tiếp (shortcut, exe, electron .) vẫn đi qua cùng cổng này.
   const regExists = require("fs").existsSync(path.join(app.getPath("userData"), "companies.json")) || require("fs").existsSync(path.join(app.getPath("userData"), "companies.json.lkg"));
-  if (activeCompany && (activeCompany.corrupt || activeCompany.invalidContext) && !(!requestedCompanyId && regExists)) {
-    dialog.showErrorBox("Lỗi hồ sơ công ty", activeCompany.error || "Ngữ cảnh công ty không hợp lệ");
+  const forceLauncher = process.argv.includes("--hak-launcher");
+  const showLauncher = !requestedCompanyId && !process.env.HAK_NO_LAUNCHER && (regExists || forceLauncher);
+  if ((!activeCompany.ok || dataDirectoryError()) && !showLauncher) {
+    dialog.showErrorBox("Lỗi hồ sơ công ty", activeCompany.error || dataDirectoryError() || "Ngữ cảnh công ty không hợp lệ");
     app.exit(1);
     return;
+  }
+  if (!showLauncher && activeCompany.externalData) {
+    const data = companyData.inspect(activeCompany, true);
+    if (!data.ok) {
+      dialog.showErrorBox("Lỗi định danh cơ sở dữ liệu", data.error);
+      app.exit(1);
+      return;
+    }
   }
   const activeCoLicDir = (activeCompany && activeCompany.profileDir && !activeCompany.isLegacySingleCompany)
     ? path.join(activeCompany.profileDir, "license")
@@ -1223,8 +1264,7 @@ app.whenReady().then(() => {
   if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }
 
   // Launcher: nếu đã có sổ công ty hoặc người dùng chọn về Launcher mà không truyền --company-id, hiển thị màn hình chọn công ty
-  const forceLauncher = process.argv.includes("--hak-launcher");
-  if (!requestedCompanyId && !process.env.HAK_NO_LAUNCHER && (regExists || forceLauncher)) {
+  if (showLauncher) {
     registerCompanyIpc({});
     const lwin = new BrowserWindow({
       width: 1200, height: 780, title: "Tính Lương HAK — Chọn công ty", icon: path.join(__dirname, "ui", "icon.png"), backgroundColor: "#f3f6fa",
@@ -1239,6 +1279,8 @@ app.whenReady().then(() => {
 
   licenseRuntime.ensure().then((gate) => {
     if (!gate.ok) { app.quit(); return; }
+    const dataError = dataDirectoryError();
+    if (dataError) { dialog.showErrorBox("Lỗi hồ sơ công ty", dataError); app.exit(1); return; }
     boot();
     if (gate.close) gate.close(); // đóng cửa sổ kích hoạt SAU khi cửa sổ làm việc đã mở (tránh window-all-closed)
   }, (err) => { dialog.showErrorBox("Cấp phép HAK", String(err && err.message || err)); app.exit(1); });
@@ -1248,9 +1290,15 @@ function boot() {
   // Nếu runtime không có node:sqlite thì dùng data.json (không mở SQLite hỏng/thiếu một cách âm thầm trên dữ liệu đã chuyển: xem sqlite-storage.js).
   storage = (() => {
     const dir = activeDataDir;
-    if (process.env.HAK_STORAGE === "json") return createStorage(dir);
-    try { require("node:sqlite"); } catch (e) { return createStorage(dir); }
-    return require("./main/sqlite-storage").createSqliteStorage(dir);
+    const opts = { assertAvailable: assertDataAvailable };
+    if (!activeCompany.externalData) {
+      if (process.env.HAK_STORAGE === "json") return createStorage(dir, opts);
+      try { require("node:sqlite"); } catch (e) { return createStorage(dir, opts); }
+    } else {
+      opts.assertDatabase = (db) => companyData.assertDbBinding(activeCompany, db);
+      opts.onDatabaseReplaced = adoptRestoredDataFile;
+    }
+    return require("./main/sqlite-storage").createSqliteStorage(dir, opts);
   })();
   // Bản sao bóng SQLite (mặc định TẮT): bọc storage.save — điểm ghi data.json DUY NHẤT, gồm cả store-save của giao diện lẫn lưu trữ/khôi phục năm trong tiến trình chính. Mirror không bao giờ ném lỗi.
   if (process.env.HAK_SQLITE_SHADOW) { try { shadow = require("./main/sqlite-mirror").create(storage.dataFile, process.env.HAK_SQLITE_SHADOW); const saveJson = storage.save; storage.save = (text) => { const r = saveJson(text); if (r === true && shadow) shadow.mirror(text); return r; }; } catch (e) { shadow = null; } }
@@ -1268,10 +1316,10 @@ function boot() {
   registerIpc();
   createWindow();
   // Sao lưu định kỳ khi app đang mở (kiểm tra mỗi phút; chỉ sao lưu khi đến giờ VÀ dữ liệu đã đổi). HAK_SCHEDULE_TICK_MS: kiểm thử tự động
-  require("timers").setInterval(() => { if(!yearBusy)storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
+  require("timers").setInterval(() => { if (!yearBusy && !dataDirectoryError()) storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
 }
 app.on("before-quit", e => {if(yearBusy)e.preventDefault();});
 app.on("window-all-closed", () => app.quit());
 // Lịch sao lưu (α17): cửa sổ đã đóng (giao diện đã lưu lần cuối ở beforeunload) → sao lưu "khi-dong" nếu dữ liệu đã đổi.
 // will-quit chạy cả khi bấm ✕ lẫn khi app.quit() (tắt máy / cài bản mới).
-app.on("will-quit", () => { if (shadow) shadow.close(); if (storage && storage.backupOnClose) storage.backupOnClose(); if (storage && storage.close) storage.close(); if (ocr) ocr.terminate().catch(() => {}); });
+app.on("will-quit", () => { if (shadow) shadow.close(); if (storage && storage.backupOnClose && !dataDirectoryError()) storage.backupOnClose(); if (storage && storage.close) storage.close(); if (ocr) ocr.terminate().catch(() => {}); });

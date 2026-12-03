@@ -472,8 +472,9 @@
           co.lastOpenedAt ? h("div", { class: "hint", style: "font-size:11px;margin-top:2px", text: "Mở gần nhất: " + fmtIso(co.lastOpenedAt) }) : null
         ]);
         var bar = h("div", { class: "bar", style: "margin:0;gap:6px;flex-wrap:wrap" }, [
-          btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
-          co.dirMissing ? btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }) : null,
+          co.dirMissing ? null : btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
+          co.dirMissing && co.externalData ? btn("Kiểm tra lại ổ dữ liệu", "", reload) : null,
+          co.dirMissing && !co.externalData ? btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }) : null,
           btn("Gia hạn", "", function () { openRenewCompanyModal(co, reload); }),
           btn("Gỡ", "ghost", function () { openTombstoneModal(co, reload); })
         ]);
@@ -483,7 +484,7 @@
           h("td", { class: "t", text: expLabel }),
           h("td", { class: "t", style: "max-width:170px;white-space:normal" }, [h("span", { class: licCls, style: "padding:2px 6px;display:inline-block", text: licStatus })]),
           h("td", { class: "t", text: modeText(co.accessMode) }),
-          h("td", { class: "t" }, [h("span", { class: co.dirMissing ? "warn" : "ok", style: "padding:2px 6px;display:inline-block", text: co.dirMissing ? "Thiếu thư mục" : "Sẵn sàng" })]),
+          h("td", { class: "t" }, [h("span", { class: co.dirMissing ? "warn" : "ok", style: "padding:2px 6px;display:inline-block", text: co.dirMissing ? (co.externalData ? "Kiểm tra ổ dữ liệu của công ty" : "Thiếu thư mục") : (co.previousLocation ? "Thư mục hồ sơ cũ" : "Sẵn sàng") })]),
           h("td", { class: "t" }, [bar])
         ]));
       });

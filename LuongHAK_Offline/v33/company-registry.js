@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const passwordKdf = require("./password-kdf");
+const companyData = require("./company-data-dir");
 
 const PRODUCT_ID = "com.hakgroup.luongoffline";
 const LOCK_STALE_MS = 30000;
@@ -13,6 +14,11 @@ const ADMIN_LOCK_MS = 30000;
 function canonicalPath(p) {
   const abs = path.resolve(String(p));
   try { return fs.realpathSync(abs); } catch (e) { return abs; }
+}
+
+function contains(parent, child) {
+  const rel = path.relative(parent, child);
+  return !rel || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 }
 
 function normalizeMst(v) {
@@ -223,9 +229,17 @@ function createCompanyRegistry(rootDir) {
       }
       const dbId = databaseId || crypto.randomUUID();
       const targetProfileDir = customProfileDir ? canonicalPath(customProfileDir) : path.join(root, "companies", id);
-      ensureProfileDirs(targetProfileDir);
       const canonDataDir = dataDir ? canonicalPath(dataDir) : "";
       const canonBackupDir = backupDir ? canonicalPath(backupDir) : "";
+      const overlaps = (a, b) => a && b && (contains(a, b) || contains(b, a));
+      const dataConflict = canonDataDir && (
+        contains(canonDataDir, root) || contains(canonDataDir, targetProfileDir) || overlaps(canonBackupDir, canonDataDir)
+        || reg.companies.some((co) => overlaps(co.isLegacyRoot ? "" : co.profileDir, canonDataDir) || overlaps(co.dataDir, canonDataDir) || overlaps(co.backupDir, canonDataDir))
+      );
+      if (dataConflict || (customProfileDir && (reg.companies.some((co) => canonicalPath(co.profileDir) === targetProfileDir || (co.dataDir && contains(co.dataDir, targetProfileDir)))
+        || fs.existsSync(path.join(targetProfileDir, companyData.marker))))) {
+        return { ok: false, code: "DATA_DIR_CONFLICT", error: "Thư mục đã thuộc hồ sơ khác hoặc trùng với thư mục chương trình hoặc sao lưu." };
+      }
       for (const dirToCheck of [canonDataDir, canonBackupDir]) {
         if (!dirToCheck) continue;
         fs.mkdirSync(dirToCheck, { recursive: true });
@@ -243,12 +257,21 @@ function createCompanyRegistry(rootDir) {
         normalizedMst: normMst,
         profileDir: canonicalPath(targetProfileDir),
         dataDir: canonDataDir,
+        ...(canonDataDir ? { externalData: true } : {}),
         backupDir: canonBackupDir,
         accessMode: accessMode || "account",
         status: "active",
         createdAt: new Date().toISOString(),
         lastOpenedAt: null
       };
+      if (entry.externalData) {
+        try { companyData.provision(entry); }
+        catch (err) {
+          if (err.code === "DATA_DIR_CONFLICT") return { ok: false, code: err.code, error: err.message };
+          throw err;
+        }
+      }
+      ensureProfileDirs(targetProfileDir);
       atomicWriteJson(path.join(entry.profileDir, "company-meta.json"), {
         product: PRODUCT_ID,
         companyId: id,
@@ -262,6 +285,26 @@ function createCompanyRegistry(rootDir) {
       saveRegistry(reg, "REGISTER_COMPANY", { id, mst: normMst, name: cleanName, databaseId: dbId });
       return { ok: true, company: entry };
     });
+  }
+
+  function companyContext(entry) {
+    const state = companyData.inspect(entry);
+    if (!state.ok) return { ...state, invalidContext: true, isLegacySingleCompany: false };
+    return {
+      ok: true,
+      companyId: entry.id,
+      databaseId: entry.databaseId,
+      product: entry.product,
+      name: entry.name,
+      mst: entry.mst,
+      normalizedMst: entry.normalizedMst,
+      profileDir: canonicalPath(entry.profileDir),
+      dataDir: state.dir,
+      externalData: !!entry.externalData,
+      backupDir: entry.backupDir || "",
+      accessMode: entry.accessMode || "",
+      isLegacySingleCompany: !!entry.isLegacyRoot
+    };
   }
 
   function resolveActiveContext(requestedId) {
@@ -304,40 +347,12 @@ function createCompanyRegistry(rootDir) {
           isLegacySingleCompany: false
         };
       }
-      ensureProfileDirs(explicit.profileDir);
-      return {
-        ok: true,
-        companyId: explicit.id,
-        databaseId: explicit.databaseId,
-        name: explicit.name,
-        mst: explicit.mst,
-        normalizedMst: explicit.normalizedMst,
-        profileDir: canonicalPath(explicit.profileDir),
-        dataDir: explicit.dataDir || "",
-        backupDir: explicit.backupDir || "",
-        accessMode: explicit.accessMode || "",
-        isLegacySingleCompany: !!explicit.isLegacyRoot
-      };
+      return companyContext(explicit);
     }
 
     const targetId = reg.activeCompanyId;
     const found = targetId ? reg.companies.find((c) => c.id === targetId && c.status !== "tombstoned") : null;
-    if (found) {
-      ensureProfileDirs(found.profileDir);
-      return {
-        ok: true,
-        companyId: found.id,
-        databaseId: found.databaseId,
-        name: found.name,
-        mst: found.mst,
-        normalizedMst: found.normalizedMst,
-        profileDir: canonicalPath(found.profileDir),
-        dataDir: found.dataDir || "",
-        backupDir: found.backupDir || "",
-        accessMode: found.accessMode || "",
-        isLegacySingleCompany: !!found.isLegacyRoot
-      };
-    }
+    if (found) return companyContext(found);
 
     if (regExists && reg.companies.length > 0) {
       return {
@@ -365,6 +380,8 @@ function createCompanyRegistry(rootDir) {
       const reg = loadRegistry();
       const found = reg.companies.find((c) => c.id === targetId && c.status !== "tombstoned");
       if (!found) return { ok: false, error: "Không tìm thấy công ty đang hoạt động với ID: " + targetId };
+      const status = companyData.inspect(found, true);
+      if (!status.ok) return status;
       found.lastOpenedAt = new Date().toISOString();
       reg.activeCompanyId = found.id;
       saveRegistry(reg, "SWITCH_COMPANY", { id: found.id, mst: found.normalizedMst });
@@ -379,6 +396,9 @@ function createCompanyRegistry(rootDir) {
       if (!found) return { ok: false, error: "Không tìm thấy công ty" };
       if (patch && patch.name) found.name = String(patch.name).trim();
       if (patch && patch.accessMode) found.accessMode = String(patch.accessMode);
+      if (patch && patch.dataDir !== undefined && found.externalData) {
+        return { ok: false, code: "DATA_DIR_BOUND", error: "Thư mục đã gắn với cơ sở dữ liệu. Cần quy trình chuyển dữ liệu có xác minh." };
+      }
       if (patch && patch.dataDir !== undefined) found.dataDir = patch.dataDir ? canonicalPath(patch.dataDir) : "";
       if (patch && patch.backupDir !== undefined) found.backupDir = patch.backupDir ? canonicalPath(patch.backupDir) : "";
       saveRegistry(reg, "UPDATE_COMPANY", { id: companyId });
@@ -434,6 +454,10 @@ function createCompanyRegistry(rootDir) {
         if (meta.data.normalizedMst && found.normalizedMst && normalizeMst(meta.data.normalizedMst) !== normalizeMst(found.normalizedMst)) {
           return { ok: false, code: "MST_MISMATCH", error: "Mã số thuế trong company-meta.json không khớp" };
         }
+      }
+      if (found.externalData) {
+        const status = companyData.inspect(found, true);
+        if (!status.ok) return status;
       }
       if (opts && opts.requireLicense && !fs.existsSync(path.join(found.profileDir, "license", "license.hak"))) {
         return { ok: false, code: "LICENSE_MISSING", error: "Công ty chưa có giấy phép hợp lệ để đăng ký lại" };
