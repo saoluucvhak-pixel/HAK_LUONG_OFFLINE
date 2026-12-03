@@ -161,5 +161,8 @@ contextBridge.exposeInMainWorld("hakCompany", {
 contextBridge.exposeInMainWorld("hakRecoveryO04", {
   status: () => ipcRenderer.invoke("o04-status"),
   request: (scope, mst) => ipcRenderer.invoke("o04-request", scope, mst),
-  resetInstallAdmin: (responseToken, username, newPassword) => ipcRenderer.invoke("o04-reset-install-admin", responseToken, username, newPassword)
+  resetInstallAdmin: (responseToken, username, newPassword) => ipcRenderer.invoke("o04-reset-install-admin", responseToken, username, newPassword),
+  companyStatus: () => ipcRenderer.invoke("o04-company:status"),
+  requestCompany: (username) => ipcRenderer.invoke("o04-company:request", username),
+  applyCompany: (payload) => ipcRenderer.invoke("o04-company:apply", payload)
 });

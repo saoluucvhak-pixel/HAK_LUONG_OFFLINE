@@ -53,7 +53,7 @@ function atomicWriteJson(filePath, data, beforeCommit) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   try {
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { encoding: "utf8", flush: true });
     if (beforeCommit) beforeCommit();
     fs.renameSync(tmp, filePath);
   } catch (err) {
@@ -154,7 +154,12 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
         break;
       } catch (e) {
-        if (e.code !== "EEXIST") throw new Error("Không khóa được trạng thái khôi phục O04.");
+        if (e.code !== "EEXIST") {
+          if (fd !== undefined) {
+            try { fs.closeSync(fd); } finally { fs.unlinkSync(lockFile); }
+          }
+          throw new Error("Không khóa được trạng thái khôi phục O04.");
+        }
         let canBreak = false;
         try {
           const rawLock = fs.readFileSync(lockFile, "utf8");
@@ -223,13 +228,39 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
   function appendJournal(state, detail) {
     if (!journalFile) return;
     fs.mkdirSync(path.dirname(journalFile), { recursive: true });
-    fs.appendFileSync(journalFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), state, detail: detail || {} }) + "\n", "utf8");
+    fs.appendFileSync(journalFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), state, detail: detail || {} }) + "\n", { encoding: "utf8", flush: true });
+  }
+
+  function readCompanyCommit(responseId, scopeKey) {
+    if (!journalFile || !fs.existsSync(journalFile)) return null;
+    const stat = fs.statSync(journalFile);
+    if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw new Error("Không đọc được nhật ký khôi phục công ty.");
+    const raw = fs.readFileSync(journalFile, "utf8");
+    if (raw && !raw.endsWith("\n")) throw new Error("Nhật ký khôi phục bị cắt dở.");
+    let found = null;
+    for (const line of raw.split("\n").slice(0, -1)) {
+      const entry = JSON.parse(line);
+      if (!entry || typeof entry.state !== "string" || !entry.detail || typeof entry.detail !== "object") {
+        throw new Error("Nhật ký khôi phục bị hỏng.");
+      }
+      const detail = entry.detail;
+      if (detail.scopeKey !== scopeKey || detail.responseId !== responseId) continue;
+      if (entry.state === "COMMITTING") {
+        if (!/^[a-f0-9]{64}$/.test(detail.before) || !/^[a-f0-9]{64}$/.test(detail.after)) {
+          throw new Error("Dấu giao dịch khôi phục bị hỏng.");
+        }
+        found = { ...detail, committed: false };
+      } else if (entry.state === "COMMITTED" && found?.grantId === detail.grantId) {
+        found.committed = true;
+      }
+    }
+    return found;
   }
 
   function appendAudit(action, detail) {
     if (!auditFile) return;
     fs.mkdirSync(path.dirname(auditFile), { recursive: true });
-    fs.appendFileSync(auditFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), action, detail: detail || {} }) + "\n", "utf8");
+    fs.appendFileSync(auditFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), action, detail: detail || {} }) + "\n", { encoding: "utf8", flush: true });
   }
 
   function ensureEnabled() {
@@ -243,6 +274,60 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
   function scopeKeyOf(kind, companyId, mst, accountId) {
     const tenant = kind === "INSTALL_ADMIN" ? "install" : (String(companyId || mst || "").trim() || "default");
     return `${kind}:${tenant}:${String(accountId || "").trim().toLowerCase()}`;
+  }
+
+  function verifiedClaims(token, { expectedScope, expectedAccountId = "", expectedMst = "", expectedCompanyId = "", expectedDatabaseId = "" } = {}) {
+    ensureEnabled();
+    const rawTok = String(token || "").trim();
+    if (!rawTok || rawTok.length > MAX_WIRE_LEN) throw new Error("Phản hồi HAKRA1 vượt giới hạn kích thước.");
+    const parts = rawTok.split(".");
+    if (parts.length !== 3 || parts[0] !== "HAKRA1") throw new Error("Định dạng HAKRA1 không hợp lệ.");
+
+    const bodyBuf = b64uDec(parts[1]);
+    const sigBuf = b64uDec(parts[2]);
+    const txt = utf8Decoder.decode(bodyBuf);
+    const claims = JSON.parse(txt);
+    if (canon(claims) !== txt) throw new Error("Phản hồi HAKRA1 không đúng JSON chuẩn tắc (canonical).");
+
+    assertExactKeys(
+      claims,
+      ["v", "type", "kid", "responseId", "requestHash", "product", "purpose", "machine", "installationId", "requestId", "scope", "issuedAt", "expiresAt"],
+      "Phản hồi HAKRA1"
+    );
+    assertExactKeys(claims.scope, ["kind", "accountId", "companyId", "databaseId", "mst"], "scope HAKRA1");
+
+    if (claims.v !== 1 || claims.type !== "recovery-response" || claims.purpose !== PURPOSE) {
+      throw new Error("Sai phiên bản hoặc mục đích phản hồi HAKRA1.");
+    }
+    if (claims.kid !== kidOfPublicKey(publicKey)) throw new Error("Sai khóa ký (kid) HAKRA1.");
+
+    const pub = crypto.createPublicKey({ key: spkiFromRawX(publicKey), format: "der", type: "spki" });
+    const signedMsg = Buffer.from(DOMAIN_RESPONSE + txt, "utf8");
+    if (!crypto.verify(null, signedMsg, pub, sigBuf)) throw new Error("Chữ ký HAKRA1 không hợp lệ.");
+
+    const t = clock();
+    if (claims.product !== product) throw new Error("Sai Product ID.");
+    if (claims.machine !== String(machine())) throw new Error("Sai máy.");
+    if (expectedScope && claims.scope.kind !== expectedScope) throw new Error("Sai phạm vi khôi phục (scope).");
+    if (expectedAccountId && claims.scope.accountId !== expectedAccountId) throw new Error("Sai accountId.");
+    if (claims.scope.kind === "COMPANY_ADMIN") {
+      if (expectedMst && claims.scope.mst !== expectedMst) throw new Error("MST không khớp công ty.");
+      if (expectedCompanyId && claims.scope.companyId !== expectedCompanyId) throw new Error("Sai companyId.");
+      if (expectedDatabaseId && claims.scope.databaseId !== expectedDatabaseId) throw new Error("Sai databaseId.");
+    }
+    if (!Number.isFinite(claims.issuedAt) || claims.issuedAt > t + CLOCK_SKEW_S) throw new Error("Thời điểm cấp HAKRA1 không hợp lệ.");
+    if (!Number.isFinite(claims.expiresAt) || claims.expiresAt + CLOCK_SKEW_S < t) throw new Error("Phản hồi HAKRA1 đã hết hạn.");
+    if (t - claims.issuedAt > RESPONSE_MAX_AGE_S + CLOCK_SKEW_S) throw new Error("Phản hồi HAKRA1 quá hạn 15 phút.");
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(claims.responseId)) throw new Error("responseId không hợp lệ.");
+    return { claims, t };
+  }
+
+  function checkPending(claims, pending, t) {
+    if (!pending || !pending.payload) throw new Error("Chưa có yêu cầu HAKR1 đang chờ cho tài khoản này.");
+    if (t > pending.payload.expiresAt + CLOCK_SKEW_S) throw new Error("Yêu cầu HAKR1 đã quá hạn 24 giờ.");
+    if (claims.requestId !== pending.payload.requestId) throw new Error("Sai requestId.");
+    if (claims.installationId !== pending.payload.installationId) throw new Error("Sai installationId.");
+    if (claims.requestHash !== pending.requestHash) throw new Error("Sai requestHash.");
   }
 
   return {
@@ -294,49 +379,8 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
 
       return wire;
     },
-    verifyResponse(token, { expectedScope, expectedAccountId = "", expectedMst = "", expectedCompanyId = "", expectedDatabaseId = "" } = {}) {
-      ensureEnabled();
-      const rawTok = String(token || "").trim();
-      if (!rawTok || rawTok.length > MAX_WIRE_LEN) throw new Error("Phản hồi HAKRA1 vượt giới hạn kích thước.");
-      const parts = rawTok.split(".");
-      if (parts.length !== 3 || parts[0] !== "HAKRA1") throw new Error("Định dạng HAKRA1 không hợp lệ.");
-
-      const bodyBuf = b64uDec(parts[1]);
-      const sigBuf = b64uDec(parts[2]);
-      const txt = utf8Decoder.decode(bodyBuf);
-      const claims = JSON.parse(txt);
-      if (canon(claims) !== txt) throw new Error("Phản hồi HAKRA1 không đúng JSON chuẩn tắc (canonical).");
-
-      assertExactKeys(
-        claims,
-        ["v", "type", "kid", "responseId", "requestHash", "product", "purpose", "machine", "installationId", "requestId", "scope", "issuedAt", "expiresAt"],
-        "Phản hồi HAKRA1"
-      );
-      assertExactKeys(claims.scope, ["kind", "accountId", "companyId", "databaseId", "mst"], "scope HAKRA1");
-
-      if (claims.v !== 1 || claims.type !== "recovery-response" || claims.purpose !== PURPOSE) {
-        throw new Error("Sai phiên bản hoặc mục đích phản hồi HAKRA1.");
-      }
-      if (claims.kid !== kidOfPublicKey(publicKey)) throw new Error("Sai khóa ký (kid) HAKRA1.");
-
-      const pub = crypto.createPublicKey({ key: spkiFromRawX(publicKey), format: "der", type: "spki" });
-      const signedMsg = Buffer.from(DOMAIN_RESPONSE + txt, "utf8");
-      if (!crypto.verify(null, signedMsg, pub, sigBuf)) throw new Error("Chữ ký HAKRA1 không hợp lệ.");
-
-      const t = clock();
-      if (claims.product !== product) throw new Error("Sai Product ID.");
-      if (claims.machine !== String(machine())) throw new Error("Sai máy.");
-      if (expectedScope && claims.scope.kind !== expectedScope) throw new Error("Sai phạm vi khôi phục (scope).");
-      if (expectedAccountId && claims.scope.accountId !== expectedAccountId) throw new Error("Sai accountId.");
-      if (claims.scope.kind === "COMPANY_ADMIN") {
-        if (expectedMst && claims.scope.mst !== expectedMst) throw new Error("MST không khớp công ty.");
-        if (expectedCompanyId && claims.scope.companyId !== expectedCompanyId) throw new Error("Sai companyId.");
-        if (expectedDatabaseId && claims.scope.databaseId !== expectedDatabaseId) throw new Error("Sai databaseId.");
-      }
-      if (!Number.isFinite(claims.issuedAt) || claims.issuedAt > t + CLOCK_SKEW_S) throw new Error("Thời điểm cấp HAKRA1 không hợp lệ.");
-      if (!Number.isFinite(claims.expiresAt) || claims.expiresAt + CLOCK_SKEW_S < t) throw new Error("Phản hồi HAKRA1 đã hết hạn.");
-      if (t - claims.issuedAt > RESPONSE_MAX_AGE_S + CLOCK_SKEW_S) throw new Error("Phản hồi HAKRA1 quá hạn 15 phút.");
-
+    verifyResponse(token, expected) {
+      const { claims, t } = verifiedClaims(token, expected);
       const sk = scopeKeyOf(claims.scope.kind, claims.scope.companyId, claims.scope.mst, claims.scope.accountId);
       return withLock(() => {
         checkAndAdvanceClock(t);
@@ -376,6 +420,61 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         saveMap(grantsFile, grantsMap, (d) => { memGrants = d; });
         saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
         return { ok: true, scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId, grantTtlS: GRANT_TTL_S };
+      });
+    },
+    commitCompanyReset(token, expected, { currentFingerprint, stageCredential }) {
+      if (!expected || expected.expectedScope !== "COMPANY_ADMIN" ||
+          !expected.expectedAccountId || !expected.expectedCompanyId || !expected.expectedDatabaseId || !expected.expectedMst) {
+        throw new Error("Không xác định đầy đủ phạm vi khôi phục công ty.");
+      }
+      const { claims, t } = verifiedClaims(token, expected);
+      const scope = claims.scope;
+      const sk = scopeKeyOf(scope.kind, scope.companyId, scope.mst, scope.accountId);
+      return withLock(() => {
+        checkAndAdvanceClock(t);
+        const responseId = claims.responseId;
+        const consumedMap = loadMap(consumedFile, memConsumed);
+        const markConsumed = () => {
+          const consumed = { ...consumedMap, [responseId]: t };
+          saveMap(consumedFile, consumed, (d) => { memConsumed = d; });
+        };
+        if (Object.hasOwn(consumedMap, responseId)) throw new Error("Phản hồi HAKRA1 đã được sử dụng (chống phát lại).");
+
+        const previous = readCompanyCommit(responseId, sk);
+        if (previous && previous.after === currentFingerprint) {
+          // Credential đã được lưu. Dùng journal để hoàn tất consume, không lưu trong bản sao lưu nghiệp vụ.
+          markConsumed();
+          throw new Error("Phản hồi HAKRA1 đã được sử dụng (chống phát lại).");
+        }
+        if (previous && (previous.before !== currentFingerprint || previous.committed)) {
+          throw new Error("Hồ sơ đã thay đổi kể từ lần khôi phục trước. Tạo yêu cầu mới.");
+        }
+        const pendingMap = loadMap(pendingFile, memPending);
+        checkPending(claims, pendingMap[sk], t);
+
+        const grantId = b64uEnc(crypto.randomBytes(16));
+        const detail = { grantId, responseId, scopeKey: sk, scope: scope.kind, accountId: scope.accountId };
+        const staged = stageCredential(t);
+        appendJournal("VERIFIED", detail);
+        appendAudit("O04_VERIFIED", detail);
+        appendJournal("STAGED", detail);
+        appendJournal("COMMITTING", { ...detail, before: currentFingerprint, after: staged.fingerprint });
+        if (clock() > Math.min(claims.expiresAt, t + GRANT_TTL_S)) throw new Error("Grant khôi phục đã hết hạn.");
+
+        // Chỉ credential và audit công ty đi chung một giao dịch lưu hồ sơ.
+        staged.save();
+        try {
+          appendJournal("COMMITTED", detail);
+          markConsumed();
+          appendAudit("O04_GRANT_CONSUMED", detail);
+          delete pendingMap[sk];
+          saveMap(pendingFile, pendingMap, (d) => { memPending = d; });
+          appendJournal("CLEANED", detail);
+          return { cleanupPending: false };
+        } catch (err) {
+          // Không hoàn tác riêng một nửa khi credential đã commit. Journal hỗ trợ retry consume.
+          return { cleanupPending: true };
+        }
       });
     },
     consumeGrant(grantId, { expectedScope, expectedAccountId = "" } = {}) {
