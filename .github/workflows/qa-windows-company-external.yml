@@ -1,0 +1,48 @@
+name: QA Windows wizard-bound external SQLite volume
+on:
+  push:
+    branches: [qa/luong-tc18-directory]
+    paths: ['.github/workflows/qa-windows-company-external.yml', 'LuongHAK_Offline/tests/e2e/company-external-data.cjs']
+permissions:
+  contents: read
+jobs:
+  detach-and-reopen:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        working-directory: LuongHAK_Offline
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
+      - name: TC-18 live company on a disposable VHD
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code 3b6ab2174c060d956797373bd5180c027d06749a HEAD -- LuongHAK_Offline ':!LuongHAK_Offline/tests/e2e'
+          if ($LASTEXITCODE -ne 0) { throw 'Product source differs from the TC-18 fix' }
+          $vhd = Join-Path $env:RUNNER_TEMP 'hak-qa-tc18-bound.vhd'
+          $commands = Join-Path $env:RUNNER_TEMP 'hak-qa-tc18-bound.txt'
+          if (Test-Path -LiteralPath $vhd) { throw 'VHD fixture path already exists' }
+          "create vdisk file=`"$vhd`" maximum=96 type=expandable" | Set-Content -LiteralPath $commands -Encoding ascii
+          diskpart /s $commands
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $vhd)) { throw 'Unable to create disposable VHD' }
+          try {
+            $disk = Mount-DiskImage -ImagePath $vhd -PassThru | Get-Disk
+            if ($disk.PartitionStyle -ne 'RAW' -or $disk.Size -ge 100MB) { throw 'Disk does not match the expected blank test VHD' }
+            Initialize-Disk -Number $disk.Number -PartitionStyle MBR | Out-Null
+            $partition = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+            Format-Volume -Partition $partition -FileSystem NTFS -NewFileSystemLabel 'HAK_QA_EXT' -Confirm:$false | Out-Null
+            $fixture = Join-Path ($partition.DriveLetter + ':\') 'hak-external-data'
+            New-Item -ItemType Directory -Path $fixture | Out-Null
+            node LuongHAK_Offline/tests/e2e/company-external-data.cjs $fixture $vhd
+            if ($LASTEXITCODE -ne 0) { throw 'TC-18 virtual-volume verification failed' }
+          } finally {
+            Dismount-DiskImage -ImagePath $vhd -ErrorAction SilentlyContinue | Out-Null
+          }
