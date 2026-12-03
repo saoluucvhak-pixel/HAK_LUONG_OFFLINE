@@ -31,3 +31,13 @@ Không phải câu hỏi quy tắc lương. Mỗi mục có tài liệu và số
 | D3 | Gộp PR bằng chứng nghiệm thu (#77: test đối chiếu báo cáo, CI kiểm bộ cài thật, đo quy mô) khi CI xanh | Gộp khi CI xanh đúng commit | PR #77 |
 | D4 | Bật lại mã hóa dữ liệu trên đĩa và ký số bộ cài | Tạm dừng theo yêu cầu 15/11/2026; khi bật lại phải trình bày thiết kế trước (dữ liệu nay nằm trong SQLite) | `TODO_ROADMAP.md` |
 | D5 | Thử bộ cài trên máy Windows thật (cài mới, nâng cấp từ JSON/SQLite cũ, gỡ rồi cài lại giữ dữ liệu, in thử) | Cần chủ sở hữu; danh mục kiểm thủ công ở `SCREEN_ACCEPTANCE_MATRIX.md` | `ACCEPTANCE_SQLITE_RELEASE.md` §7 |
+
+## E. Sổ quyết định chủ sở hữu — Setup 2.1.43
+
+Ngày duyệt 03/12/2026. Phê duyệt nghiệm thu và ban hành được ghi riêng. [Issue #234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432)
+
+| Mục | Trạng thái | Quyết định | Bằng chứng kỹ thuật cần đối chiếu |
+|---|---|---|---|
+| `LU-D02` | `APPROVED` | Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành. | Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt. |
+| `LU-D06` | `APPROVED` | Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành. | Hồi quy ma trận quyền tại Electron Main, IPC và giao diện. |
+| `LU-D03` | `POLICY_APPROVED` | Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt. | E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng. |

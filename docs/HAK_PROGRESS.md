@@ -16,7 +16,7 @@
 | **G2** | E2E đa công ty, nghiệp vụ lương và cấp phép | **PARTIAL** | `2a891ab`, `82b0ea7` và bản sửa QA ghi riêng | CI đạt Electron trên hai SHA. RC2 Install Admin đã chạy trực tiếp trên bộ QA. Company Admin còn thiếu bước áp dụng phản hồi để đổi mật khẩu. [PR QA FSC #124](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/124) |
 | **G3** | Đóng gói và nâng cấp Windows | **PARTIAL** | `2a891ab` và bộ thử Windows riêng | #813 có artifact và cài im lặng. Chạy GUI stable sang #813 với dữ liệu giả lập cho thấy SQLite và WAL giữ nguyên trước kích hoạt. Phát hiện lỗi đầy ổ đích và khóa sót khi dừng Setup đột ngột. [Windows QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46996823949) |
 | **G4** | Full CI và cổng phiên bản trên ứng viên được duyệt | **ĐẠT trên nhánh QA** | `35147ddd8879f78fba38522118aef426f08a8b9c` | 7/7 job và cổng phiên bản đạt. Job ban hành bỏ qua. [CI #822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964) |
-| **G5** | KCS độc lập, nghiệm thu và duyệt ban hành | **BLOCKED** | SHA cuối đang chờ | Cần đối chiếu đủ ma trận, TC-56 production, quyết định nghiệp vụ liên quan, full CI và bộ cài theo đúng SHA cuối. [Hồ sơ bàn giao KCS](./HAK_KCS_INDEPENDENT_REPORT.md) |
+| **G5** | KCS độc lập, nghiệm thu và duyệt ban hành | **BLOCKED** | SHA cuối đang chờ | Cần đối chiếu đủ ma trận, TC-56 production, kết quả hồi quy theo quyết định đã duyệt, full CI và bộ cài theo đúng SHA cuối. [Hồ sơ bàn giao KCS](./HAK_KCS_INDEPENDENT_REPORT.md) |
 
 ---
 
@@ -46,11 +46,12 @@
 - **Windows trên đúng EXE #822.** Runner đã xác minh SHA-256 và chạy bộ ca bổ sung. Đạt hủy wizard, nâng cấp từ stable 2.1.38 trước kích hoạt, Repair, gỡ/cài lại, cài lại stable thủ công, nhả khóa khi dừng trước lúc chép và chặn ổ đầy với mã 112. Khi dừng giữa chép tệp, SQLite còn nguyên và khóa đã nhả, nhưng bản cũ mất `app.asar`. Hai ca chạy đồng thời chưa đạt. Ca app stable đang ghi dừng vì lỗi Playwright khi truy vấn tiến trình. Ca mở candidate khi Setup chạy không quan sát được thông báo khóa dự kiến. [Windows QA #822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47075865468)
 - **KCS độc lập.** Trên đúng SHA Lương và FSC đã lặp lại E2E RC2 Install Admin và hai ca journal ENOSPC. KCS vẫn giữ kết luận bàn giao kiểm định vì còn lỗi dữ liệu ngoài, thiếu Company Admin O04, thiếu bằng chứng xử lý lỗi ghi dấu kích hoạt và ngắt khi Setup đang chép tệp. TC-56 cần mã yêu cầu đang chờ từ máy Windows đã xác nhận còn hoạt động. [Báo cáo đối chiếu](./HAK_CONFORMANCE_REPORT.md)
 
-## Quyết định nghiệp vụ chờ chủ sở hữu
+## Quyết định chủ sở hữu ngày 03/12/2026
 
-| Mục | Hiện trạng | Phương án | Ảnh hưởng | Quyết định cần xác nhận |
-|---|---|---|---|---|
-| `LU-D02` | `ketoanluong` có `payroll.close`. | Duy trì quyền đang dùng hoặc quy định vai trò chốt kỳ riêng. | Quyền chốt quyết định ai hoàn tất kỳ lương và thứ tự bàn giao. | Chọn vai trò được chốt, người thay thế và quy trình khi người phụ trách vắng. Giữ cấu hình hiện tại trong khi chờ. |
-| `LU-D06` | Duy trì 7 vai trò, với quyền xem nhân sự và lương theo cấu hình hiện tại. | Giữ phạm vi hiện hành hoặc quy định phạm vi theo phòng ban và trường dữ liệu nhạy cảm. | Thay đổi mức truy cập hồ sơ, lương, báo cáo và xuất dữ liệu. | Duyệt ma trận vai trò × phạm vi × thao tác trước mọi thay đổi. Giữ quyền hiện tại trong khi chờ. |
+Áp dụng cho Setup 2.1.43. Phê duyệt chính sách được ghi riêng với kết quả kỹ thuật và quyết định ban hành. [Issue #234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432)
 
-`LU-D03` tiếp tục QA độc lập với quyết định production. Cấu hình production tiếp tục `qa=false`. [Issue #234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234)
+| Mục | Đã duyệt | Kiểm thử áp dụng |
+|---|---|---|
+| `LU-D02` | Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành. | Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt. |
+| `LU-D06` | Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành. | Hồi quy ma trận quyền tại Electron Main, IPC và giao diện. |
+| `LU-D03` | Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt. | E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng. |

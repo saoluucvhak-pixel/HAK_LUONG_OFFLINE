@@ -41,7 +41,7 @@
 
 - **Tổng số dòng đối chiếu:** `205` (`72 TC` + `48 LC` + `25 LU` + `60 RC`) + `6` dòng `LU-D01..D06` (`0` nhãn cũ `PASS_AUTOMATED`/`BASELINE_AUDITED`/`PASS_RC1_MOCK`/`BASELINE_PASS_1734`).
 - **Thống kê 205 tiêu chí:** `173 PASS` · `22 PARTIAL` · `7 N/A` · `3 NOT_RUN` · `0 FAIL`.
-- **Thống kê 6 quyết định Lương:** `3 PASS` (`LU-D01`, `LU-D04`, `LU-D05`) · `3 BLOCKED` (`LU-D02`, `LU-D03`, `LU-D06` theo Issue #234).
+- **Thống kê 6 quyết định Lương tại mốc #813:** `3 PASS` (`LU-D01`, `LU-D04`, `LU-D05`) · `3 BLOCKED` (`LU-D02`, `LU-D03`, `LU-D06` theo Issue #234).
 
 ---
 
@@ -80,4 +80,8 @@ Hồ sơ này ghi bằng chứng để KCS và chủ sở hữu tiếp tục ki�
 - **Candidate** `35147ddd8879f78fba38522118aef426f08a8b9c` trong PR nháp #237. Full CI #822 đạt 7/7 job và cổng phiên bản. Job ban hành bỏ qua. Setup GUI #16 đạt với bản dựng QA trên cùng SHA. [PR #237](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237) · [CI #822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964) · [Setup GUI #16](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037509038)
 - **Bộ cài QA** Tải artifact 15688300673 và tính lại SHA-256 từ tệp. ZIP khớp `a3fe53e2420d8dc06f269e04d48702ab4546f7a2c7dcba7acddf200263d06891`. EXE khớp `30e2819b01c500aff9fe233986e783626bfcc52e38203a256077deb26e2b5930`. Windows Runner kiểm thử đúng EXE này. Chặn ổ đầy và nhả khóa khi dừng trước chép đạt. Dừng giữa chép tệp vẫn làm mất `app.asar` của bản cũ dù SQLite giữ nguyên. Hai ca chạy đồng thời cần tiếp tục xác minh. [Artifact #822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964/artifacts/15688300673) · [Windows QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47075865468)
 - **Đối chiếu độc lập đã chạy** KCS lặp E2E Electron và Chromium với Lương `35147ddd`, FSC `a241011` và khóa QA. RC-51–54, RC-57 Install Admin, hai bước journal ENOSPC và cổng tắt O04 mặc định đạt. Company Admin đi được đến verifier. Tính nguyên tử khi dừng giữa ghi grant và đổi mật khẩu còn mở. [Hồ sơ QA FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/a2410113e53a8982a917123cccac799aed17200b/10_LICENSE_CENTER/RECOVERY_QA_README.md)
-- **Điều kiện còn mở** TC-56 cần phản hồi thật liên kết với phiên đang chờ trên máy Windows thử. KCS giữ mở các ca Windows về mất điện, rollback và tính toàn vẹn sau kích hoạt. LU-D02 và LU-D06 giữ nguyên quyền trong khi chờ quyết định. LU-D03 chỉ có kết quả QA. [Ma trận 205 tiêu chí](./HAK_ACCEPTANCE_MATRIX.md) · [Bảng quyết định](./HAK_PROGRESS.md#quyết-định-nghiệp-vụ-chờ-chủ-sở-hữu)
+- **Điều kiện còn mở** TC-56 cần phản hồi thật liên kết với phiên đang chờ trên máy Windows thử. KCS giữ mở các ca Windows về mất điện, rollback và tính toàn vẹn sau kích hoạt. Chủ sở hữu đã duyệt LU-D02 và LU-D06 giữ nguyên quyền, cùng chính sách LU-D03 chỉ chạy Recovery mới trong QA. Còn cần đối chiếu các kết quả kỹ thuật theo SHA cuối. [Ma trận 205 tiêu chí](./HAK_ACCEPTANCE_MATRIX.md) · [Bảng quyết định](./HAK_PROGRESS.md#quyết-định-nghiệp-vụ-chờ-chủ-sở-hữu)
+
+## Quyết định chủ sở hữu ngày 03/12/2026
+
+- `LU-D02` và `LU-D06` đã được duyệt giữ nguyên. `LU-D03` được duyệt tiếp tục RC2 trong QA, giữ luồng Production HAK V4 và chưa bật HAKR1/HAKRA1 production. KCS kiểm theo các quyết định trên khi đối chiếu ma trận và E2E cuối. [Issue #234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432)

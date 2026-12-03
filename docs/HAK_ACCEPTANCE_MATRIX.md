@@ -175,11 +175,11 @@
 | ID | Quyết định | Trạng thái | Bằng chứng & Ghi chú |
 |---|---|---|---|
 | `LU-D01` | Bảy vai trò hiện hữu + Install Admin tách biệt | **PASS** | `v33/company-registry.js`, `main.js`, `tests/unit/multi-company.test.js` |
-| `LU-D02` | Kế toán lương giữ `payroll.close` | **BLOCKED** | Giữ nguyên theo Issue #234, không tự tước quyền |
-| `LU-D03` | Recovery V4 hiện hành vs `HAKR1` production | **BLOCKED** | Đã chạy adapter RC2 trực tiếp trong QA. Còn thiếu bước áp dụng Company Admin và quyết định cutover. Production giữ `qa=false`. [Kịch bản và kết quả FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/6acc4e91444443cce7f68b6389d971f30909853e/10_LICENSE_CENTER/RECOVERY_QA_README.md) |
+| `LU-D02` | Kế toán lương giữ `payroll.close` | **APPROVED** | Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành. Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt. [Quyết định](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432) |
+| `LU-D03` | Recovery V4 hiện hành vs `HAKR1` production | **POLICY_APPROVED** | Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt. E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng. [Quyết định](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432) |
 | `LU-D04` | Lockout bền vững & `scrypt` KDF | **PASS** | `main/ipc-guard.js`, `v33/password-kdf.js`, `tests/unit/lockout-kdf.test.js` |
 | `LU-D05` | Read isolation & zero field-loss khi delta-save | **PASS** | `tests/unit/read-isolation.test.js`, `tests/unit/delta-write-path.test.js` |
-| `LU-D06` | Quyền xem nhân sự/lương theo vai trò hiện hành | **BLOCKED** | Giữ nguyên 7 vai trò theo Issue #234 |
+| `LU-D06` | Quyền xem nhân sự/lương theo vai trò hiện hành | **APPROVED** | Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành. Hồi quy ma trận quyền tại Electron Main, IPC và giao diện. [Quyết định](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432) |
 
 ## 5. Tiêu chí Recovery O04 (RC-01..RC-60)
 

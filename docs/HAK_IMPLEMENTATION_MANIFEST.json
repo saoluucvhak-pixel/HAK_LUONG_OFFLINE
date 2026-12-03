@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "READY",
+  "status": "ACCEPTANCE_IN_PROGRESS",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "HEAD",
-    "pullRequest": null,
+    "headSha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
-    "targetVersion": "2.1.41"
+    "targetVersion": "2.1.43"
   },
   "permissions": {
-    "commit": false,
-    "push": false,
-    "pullRequest": false,
+    "commit": true,
+    "push": true,
+    "pullRequest": true,
     "merge": false,
     "release": false,
     "tag": false,
@@ -33,7 +33,7 @@
     "stack": "Electron + HTML/JS + node:sqlite / JSON legacy",
     "versions": {
       "electron": "45.3.2",
-      "package": "2.1.41",
+      "package": "2.1.43",
       "business": "V10.4"
     },
     "platforms": [
@@ -281,26 +281,66 @@
         "sha": "0e8d3e6cf62abcd67d89841665445db1440ca2b7",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46407403997",
         "status": "success; PR #233 draft"
+      },
+      {
+        "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964",
+        "status": "CI #822 success; seven jobs and release-version gate pass; publish skipped"
+      },
+      {
+        "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47075865468",
+        "status": "Windows stress against artifact 15688300673; partial failure, see acceptance report"
       }
     ],
-    "artifacts": []
+    "artifacts": [
+      {
+        "id": 15688300673,
+        "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964",
+        "zipSha256": "a3fe53e2420d8dc06f269e04d48702ab4546f7a2c7dcba7acddf200263d06891",
+        "exeSha256": "30e2819b01c500aff9fe233986e783626bfcc52e38203a256077deb26e2b5930"
+      }
+    ]
   },
   "progress": {
     "blockers": [
-      "Read authorization gap requires negative tests",
-      "Recovery signed purpose/scope/account and issuer compatibility unverified",
-      "Payroll-close permission conflict LU-D02",
-      "G0–G4 not independently accepted; production upgrade evidence missing"
+      "Automatic Windows rollback after interrupted extraction and Setup/APP fence",
+      "External dataDir identity and Windows detach/reattach",
+      "RC2 Company Admin E2E and recovery-journal coverage in QA",
+      "Live TC-56 and production predecessor upgrade",
+      "Final independent acceptance and release authorization"
     ],
     "decisions": [
-      "Keep Electron and native business roles",
-      "Proposed target V10.5 / 2.2.0; pending owner approval",
-      "PR #233 exists; do not overwrite or merge without authorization"
+      {
+        "id": "LU-D02",
+        "status": "APPROVED",
+        "scope": "Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành.",
+        "verification": "Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt.",
+        "approvedOn": "2026-12-03",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      },
+      {
+        "id": "LU-D06",
+        "status": "APPROVED",
+        "scope": "Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành.",
+        "verification": "Hồi quy ma trận quyền tại Electron Main, IPC và giao diện.",
+        "approvedOn": "2026-12-03",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      },
+      {
+        "id": "LU-D03",
+        "status": "POLICY_APPROVED",
+        "scope": "Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt.",
+        "verification": "E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng.",
+        "approvedOn": "2026-12-03",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      }
     ],
-    "nextAction": "Verify latest remote state and run baseline in isolated fixture; map TC/LC/LU; implement context and read/write authorization first."
+    "nextAction": "Integrate verified P0 fixes into 2.1.43 QA and rerun exact-SHA acceptance."
   },
-  "notes": "Remote static audit only, 2026-12-01. null = unverified, not N/A. All permissions false; no independent tests claimed. Existing PR #233 head 0e8d3e6cf62abcd67d89841665445db1440ca2b7. No private key or real license.",
-  "trackingBranch": "feat/v33-conformance-and-hardening",
+  "notes": "The source SHA is the #822 checkpoint. Evidence for newer fixes is recorded separately. Production and publication require separate authorization.",
+  "trackingBranch": "feat/ux01-v33-acceptance",
   "baselineCommitSha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
   "pr233ReferenceSha": "0e8d3e6cf62abcd67d89841665445db1440ca2b7",
   "standardsCommitSha": "67a4fa47989eb2df1df35b02dc249d0b39cbec89",
@@ -316,9 +356,9 @@
   "gateStatus": {
     "G0": "DONE",
     "G1": "DONE",
-    "G2": "DONE",
-    "G3": "DONE_CI_WINDOWS",
-    "G4": "DONE",
-    "G5": "READY"
+    "G2": "PARTIAL",
+    "G3": "PARTIAL",
+    "G4": "PASS_CHECKPOINT_822",
+    "G5": "BLOCKED_TECHNICAL_AND_RELEASE_APPROVAL"
   }
 }
