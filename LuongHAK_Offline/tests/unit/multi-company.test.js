@@ -22,6 +22,38 @@ test("company-registry: normalizeMst and MST conflict detection", () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+test("company-registry: external data is bound in SQLite and old dataDir settings retain their actual profile location", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-external-binding-"));
+  try {
+    const reg = createCompanyRegistry(tmp);
+    const a = reg.registerCompany({ name: "Công ty ổ ngoài A", mst: "0100000071", dataDir: path.join(tmp, "drive-a") }).company;
+    const b = reg.registerCompany({ name: "Công ty ổ ngoài B", mst: "0100000072", dataDir: path.join(tmp, "drive-b") }).company;
+    const legacy = reg.registerCompany({ name: "Hồ sơ cũ", mst: "0100000073" }).company;
+    assert.ok(a.externalData && b.externalData);
+    assert.equal(reg.resolveActiveContext(a.id).dataDir, a.dataDir);
+    assert.equal(fs.existsSync(path.join(a.profileDir, "data.sqlite")), false);
+    assert.equal(reg.registerCompany({ name: "Trùng thư mục", mst: "0100000074", dataDir: a.dataDir }).code, "DATA_DIR_CONFLICT");
+
+    const aDb = path.join(a.dataDir, "data.sqlite");
+    fs.renameSync(aDb, aDb + ".original");
+    fs.copyFileSync(path.join(b.dataDir, "data.sqlite"), aDb);
+    assert.equal(reg.switchCompany(a.id).code, "DATABASE_ID_MISMATCH");
+    fs.renameSync(aDb + ".original", aDb);
+    assert.equal(reg.switchCompany(a.id).ok, true);
+
+    // Registries written by earlier builds stored a chosen dataDir but used profileDir.
+    const prior = path.join(tmp, "previous-unused-selection");
+    assert.equal(reg.updateCompanyInfo(legacy.id, { dataDir: prior }).ok, true);
+    assert.equal(reg.resolveActiveContext(legacy.id).dataDir, legacy.profileDir);
+    assert.equal(fs.existsSync(prior), false);
+    fs.renameSync(legacy.profileDir, legacy.profileDir + ".disconnected");
+    assert.equal(reg.resolveActiveContext(legacy.id).invalidContext, true);
+    assert.equal(fs.existsSync(legacy.profileDir), false, "Must not recreate a missing profile");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("company-registry: A->B->C->A lifecycle, isolated profileDirs, tombstone/reattach, and Install Admin", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-co-e2e-"));
   const reg = createCompanyRegistry(tmp);
