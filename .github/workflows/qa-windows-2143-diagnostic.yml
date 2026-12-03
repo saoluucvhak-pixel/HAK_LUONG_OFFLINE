@@ -1,0 +1,57 @@
+name: QA Windows diagnostics from pinned 2.1.43 source
+on:
+  push:
+    branches: [qa/windows-setup-2143-diagnostic]
+    paths: ['.github/workflows/qa-windows-2143-diagnostic.yml', 'LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: 35147ddd8879f78fba38522118aef426f08a8b9c
+          path: candidate-source
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Build unsigned diagnostics with the production license policy
+        working-directory: candidate-source/LuongHAK_Offline
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD) -cne '35147ddd8879f78fba38522118aef426f08a8b9c') { throw 'Wrong candidate source' }
+          npm ci --no-audit --no-fund
+          node scripts/license-policy.cjs --check
+          npm run dist
+          $installer = Get-Item -LiteralPath 'dist/TinhLuongHAK-V10.4-Setup-2.1.43.exe'
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+          Write-Host "Diagnostic EXE from pinned source (not the release-workflow artifact): SHA256=$hash"
+          "CANDIDATE_SETUP=$($installer.FullName)" >> $env:GITHUB_ENV
+          "NODE_PATH=$PWD/node_modules" >> $env:GITHUB_ENV
+          npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
+      - name: Check the existing stable installer and run isolated Windows probes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Path previous | Out-Null
+          gh release download v2.1.38 --repo $env:GITHUB_REPOSITORY --pattern 'TinhLuongHAK-V10.4-Setup-2.1.38.exe' --dir previous
+          $previous = Get-Item -LiteralPath 'previous/TinhLuongHAK-V10.4-Setup-2.1.38.exe'
+          if ((Get-FileHash -LiteralPath $previous.FullName -Algorithm SHA256).Hash -ine '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c') { throw 'Stable installer hash mismatch' }
+          & LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1 -Candidate $env:CANDIDATE_SETUP -Previous $previous.FullName -CandidateVersion '2.1.43' -OutDir "$PWD/qa-setup-evidence" -VerifyLaunchBlocked
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-2143-diagnostic-evidence
+          path: qa-setup-evidence
+          if-no-files-found: warn
+          retention-days: 7
