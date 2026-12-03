@@ -1,6 +1,8 @@
 param(
   [Parameter(Mandatory)][string]$Candidate,
   [Parameter(Mandatory)][string]$Previous,
+  [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$CandidateVersion,
+  [switch]$VerifyLaunchBlocked,
   [Parameter(Mandatory)][string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
@@ -15,6 +17,7 @@ $database = Join-Path $profile 'data.sqlite'
 $appExe = Join-Path $installDir 'Tinh Luong HAK.exe'
 $asar = Join-Path $installDir 'resources\app.asar'
 $results = [System.Collections.Generic.List[Object]]::new()
+$candidateVersionPattern = "^$([regex]::Escape($CandidateVersion))(\.|$)"
 $env:HAK_USER_DATA = $profile
 New-Item -ItemType Directory -Force $root,$OutDir | Out-Null
 . (Join-Path $PSScriptRoot 'setup-gui.ps1') -Setup $Candidate -OutDir $OutDir -FunctionsOnly
@@ -66,6 +69,29 @@ function Probe-Abort([string]$mode) {
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$installDir" -PassThru
   try {
     Await-SetupMarker $p
+    if ($mode -eq 'launch-app') {
+      $savedOverride = $env:HAK_LICENSE_DIR
+      $env:HAK_LICENSE_DIR = Join-Path $root 'alternate-license-dir'
+      try { $app = Start-Process -FilePath $appExe -PassThru }
+      finally { $env:HAK_LICENSE_DIR = $savedOverride }
+      try {
+        $blocked = $null
+        for ($i = 0; $i -lt 40 -and -not $app.HasExited -and -not $blocked; $i++) {
+          $controls = @(Controls $app.Id)
+          if ($controls.Text -match 'Bộ cài Tính Lương HAK đang chạy|Không kiểm tra được khóa cài đặt') {
+            $blocked = $controls | Where-Object { $_.Cls -eq 'Button' -and $_.Text -eq 'OK' } | Select-Object -First 1
+          }
+          if (-not $blocked) { Start-Sleep -Milliseconds 500 }
+        }
+        Check ($null -ne $blocked) 'Installed candidate opening during Setup did not show its Setup lock error'
+        Shot 'simultaneous-launch-blocked'
+        Click $blocked
+        Check ($app.WaitForExit(5000) -and $app.ExitCode -eq 32) 'Installed candidate did not exit with the Setup lock status'
+        Check ((Hash $database) -eq $beforeDb) 'Installed candidate modified the SQLite database before reporting the lock'
+      } finally {
+        if (-not $app.HasExited) { $app.Kill(); [void]$app.WaitForExit(3000) }
+      }
+    }
     if ($mode -eq 'kill') {
       Shot 'abrupt-stop-before-terminate'
       $p.Kill()
@@ -82,7 +108,8 @@ function Probe-Abort([string]$mode) {
     Check ($p.WaitForExit(3000)) "Setup $mode did not exit"
     Check ((Hash $asar) -eq $beforeAsar -and (Hash $database) -eq $beforeDb) "Setup $mode changed executable payload or SQLite data before install"
     Check (-not (Test-Path -LiteralPath $guard)) "Setup $mode left setup-running.lock after process exit; guarded writes remain blocked"
-    'Setup exited and released guard; app.asar and SQLite unchanged'
+    if ($mode -eq 'launch-app') { 'App launch refused with exit 32, including an alternate license directory; SQLite unchanged' }
+    else { 'Setup exited and released guard; app.asar and SQLite unchanged' }
   } finally {
     if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(3000) }
   }
@@ -113,12 +140,12 @@ Case 'TC-66-LU-24-Real-stable-to-candidate-GUI' {
     $bytes = Get-Content -LiteralPath $ready -Raw
     $before = Hash $database
     $beforeWal = Hash "$database-wal"
-    Run-Setup 'TC-66-production-2138-to-813' $installDir '' 'update' | Out-Host
-    Check ((InstalledVersion) -match '^2\.1\.41(\.|$)') 'Upgrade did not install candidate 2.1.41'
+    Run-Setup 'TC-66-production-2138-to-candidate' $installDir '' 'update' | Out-Host
+    Check ((InstalledVersion) -match $candidateVersionPattern) "Upgrade did not install candidate $CandidateVersion"
     Check ((Hash $database) -eq $before -and (Hash "$database-wal") -eq $beforeWal) 'Upgrade changed the staged SQLite or WAL before activation'
     node $writerScript inspect $database | Out-Host
     Check ($LASTEXITCODE -eq 0) 'SQLite integrity or committed WAL row verification failed'
-    "Upgraded real v2.1.38 to pinned #813; SQLite and $bytes WAL bytes unchanged before production activation"
+    "Upgraded real v2.1.38 to pinned $CandidateVersion; SQLite and $bytes WAL bytes unchanged before production activation"
   } finally {
     New-Item -ItemType File -Force $resume | Out-Null
     if (-not $writer.WaitForExit(5000)) { $writer.Kill() }
@@ -143,10 +170,18 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
   Check ($p.WaitForExit(120000) -and $p.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $appExe)) 'Silent uninstall failed'
   Check ((Hash $database) -eq $before) 'Uninstall changed staged SQLite'
   $code = Silent-Setup $Candidate
-  Check ($code -eq 0 -and (InstalledVersion) -match '^2\.1\.41(\.|$)') "Reinstall failed (exit $code)"
+  Check ($code -eq 0 -and (InstalledVersion) -match $candidateVersionPattern) "Reinstall failed (exit $code)"
   Check ((Hash $database) -eq $before) 'Reinstall changed staged SQLite'
   'Pinned candidate uninstalled and reinstalled; SQLite unchanged'
 }
+
+if ($VerifyLaunchBlocked) {
+  Case 'TC-64-Installed-candidate-start-during-Setup' { Probe-Abort 'launch-app' }
+}
+
+Case 'TC-64-Forced-stop-releases-Setup-guard' { Probe-Abort 'kill' }
+# A failed historical installer can leave the test guard. Reset only this runner fixture so the next cases are independent.
+if (Test-Path -LiteralPath $guard) { Remove-Item -LiteralPath $guard -Force }
 
 Case 'Rollback-binary-to-verified-stable-installer' {
   $before = Hash $database
@@ -180,10 +215,10 @@ Case 'Setup-refuses-a-full-installation-volume' {
       Check ($process.WaitForExit(60000)) 'Setup did not reject the insufficient target space promptly'
       $oldPreserved = (Test-Path -LiteralPath $asar) -and ((Hash $asar) -eq $oldProgram)
       $fixturePreserved = (Hash $database) -eq $dataBefore
-      $partialPayload = Test-Path -LiteralPath (Join-Path $target 'resourcespp.asar')
+      $partialPayload = Test-Path -LiteralPath (Join-Path $target 'resources\app.asar')
       $details = "exit=$($process.ExitCode); target=$target; bytesFreeBefore=$remaining; oldAsarPreserved=$oldPreserved; sqlitePreserved=$fixturePreserved; targetHasAsar=$partialPayload"
       Write-Host $details
-      Check ($process.ExitCode -ne 0 -and $oldPreserved -and $fixturePreserved) "Low-space safety check failed: $details"
+      Check ($process.ExitCode -ne 0 -and $oldPreserved -and $fixturePreserved -and -not $partialPayload) "Low-space safety check failed: $details"
       $details
     } finally {
       if (-not $process.HasExited) { $process.Kill() }
@@ -192,7 +227,5 @@ Case 'Setup-refuses-a-full-installation-volume' {
     Dismount-DiskImage -ImagePath $vhd -ErrorAction SilentlyContinue | Out-Null
   }
 }
-
-Case 'TC-64-Forced-stop-releases-Setup-guard' { Probe-Abort 'kill' }
 
 if ($results.Where({ $_.result -eq 'FAIL' }).Count) { exit 1 }
