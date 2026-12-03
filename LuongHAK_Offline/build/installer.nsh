@@ -9,7 +9,7 @@
 ; Cài im lặng (/S, dùng cho triển khai và CI) bỏ qua cả hai; app vẫn tự chặn khi chưa có giấy phép hợp lệ và đối chiếu mã số thuế như chế độ cập nhật.
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
-!include "StrFunc.nsh"
+!include "FileFunc.nsh"
 
 ; Các biến chỉ khai báo ở lượt dựng Setup: lượt dựng trình gỡ cài (BUILD_UNINSTALLER) không dùng chúng, mà electron-builder coi cảnh báo 6001 (biến không dùng) là lỗi.
 !ifndef BUILD_UNINSTALLER
@@ -17,8 +17,6 @@
   Var HakRadioUpdate
   Var HakInstallMode
   Var HakSetupHandle
-  ${Using:StrFunc} StrCase
-  ${Using:StrFunc} StrStr
 
   Function HakReleaseSetupLock
     ${If} $HakSetupHandle != ""
@@ -30,23 +28,64 @@
   ; customHeader chạy sau common.nsh, nơi electron-builder định nghĩa tên tệp app.
   !macro customHeader
   Function HakAppState
-    nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO CSV /NH'
+    nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO CSV /NH'
     Pop $0
     Pop $1
     ${If} $0 != 0
       Push "error"
       Return
     ${EndIf}
-    ${StrCase} $1 "$1" "L"
-    ${StrCase} $0 "${APP_EXECUTABLE_FILENAME}" "L"
-    ${StrStr} $0 "$1" '$\"$0$\"'
-    ${If} $0 == ""
+    System::Call 'shlwapi::StrStrIW(w r1, w "$\"${APP_EXECUTABLE_FILENAME}$\"") p .r0'
+    ${If} $0 == 0
       Push "closed"
     ${Else}
       Push "running"
     ${EndIf}
   FunctionEnd
   !macroend
+
+  Function HakTargetHasSpace
+    StrCpy $1 "$INSTDIR"
+    hakQuerySpace:
+      StrCpy $0 "$1" 1 -1
+      ${If} $0 == ":"
+        StrCpy $1 "$1\"
+      ${EndIf}
+      System::Call 'kernel32::GetDiskFreeSpaceExW(w r1, *l .r2, p 0, p 0) i .r0 ?e'
+      Pop $3
+      ${If} $0 == 0
+        ; Thư mục đích có thể chưa tồn tại. Tìm thư mục cha trên cùng ổ đích.
+        ${If} $3 == 2
+        ${OrIf} $3 == 3
+          ${GetParent} "$1" $2
+          ${If} $2 != ""
+          ${AndIf} $2 != $1
+            StrCpy $1 "$2"
+            Goto hakQuerySpace
+          ${EndIf}
+        ${EndIf}
+        Push "error"
+        Return
+      ${EndIf}
+    ; Dung lượng app đã giải nén do electron-builder cung cấp, cộng phần dành cho tệp cài.
+    !ifdef APP_64_UNPACKED_SIZE
+      StrCpy $3 "${APP_64_UNPACKED_SIZE}"
+    !else ifdef APP_32_UNPACKED_SIZE
+      StrCpy $3 "${APP_32_UNPACKED_SIZE}"
+    !else
+      StrCpy $3 "${APP_ARM64_UNPACKED_SIZE}"
+    !endif
+    IntOp $3 $3 + 16384
+    System::Int64Op $3 * 1024
+    Pop $3
+    System::Int64Op $2 < $3
+    Pop $0
+    ${If} $0 == 0
+      Push "ok"
+    ${Else}
+      Push "error"
+    ${EndIf}
+  FunctionEnd
 
   ; Thay bước mặc định của electron-builder có thể ép dừng tiến trình khi nâng cấp.
   !macro customCheckAppRunning
@@ -58,6 +97,17 @@
       ${EndIf}
       Call HakReleaseSetupLock
       SetErrorLevel 32
+      Quit
+    ${EndIf}
+    ; electron-builder gọi bước này ngay trước khi gỡ tệp của bản cũ.
+    Call HakTargetHasSpace
+    Pop $0
+    ${If} $0 != "ok"
+      ${IfNot} ${Silent}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Ổ cài đặt không đủ dung lượng trống hoặc không kiểm tra được dung lượng. Bản đang cài được giữ lại."
+      ${EndIf}
+      Call HakReleaseSetupLock
+      SetErrorLevel 112
       Quit
     ${EndIf}
   !macroend
