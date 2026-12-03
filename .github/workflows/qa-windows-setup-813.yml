@@ -22,28 +22,68 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $candidate = Get-Content -LiteralPath .github/qa/windows-setup.json -Raw | ConvertFrom-Json
-          if ($candidate.version -cnotmatch '^\d+\.\d+\.\d+$' -or $candidate.sha -cnotmatch '^[a-f0-9]{40}$' -or $candidate.exeSha256 -cnotmatch '^[a-f0-9]{64}$' -or $candidate.runId -lt 1 -or $candidate.artifactId -lt 1) {
-            throw 'Candidate metadata has an invalid version, SHA or Actions ID'
+          if ($candidate.version -cnotmatch '^\d+\.\d+\.\d+$' -or $candidate.sha -cnotmatch '^[a-f0-9]{40}$') {
+            throw 'Candidate metadata has an invalid version or SHA'
           }
-          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($candidate.runId)" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $candidate.sha -or $run.conclusion -ne 'success' -or $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml') {
-            throw 'Candidate run is not a successful build on the pinned SHA'
-          }
-          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($candidate.artifactId)" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne $run.id -or $artifact.name -cne "HAK-LUONG-V10.4-Windows-Setup-$($run.run_number)") {
-            throw 'Installer artifact does not belong to the pinned build'
-          }
-          "run=$($candidate.runId)" >> $env:GITHUB_OUTPUT
-          "artifact=$($candidate.artifactId)" >> $env:GITHUB_OUTPUT
           "CANDIDATE_VERSION=$($candidate.version)" >> $env:GITHUB_ENV
-          "CANDIDATE_EXE_SHA256=$($candidate.exeSha256)" >> $env:GITHUB_ENV
+          "CANDIDATE_SHA=$($candidate.sha)" >> $env:GITHUB_ENV
           "CANDIDATE_VERIFY_LAUNCH=$($candidate.verifyLaunchBlocked)" >> $env:GITHUB_ENV
+          "CANDIDATE_TRANSACTIONAL=$($candidate.transactional)" >> $env:GITHUB_ENV
+          if ($candidate.buildFromSource -eq $true) {
+            'source-build=true' >> $env:GITHUB_OUTPUT
+            "source-sha=$($candidate.sha)" >> $env:GITHUB_OUTPUT
+            Write-Host "Diagnostic unsigned build from exact source $($candidate.sha); final acceptance still requires the official CI artifact"
+          } else {
+            if ($candidate.exeSha256 -cnotmatch '^[a-f0-9]{64}$' -or $candidate.runId -lt 1 -or $candidate.artifactId -lt 1) {
+              throw 'Candidate metadata has an invalid EXE digest or Actions IDs'
+            }
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($candidate.runId)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $candidate.sha -or $run.conclusion -ne 'success' -or $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml') {
+              throw 'Candidate run is not a successful build on the pinned SHA'
+            }
+            $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($candidate.artifactId)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne $run.id -or $artifact.name -cne "HAK-LUONG-V10.4-Windows-Setup-$($run.run_number)") {
+              throw 'Installer artifact does not belong to the pinned build'
+            }
+            'source-build=false' >> $env:GITHUB_OUTPUT
+            "run=$($candidate.runId)" >> $env:GITHUB_OUTPUT
+            "artifact=$($candidate.artifactId)" >> $env:GITHUB_OUTPUT
+            "CANDIDATE_EXE_SHA256=$($candidate.exeSha256)" >> $env:GITHUB_ENV
+          }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ steps.candidate.outputs.source-build == 'false' }}
         with:
           artifact-ids: ${{ steps.candidate.outputs.artifact }}
           run-id: ${{ steps.candidate.outputs.run }}
           github-token: ${{ github.token }}
           path: artifacts
+      - uses: actions/checkout@v7
+        if: ${{ steps.candidate.outputs.source-build == 'true' }}
+        with:
+          ref: ${{ steps.candidate.outputs.source-sha }}
+          path: candidate-source
+          persist-credentials: false
+      - name: Build exact source for Windows diagnostics only
+        if: ${{ steps.candidate.outputs.source-build == 'true' }}
+        working-directory: candidate-source/LuongHAK_Offline
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $sha = git rev-parse HEAD
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($LASTEXITCODE -ne 0 -or $sha -cne $env:CANDIDATE_SHA -or $version -cne $env:CANDIDATE_VERSION) {
+            throw 'Diagnostic source checkout does not match the pinned candidate'
+          }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned source dependencies' }
+          node scripts/license-policy.cjs --check
+          if ($LASTEXITCODE -ne 0) { throw 'Source build must use the repository production public policy' }
+          npx --no-install electron-builder --win nsis --x64 --config.directories.output=dist-diagnostic
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic NSIS build failed' }
+          $installer = Get-ChildItem dist-diagnostic -Filter "TinhLuongHAK-V10.4-Setup-$version.exe"
+          New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/artifacts" | Out-Null
+          Copy-Item -LiteralPath $installer.FullName -Destination "$env:GITHUB_WORKSPACE/artifacts"
       - name: Verify pinned installer bytes
         shell: pwsh
         env:
@@ -66,7 +106,7 @@ jobs:
           $candidateHash = (Get-FileHash $candidate.FullName -Algorithm SHA256).Hash
           $previousHash = (Get-FileHash $previous.FullName -Algorithm SHA256).Hash
           Write-Host "Pinned candidate SHA256=$candidateHash; stable SHA256=$previousHash"
-          if ($candidateHash -ine $env:CANDIDATE_EXE_SHA256) { throw 'Candidate SHA256 mismatch' }
+          if ($env:CANDIDATE_EXE_SHA256 -and $candidateHash -ine $env:CANDIDATE_EXE_SHA256) { throw 'Candidate SHA256 mismatch' }
           if ($previousHash -ine '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c') { throw 'Stable installer SHA256 mismatch' }
           "CANDIDATE_SETUP=$($candidate.FullName)" >> $env:GITHUB_ENV
           "PREVIOUS_SETUP=$($previous.FullName)" >> $env:GITHUB_ENV
@@ -78,7 +118,7 @@ jobs:
       - name: Missing-scenario probe using installed software and synthetic data
         shell: pwsh
         run: |
-          & LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1 -Candidate $env:CANDIDATE_SETUP -Previous $env:PREVIOUS_SETUP -CandidateVersion $env:CANDIDATE_VERSION -OutDir "$PWD/qa-setup-evidence" -VerifyLaunchBlocked:($env:CANDIDATE_VERIFY_LAUNCH -ieq 'true')
+          & LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1 -Candidate $env:CANDIDATE_SETUP -Previous $env:PREVIOUS_SETUP -CandidateVersion $env:CANDIDATE_VERSION -OutDir "$PWD/qa-setup-evidence" -VerifyLaunchBlocked:($env:CANDIDATE_VERIFY_LAUNCH -ieq 'true') -Transactional:($env:CANDIDATE_TRANSACTIONAL -ieq 'true')
       - uses: actions/upload-artifact@v7
         if: always()
         with:

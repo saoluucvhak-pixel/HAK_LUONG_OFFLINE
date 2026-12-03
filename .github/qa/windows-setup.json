@@ -1,8 +1,7 @@
 {
   "version": "2.1.43",
-  "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
-  "runId": 47037200964,
-  "artifactId": 15688300673,
-  "exeSha256": "30e2819b01c500aff9fe233986e783626bfcc52e38203a256077deb26e2b5930",
+  "sha": "4f3a6fe5ed9cd53218e1d45d64db8400f32e6435",
+  "buildFromSource": true,
+  "transactional": true,
   "verifyLaunchBlocked": true
 }

@@ -3,6 +3,7 @@ param(
   [Parameter(Mandatory)][string]$Previous,
   [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$CandidateVersion,
   [switch]$VerifyLaunchBlocked,
+  [switch]$Transactional,
   [Parameter(Mandatory)][string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
@@ -346,7 +347,7 @@ Case 'Setup-refuses-a-full-installation-volume' {
 
 if ($VerifyLaunchBlocked) {
   Case 'Forced-stop-during-extraction-no-data-change' {
-    $target = Join-Path $root 'interrupted-extraction'
+    $target = if ($Transactional) { $installDir } else { Join-Path $root 'interrupted-extraction' }
     $targetAsar = Join-Path $target 'resources\app.asar'
     $beforeDb = Hash $database
     $beforeProgram = Hash $asar
@@ -366,7 +367,7 @@ if ($VerifyLaunchBlocked) {
             $observedAsar = $stageAsar
             break
           }
-        } elseif (Test-Path -LiteralPath $targetAsar) {
+        } elseif (-not $Transactional -and (Test-Path -LiteralPath $targetAsar)) {
           # Older EXEs extract straight into the target. Preserve the reproduction.
           $observedAsar = $targetAsar
           break
@@ -374,6 +375,7 @@ if ($VerifyLaunchBlocked) {
         Start-Sleep -Milliseconds 40
       }
       Check (-not $p.HasExited -and $null -ne $observedAsar) 'Never observed extraction while Setup was still running'
+      Check (-not $Transactional -or $staging) 'The transactional installer extracted outside its staging directory'
       $observedBytes = (Get-Item -LiteralPath $observedAsar).Length
       $p.Kill($true)
       Check ($p.WaitForExit(5000)) 'Interrupted Setup did not exit'
@@ -396,6 +398,45 @@ if ($VerifyLaunchBlocked) {
       $details
     } finally {
       if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(3000) }
+    }
+  }
+}
+
+if ($Transactional) {
+  Case 'Forced-stop-after-cutover-recovers-program-and-metadata' {
+    $beforeDb = Hash $database
+    $beforeProgram = Hash $asar
+    $beforeRegistration = Setup-Registration
+    $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$installDir" -PassThru
+    try {
+      $interrupted = $null
+      $deadline = (Get-Date).AddSeconds(125)
+      while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+        $state = Setup-Journal
+        if ($state -and $state.target -eq $installDir -and $state.phase -eq 'activating' -and
+            $state.backup -and $state.backup.StartsWith("$installDir.hak-stage-", [StringComparison]::OrdinalIgnoreCase) -and
+            (Test-Path -LiteralPath (Join-Path $state.backup 'resources\app.asar')) -and
+            (Test-Path -LiteralPath (Join-Path $installDir 'hak-payload.json'))) {
+          $interrupted = $state
+          $p.Kill($true)
+          break
+        }
+        Start-Sleep -Milliseconds 30
+      }
+      Check ($null -ne $interrupted -and $p.WaitForExit(5000)) 'Never interrupted Setup after program cutover but before commit'
+      $record = Setup-Journal
+      Check ($record -and $record.phase -eq 'activating') 'Timed interruption did not leave the uncommitted activating journal'
+      Check ((Hash (Join-Path $interrupted.backup 'resources\app.asar')) -eq $beforeProgram) 'Previous app payload not preserved in cutover backup'
+      Check ((Hash $database) -eq $beforeDb) 'Cutover changed the SQLite profile'
+      Check (-not (Setup-MutexPresent)) 'Setup mutex survived the killed process'
+      Probe-Abort 'cancel' | Out-Host
+      Check ((Hash $asar) -eq $beforeProgram -and (Hash $database) -eq $beforeDb) 'Restarted Setup failed to restore previous payload and SQLite'
+      Check ((Setup-Registration) -eq $beforeRegistration) 'Restarted Setup failed to restore shortcuts and uninstall registration'
+      Check ((-not (Test-Path -LiteralPath $journal)) -and (-not (Test-Path -LiteralPath $interrupted.stage)) -and
+        (-not (Test-Path -LiteralPath $interrupted.backup))) 'Automatic rollback did not clear its interrupted journal and temporary directories'
+      'Interrupted cutover recovered prior program, SQLite, shortcuts and uninstall metadata on the next Setup start'
+    } finally {
+      if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(3000) }
     }
   }
 }
