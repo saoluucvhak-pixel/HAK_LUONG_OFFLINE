@@ -5,7 +5,7 @@
 // Dùng thư mục dữ liệu tạm (biến HAK_USER_DATA) — không đụng dữ liệu thật.
 "use strict";
 require("./harness-env.cjs");
-const fs = require("fs"), os = require("os"), path = require("path");
+const fs = require("fs"), os = require("os"), path = require("path"), assert = require("node:assert/strict");
 const { _electron } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const ELECTRON = process.env.ELECTRON_PATH || require("electron");
 const APP = path.resolve(__dirname, "../..");
@@ -60,11 +60,11 @@ async function auth(w, who) {
   return {};
 }
 // Fixtures to exercise historical profiles without using a removed management screen.
-function addLegacyTestUser(file, crypto, name, fullName, role) {
+function addLegacyTestUser(file, crypto, name, fullName, role, changePassword = true) {
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
   const salt = crypto.randomBytes(16).toString("hex"), iter = 210000;
   delete data.accessSettings;
-  data.nguoidung.push({ id: name, tenDangNhap: name, hoTen: fullName, vaiTro: role, khoa: false, phaiDoiMK: true,
+  data.nguoidung.push({ id: name, tenDangNhap: name, hoTen: fullName, vaiTro: role, khoa: false, phaiDoiMK: changePassword,
     salt, iter, hash: crypto.pbkdf2Sync("Tam12345", Buffer.from(salt, "hex"), iter, 32, "sha256").toString("hex") });
   fs.writeFileSync(file, JSON.stringify(data));
 }
@@ -87,6 +87,105 @@ async function launch(dataDir, opt) {
   await w.waitForSelector("#main > *");
   const a = opt.noAuth ? {} : await auth(w, opt.who);
   return { app, w, errs, a };
+}
+
+async function checkOwnerApprovedRoles(seed, crypto) {
+  // Approved baseline (Issue #234). Keep this independent of the runtime role map.
+  const roles = {
+    admin: "hr.view hr.edit hr.approve input.view input.edit dm.edit formula.approve payroll.view payroll.approve payment.approve payment.record payroll.calc payroll.close payroll.reopen report.view import export retro.edit ocr.library backup.restore system.admin",
+    nhansu: "hr.view hr.edit hr.approve report.view import export input.view",
+    ketoanluong: "hr.view input.view input.edit dm.edit payroll.view payroll.calc payroll.close payment.record report.view import export ocr.library",
+    ketoanthanhtoan: "payroll.view export hr.view payment.record",
+    truongbophan: "hr.view input.view input.edit report.view",
+    pheduyet: "hr.view hr.approve input.view payroll.view report.view export formula.approve payroll.approve payment.approve",
+    xembaocao: "report.view payroll.view"
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-e2e-owner-roles-"));
+  const file = path.join(dir, "data.json");
+  fs.writeFileSync(file, JSON.stringify(seed));
+  const user = (role) => ({ u: "qa-" + role, p: "Tam12345" });
+  for (const role of Object.keys(roles).filter((role) => role !== "admin")) {
+    addLegacyTestUser(file, crypto, user(role).u, "QA " + role, role, false);
+  }
+  let app;
+  try {
+    const launched = await launch(dir, { noAuth: true });
+    app = launched.app;
+    const page = launched.w;
+    const read = () => page.evaluate(() => JSON.parse(window.hakStore.load().text));
+    const signOut = async () => {
+      await page.locator("#top [data-logout]").click();
+      await page.waitForSelector("#main input[data-f=u]");
+    };
+    const original = seed.kyluong.find((row) => row.ky === "2026-09");
+    assert.ok(original);
+    const unauthed = await read();
+    assert.equal(unauthed._preAuthBootstrap, true);
+    for (const table of ["hopdong", "kyluong", "chamcong"]) assert.ok(!Object.hasOwn(unauthed, table), table);
+    for (const [role, expected] of Object.entries(roles)) {
+      await auth(page, role === "admin" ? ADMIN : user(role));
+      const perms = expected.split(" ");
+      const state = await page.evaluate(() => window.hakStore.authState());
+      assert.equal(state.role, role);
+      assert.deepEqual([...state.perms].sort(), [...perms].sort(), role);
+      const nav = await page.locator("#nav button[data-k]").evaluateAll((els) => els.map((el) => el.dataset.k));
+      const visible = { nhansu: "hr.view", luong: "payroll.view", kyluong: "payroll.view", chamcong: "input.view", baocao: "report.view", backup: "backup.restore" };
+      for (const [tab, perm] of Object.entries(visible)) assert.equal(nav.includes(tab), perms.includes(perm), role + "/" + tab);
+      const doc = await read();
+      for (const [table, perm] of [["hopdong", "hr.view"], ["kyluong", "payroll.view"], ["chamcong", "input.view"]]) {
+        assert.equal(Object.hasOwn(doc, table), perms.includes(perm), role + "/" + table);
+      }
+      if (perms.includes("payroll.view")) {
+        assert.deepEqual(doc.kyluong.find((row) => row.ky === original.ky), original);
+        if (!perms.includes("payroll.reopen")) {
+          const response = await page.evaluate((ky) => {
+            const loaded = window.hakStore.load();
+            const doc = JSON.parse(loaded.text);
+            doc.kyluong = doc.kyluong.filter((row) => row.ky !== ky);
+            return window.hakStore.save(JSON.stringify(doc), loaded.baseSig);
+          }, original.ky);
+          assert.notEqual(response, true, role + " cannot reopen by IPC");
+          assert.deepEqual((await read()).kyluong, doc.kyluong, role + " must preserve the closed payroll");
+        }
+      }
+      await signOut();
+    }
+    ok("LU-D06: đủ 7 vai trò, mọi quyền phiên Main, phạm vi IPC và điều hướng khớp cấu hình đã duyệt", true);
+
+    await auth(page, ADMIN);
+    await page.locator("#nav [data-k=kyluong]").click();
+    await page.locator("main tbody tr").filter({ hasText: "Tháng 9/2026" }).getByRole("button", { name: "Mở chốt", exact: true }).click();
+    await page.locator(".dlg textarea").fill("Hồi quy LU-D02");
+    await page.locator(".dlg footer button.pri").click();
+    await page.locator(".dlg").waitFor({ state: "hidden" });
+    const reopened = await read();
+    assert.ok(!reopened.kyluong.some((row) => row.ky === original.ky));
+    const archived = reopened.kyluong_lichsu.find((row) => row.ky === original.ky && row.version === original.version);
+    assert.ok(archived);
+    assert.equal(archived.checksum, original.checksum);
+    assert.deepEqual(archived.kq, original.kq);
+    await signOut();
+
+    await auth(page, user("ketoanluong"));
+    await page.locator("#nav [data-k=luong]").click();
+    await page.selectOption("#top select", "9");
+    await page.fill("#top input[type=number]", "2026");
+    await page.dispatchEvent("#top input[type=number]", "change");
+    await page.locator("main button.big").click();
+    await page.getByRole("button", { name: /Chốt kỳ lương/ }).click();
+    await page.locator(".dlg input").fill("Kế toán chốt lại kỳ LU-D02");
+    await page.locator(".dlg footer button.pri").click();
+    await page.waitForSelector('[data-payroll-closed="1"]');
+    const closed = await read();
+    const newSnap = closed.kyluong.find((row) => row.ky === original.ky);
+    assert.equal(newSnap.version, original.version + 1);
+    assert.deepEqual(newSnap.kq.bangluong, original.kq.bangluong);
+    assert.deepEqual(closed.kyluong_lichsu, reopened.kyluong_lichsu);
+    ok("LU-D02: Admin mở chốt, Kế toán lương chốt lại, lịch sử và bảng lương cũ giữ nguyên", true);
+  } finally {
+    if (app) await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 (async () => {
@@ -790,6 +889,7 @@ async function launch(dataDir, opt) {
   await app.close();
 
   // ---- Phân quyền (Q-14 / Q-16) ----
+  await checkOwnerApprovedRoles(saved, crypto);
   ({ app, w, errs } = await launch());
   await app.close();
   addLegacyTestUser(file, crypto, "ketoan1", "Kế toán Một", "ketoanluong");
