@@ -36,9 +36,16 @@ const append = (window, event) => window.evaluate((action) => {
 
 (async () => {
   const reg = createCompanyRegistry(root);
-  const row = reg.registerCompany({ name: "Công ty thử ổ rời", mst: "0100000001", dataDir: dataRoot, accessMode: "direct" });
+  const row = reg.registerCompany({
+    name: "Công ty thử ổ rời", mst: "0100000001", profileDir: dataRoot, dataDir: dataRoot, accessMode: "direct"
+  });
   assert.equal(row.ok, true, JSON.stringify(row));
   const co = row.company;
+  const internal = reg.registerCompany({ name: "Công ty trên ổ trong", mst: "0100000002", accessMode: "direct" });
+  assert.equal(internal.ok, true);
+  // Launcher can render the missing external row using a still-available default context.
+  // The explicit external company process below still opens the SQLite database on the VHD.
+  assert.equal(reg.switchCompany(internal.company.id).ok, true);
   const licenseDir = path.join(co.profileDir, "license");
   const issuer = newIssuer();
   const localService = createService({
