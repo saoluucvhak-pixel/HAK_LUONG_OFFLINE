@@ -40,22 +40,15 @@
   ; customHeader chạy sau common.nsh, nơi electron-builder định nghĩa tên tệp app.
   !macro customHeader
   Function HakAppState
-    nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO CSV /NH'
+    nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "try { if ([Diagnostics.Process]::GetProcessesByName('${PRODUCT_FILENAME}').Count -gt 0) { exit 32 }; exit 0 } catch { exit 31 }"`
     Pop $0
     Pop $1
-    ${If} $0 != 0
-      Push "error"
-      Return
-    ${EndIf}
-    ; Với /FO CSV /NH, một tiến trình khớp bộ lọc luôn bắt đầu bằng dấu ngoặc kép.
-    ; Không dùng phép tìm chuỗi qua System plug-in trong output tasklist.
-    StrCpy $0 "$1" 1
-    ${If} $0 == '$\"'
+    ${If} $0 == 32
       Push "running"
-    ${ElseIf} $1 == ""
-      Push "error"
-    ${Else}
+    ${ElseIf} $0 == 0
       Push "closed"
+    ${Else}
+      Push "error"
     ${EndIf}
   FunctionEnd
   !macroend
@@ -277,6 +270,12 @@
     FileOpen $0 "$PLUGINSDIR\hak-setup-payload.sha256" w
     IfErrors hakLockError
     FileWrite $0 "${HAK_PAYLOAD_SHA256}"
+    IfErrors hakLockError
+    FileClose $0
+    IfErrors hakLockError
+    FileOpen $0 "$PLUGINSDIR\hak-uninstaller.sha256" w
+    IfErrors hakLockError
+    FileWrite $0 "${HAK_UNINSTALLER_SHA256}"
     IfErrors hakLockError
     FileClose $0
     IfErrors hakLockError

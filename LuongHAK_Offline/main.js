@@ -29,9 +29,11 @@ const { createCompanyRegistry } = require("./v33/company-registry");
 const PERMCORE = require("./core/permissions.js");
 // Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
 if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
+const { setupLockError } = require("./main/setup-fence");
+const startupSetupError = setupLockError({ verifyMutex: true });
 const companyRegistry = createCompanyRegistry(app.getPath("userData"));
 const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();
-const activeCompany = companyRegistry.resolveActiveContext(requestedCompanyId);
+const activeCompany = startupSetupError ? {} : companyRegistry.resolveActiveContext(requestedCompanyId);
 const activeDataDir = activeCompany.profileDir || app.getPath("userData");
 // Danh sách tài khoản ĐỌC TỪ ĐĨA tại tiến trình chính (cache theo mtime+size) — renderer không quyết định quyền
 const accessMode = require("./core/access-mode");
@@ -80,7 +82,6 @@ if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
-const { setupLockError } = require("./main/setup-fence");
 
 function registerIpc() {
   // Mọi lệnh đồng bộ (ipcMain.on) chỉ nhận từ đúng trang index.html của app; nguồn lạ nhận null/false, không chạm dữ liệu
@@ -1172,7 +1173,7 @@ app.on("second-instance", () => {
   if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
 });
 app.whenReady().then(() => {
-  const setupError = setupLockError({ verifyMutex: true });
+  const setupError = startupSetupError || setupLockError();
   if (setupError) {
     dialog.showErrorBox("Cài đặt Tính Lương HAK", setupError);
     app.exit(32);

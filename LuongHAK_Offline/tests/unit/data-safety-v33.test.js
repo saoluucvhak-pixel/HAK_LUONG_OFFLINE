@@ -258,7 +258,7 @@ test("TC-64: concurrent lock contention blocks writes cleanly and stale lock is 
     const nsh = fs.readFileSync(path.join(__dirname, "..", "..", "build", "installer.nsh"), "utf8");
     assert.match(nsh, /setup-running\.lock/);
     assert.match(nsh, /!macro customInit/);
-    assert.match(nsh, /tasklist(?:\.exe")? \/FI "IMAGENAME eq \$\{APP_EXECUTABLE_FILENAME\}"/);
+    assert.match(nsh, /Diagnostics\.Process\]::GetProcessesByName/);
     assert.doesNotMatch(nsh, /taskkill\s+\/F/i);
     assert.match(nsh, /Function \.onInstFailed/);
     assert.match(nsh, /Function \.onGUIEnd/);

@@ -58,19 +58,23 @@ function Confirm-Paths($state) {
   $state.target = Safe-DirectoryPath $state.target
   if ($state.version -ne 1 -or $state.phase -notin @('staging','activating','committed') -or
       $state.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+      $state.uninstallerSha256 -cnotmatch '^[a-f0-9]{64}$' -or
       $state.stage -notmatch ('^' + [regex]::Escape($state.target) + '\.hak-stage-[1-9]\d*$') -or
       $state.backup -ne ($state.stage + '.old')) { throw 'Unrecognized Setup recovery journal' }
   [void](Safe-DirectoryPath $state.stage)
   [void](Safe-DirectoryPath $state.backup)
 }
 
-function Get-Payload([string]$rootDir, [string]$expectedHash, [switch]$VerifyFiles) {
+function Get-Payload([string]$rootDir, [string]$expectedHash, [string]$expectedUninstallerHash, [switch]$VerifyFiles) {
   $manifest = Join-Path $rootDir 'hak-payload.json'
   if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ine $expectedHash) { throw 'Payload manifest SHA256 mismatch' }
   $content = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
   $keys = @($content.files.PSObject.Properties.Name)
   if ($content.version -ne 1 -or $Executable -notin $keys -or 'resources/app.asar' -notin $keys -or
       -not [IO.File]::Exists((Join-Path $rootDir $Uninstaller))) { throw 'Required installer payload is incomplete' }
+  if ($VerifyFiles -and (Get-FileHash -LiteralPath (Join-Path $rootDir $Uninstaller) -Algorithm SHA256).Hash -ine $expectedUninstallerHash) {
+    throw 'Packaged uninstaller SHA256 mismatch'
+  }
   $allow = @('hak-payload.json', 'uninstallerIcon.ico', $Uninstaller)
   foreach ($entry in $content.files.PSObject.Properties) {
     $key = $entry.Name
@@ -168,7 +172,7 @@ function Remove-Stage([string]$folder) {
 function Finish-Cleanup($state) {
   Remove-Stage $state.stage
   if ([IO.Directory]::Exists($state.backup)) {
-    $allowed = Get-Payload $state.target $state.sha256
+    $allowed = Get-Payload $state.target $state.sha256 $state.uninstallerSha256
     Confirm-ProgramTree $state.backup $allowed
     Remove-Stage $state.backup
   }
@@ -187,13 +191,13 @@ function Rollback($state) {
   if ([IO.Directory]::Exists($state.backup)) {
     if ([IO.Directory]::Exists($state.target)) {
       if ([IO.Directory]::Exists($state.stage)) { throw 'Ambiguous interrupted cutover' }
-      [void](Get-Payload $state.target $state.sha256)
+      [void](Get-Payload $state.target $state.sha256 $state.uninstallerSha256)
       [IO.Directory]::Move($state.target, $state.stage)
     }
     [IO.Directory]::Move($state.backup, $state.target)
   } elseif (-not $state.oldExists -and [IO.Directory]::Exists($state.target)) {
     if ([IO.Directory]::Exists($state.stage)) { throw 'Ambiguous fresh install rollback' }
-    [void](Get-Payload $state.target $state.sha256)
+    [void](Get-Payload $state.target $state.sha256 $state.uninstallerSha256)
     [IO.Directory]::Move($state.target, $state.stage)
   } elseif ($state.oldExists -and -not [IO.Directory]::Exists($state.target)) {
     throw 'Both active and previous program directories are missing'
@@ -219,10 +223,11 @@ try {
     exit 0
   }
   $hash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'hak-setup-payload.sha256') -Raw).Trim()
+  $uninstallerHash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'hak-uninstaller.sha256') -Raw).Trim()
   if ($Action -eq 'Prepare') {
     if ($state) { throw 'An unfinished Setup transaction must be recovered first' }
     $canonical = Safe-DirectoryPath $Target
-    $state = [pscustomobject]@{ version = 1; phase = 'staging'; target = $canonical; stage = $Stage; backup = $Stage + '.old'; sha256 = $hash;
+    $state = [pscustomobject]@{ version = 1; phase = 'staging'; target = $canonical; stage = $Stage; backup = $Stage + '.old'; sha256 = $hash; uninstallerSha256 = $uninstallerHash;
       installMode = $InstallMode; oldExists = $false; installMeta = $null; uninstallMeta = $null; links = @(); pending = $null }
     Confirm-Paths $state
     if ([IO.Directory]::Exists($state.stage) -or [IO.Directory]::Exists($state.backup)) { throw 'Setup staging location already exists' }
@@ -231,19 +236,17 @@ try {
     [void][IO.Directory]::CreateDirectory($state.stage)
     exit 0
   }
-  if (-not $state -or $state.target -ine $Target -or $state.stage -ine $Stage -or $state.sha256 -cne $hash) {
+  if (-not $state -or $state.target -ine $Target -or $state.stage -ine $Stage -or $state.sha256 -cne $hash -or $state.uninstallerSha256 -cne $uninstallerHash) {
     throw 'Setup journal does not match the staged payload'
   }
   if ($Action -eq 'Verify') {
     if ($state.phase -ne 'staging') { throw 'Setup is not staging' }
-    $allowed = Get-Payload $state.stage $hash -VerifyFiles
+    $allowed = Get-Payload $state.stage $hash $uninstallerHash -VerifyFiles
     Confirm-ProgramTree $state.stage $allowed
   }
   if ($Action -eq 'Activate') {
     if ($state.phase -ne 'staging') { throw 'Setup is not staging' }
-    $running = [Diagnostics.Process]::GetProcessesByName([IO.Path]::GetFileNameWithoutExtension($Executable))
-    if ($running.Count) { throw 'Close the running application before replacing its program files' }
-    $allowed = Get-Payload $state.stage $hash -VerifyFiles
+    $allowed = Get-Payload $state.stage $hash $uninstallerHash -VerifyFiles
     $state.oldExists = [IO.Directory]::Exists($state.target)
     if ($state.oldExists) { Confirm-ProgramTree $state.target $allowed }
     $base = Registry-Base $state.installMode
@@ -258,15 +261,34 @@ try {
       }
     )
     $state.pending = Read-FileSnapshot $pending
-    $state.phase = 'activating'
-    Save-Journal $state
-    if ($state.oldExists) { [IO.Directory]::Move($state.target, $state.backup) }
-    [IO.Directory]::Move($state.stage, $state.target)
-    if ($Enrollment -ne 'none') { Write-Durable $pending ($utf8.GetBytes($Enrollment)) }
+    $handles = [Collections.Generic.List[IO.FileStream]]::new()
+    try {
+      $roots = @($state.target, $null)
+      foreach ($value in $state.installMeta.values) {
+        if ($value.name -eq 'InstallLocation') { $roots[1] = [string]$value.value }
+      }
+      foreach ($rootDir in ($roots | Where-Object { $_ } | Sort-Object -Unique)) {
+        $program = Join-Path (Safe-DirectoryPath $rootDir) $Executable
+        if ([IO.File]::Exists($program)) {
+          if ([IO.File]::GetAttributes($program) -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup will not open a linked executable' }
+          # Deny new process-image readers while retaining share-delete for rename.
+          $handles.Add([IO.FileStream]::new($program, 'Open', 'Read', 'Delete'))
+        }
+      }
+      $running = [Diagnostics.Process]::GetProcessesByName([IO.Path]::GetFileNameWithoutExtension($Executable))
+      if ($running.Count) { throw 'Close the running application before replacing its program files' }
+      $state.phase = 'activating'
+      Save-Journal $state
+      if ($state.oldExists) { [IO.Directory]::Move($state.target, $state.backup) }
+      [IO.Directory]::Move($state.stage, $state.target)
+      if ($Enrollment -ne 'none') { Write-Durable $pending ($utf8.GetBytes($Enrollment)) }
+    } finally {
+      foreach ($handle in $handles) { $handle.Dispose() }
+    }
   }
   if ($Action -eq 'Commit') {
     if ($state.phase -ne 'activating') { throw 'Setup is not in cutover' }
-    [void](Get-Payload $state.target $hash -VerifyFiles)
+    [void](Get-Payload $state.target $hash $uninstallerHash -VerifyFiles)
     $base = Registry-Base $state.installMode
     try {
       $meta = $base.OpenSubKey($InstallKey)
@@ -283,7 +305,8 @@ try {
     } finally { $base.Dispose() }
     $state.phase = 'committed'
     Save-Journal $state
-    Finish-Cleanup $state
+    try { Finish-Cleanup $state }
+    catch { [Console]::Error.WriteLine('Setup committed; cleanup will retry: ' + $_.Exception.Message) }
   }
   exit 0
 } catch {
