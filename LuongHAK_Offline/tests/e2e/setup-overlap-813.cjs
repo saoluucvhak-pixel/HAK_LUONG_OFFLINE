@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const cp = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
 const { createHash, pbkdf2Sync } = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 const { _electron } = require("playwright");
@@ -11,7 +12,14 @@ const { fixture } = require("../fixtures/production-carry");
 const [previousExe, candidateSetup, data, output] = process.argv.slice(2);
 const install = path.dirname(previousExe);
 const sqlite = path.join(data, "data.sqlite");
-const asar = () => createHash("sha256").update(fs.readFileSync(path.join(install, "resources", "app.asar"))).digest("hex");
+function asar() {
+  try {
+    return createHash("sha256").update(fs.readFileSync(path.join(install, "resources", "app.asar"))).digest("hex");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
 const sample = fixture();
 const password = "WindowsQAFixture2026";
 const salt = "9e4ac7326223da0c2aca519c2dfe3e8e";
@@ -42,42 +50,71 @@ async function main() {
     await window.locator("#main button.big").click();
     await window.locator("#nav button[data-k=home]").waitFor();
     assert.ok(fs.existsSync(sqlite), "Installed stable app must use SQLite");
+    // Capture the real main-process identity over IPC while it is connected.
+    const identity = await app.evaluate(({ app: electron }) => ({ pid: process.pid, exe: electron.getPath("exe") }));
+    assert.equal(path.resolve(identity.exe).toLowerCase(), path.resolve(previousExe).toLowerCase());
     const original = asar();
-    setup = cp.spawn(candidateSetup, ["/S", "/D=" + install], { windowsHide: true });
-    const exit = new Promise((resolve, reject) => {
-      setup.on("error", reject);
-      setup.on("exit", resolve);
-    });
+    assert.ok(original, "Stable app payload must exist before starting Setup");
+
     const db = new DatabaseSync(sqlite, { readOnly: true });
-    let writes;
+    let result;
     try {
       const counts = () => db.prepare("SELECT count(*) AS n FROM records WHERE tbl='auditlog'").get().n;
       const before = counts();
-      writes = await window.evaluate(() => {
+      const saveLoop = window.evaluate(async () => {
         const entries = [];
-        for (let i = 1; i <= 8; i++) {
+        for (let i = 1; i <= 24; i++) {
           const snapshot = JSON.parse(window.hakStore.load().text);
+          const startedAt = Date.now();
           snapshot.auditlog.push({ luc: new Date().toISOString(), nguoi: "admin", thaoTac: "Windows QA ghi đồng thời " + i });
-          entries.push(window.hakStore.save(JSON.stringify(snapshot), window.hakStore.sig()));
+          const committed = window.hakStore.save(JSON.stringify(snapshot), window.hakStore.sig()) === true;
+          entries.push({ startedAt, endedAt: Date.now(), committed });
+          await new Promise(resolve => setTimeout(resolve, 75));
         }
         return entries;
+      }).then(writes => ({ writes }), error => ({ writes: [], ipcError: error.message }));
+      const startDeadline = Date.now() + 10000;
+      while (counts() === before && Date.now() < startDeadline) await delay(15);
+      assert.ok(counts() > before, "Stable app must commit its first write before Setup starts");
+      const setupStartedAt = Date.now();
+      setup = cp.spawn(candidateSetup, ["/S", "/D=" + install], { windowsHide: true });
+      const exit = new Promise((resolve, reject) => {
+        setup.once("error", reject);
+        setup.once("exit", (code, signal) => resolve({ code, signal, endedAt: Date.now() }));
       });
-      assert.equal(counts() - before, writes.filter(x => x === true).length);
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Overlapping Setup did not exit")), 45000);
+      });
+      const [outcome, { writes, ipcError }] = await Promise.all([
+        Promise.race([exit, timeout]).finally(() => clearTimeout(timer)),
+        saveLoop
+      ]);
+      const confirmed = writes.filter(entry => entry.committed);
+      const overlapped = confirmed.filter(entry => entry.startedAt <= outcome.endedAt && entry.endedAt >= setupStartedAt);
+      const mainResponds = await app.evaluate(() => process.pid).then(
+        pid => pid === identity.pid, () => false
+      );
+      let osAlive = false;
+      try { osAlive = process.kill(identity.pid, 0); }
+      catch (error) { if (error.code !== "ESRCH") throw error; }
+      result = {
+        appPid: identity.pid, osAlive, mainResponds, setupPid: setup.pid,
+        setupExit: outcome.code, setupSignal: outcome.signal,
+        appAsarUnchanged: asar() === original, sqliteValid: db.prepare("PRAGMA quick_check").get().quick_check === "ok",
+        committedWrites: counts() - before, observedWrites: confirmed.length, overlappedWrites: overlapped.length, ipcError
+      };
     } finally {
       db.close();
     }
-    let timer;
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Overlapping Setup did not exit")), 45000);
-    });
-    const code = await Promise.race([exit, timeout]).finally(() => clearTimeout(timer));
-    const result = { setupExit: code, appAlive: !app.process().killed && app.process().exitCode === null, appAsarUnchanged: asar() === original, committedWrites: writes.filter(x => x === true).length };
     fs.writeFileSync(output, JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
-    assert.equal(code, 32, "Setup must refuse while the installed app is already open");
-    assert.ok(result.appAlive && result.appAsarUnchanged && result.committedWrites > 0);
+    assert.equal(result.setupExit, 32, "Setup must refuse while the installed app is already open");
+    assert.ok(result.osAlive && result.mainResponds && result.appAsarUnchanged, "Setup must leave the stable app intact and responsive");
+    assert.ok(result.sqliteValid && !result.ipcError && result.committedWrites === result.observedWrites
+      && result.overlappedWrites > 0, "Real IPC saves must commit to SQLite during the Setup attempt");
   } finally {
-    if (setup && setup.exitCode === null) setup.kill();
+    if (setup && setup.exitCode === null && setup.signalCode === null) setup.kill();
     await app.close();
   }
 }

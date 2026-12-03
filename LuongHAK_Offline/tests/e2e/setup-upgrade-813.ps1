@@ -44,6 +44,22 @@ function Hash([string]$file) {
   finally { $stream.Dispose() }
 }
 
+function Optional-Hash([string]$file) {
+  if (Test-Path -LiteralPath $file) { Hash $file }
+}
+
+function Setup-MutexPresent {
+  $mutex = $null
+  try {
+    $mutex = [System.Threading.Mutex]::OpenExisting('Global\HAK_LuongOffline_Setup_Mutex')
+    return $true
+  } catch [System.Threading.WaitHandleCannotBeOpenedException] {
+    return $false
+  } finally {
+    if ($mutex) { $mutex.Dispose() }
+  }
+}
+
 function InstalledVersion {
   (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
 }
@@ -69,27 +85,65 @@ function Probe-Abort([string]$mode) {
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$installDir" -PassThru
   try {
     Await-SetupMarker $p
+    Check (Setup-MutexPresent) 'The first Setup has no observable Windows mutex'
     if ($mode -eq 'launch-app') {
+      $walBefore = Optional-Hash "$database-wal"
+      $selfTestFile = Join-Path $OutDir 'sqlite-selftest-bypassed-fence.json'
       $savedOverride = $env:HAK_LICENSE_DIR
-      $env:HAK_LICENSE_DIR = Join-Path $root 'alternate-license-dir'
-      try { $app = Start-Process -FilePath $appExe -PassThru }
-      finally { $env:HAK_LICENSE_DIR = $savedOverride }
+      $savedSelftest = $env:HAK_SQLITE_SELFTEST
       try {
-        $blocked = $null
-        for ($i = 0; $i -lt 40 -and -not $app.HasExited -and -not $blocked; $i++) {
+        $env:HAK_LICENSE_DIR = Join-Path $root 'alternate-license-dir'
+        # Setup must reject startup before the packaged SQLite boot self-test can write its sentinel.
+        $env:HAK_SQLITE_SELFTEST = $selfTestFile
+        $app = Start-Process -FilePath $appExe -PassThru
+      } finally {
+        $env:HAK_LICENSE_DIR = $savedOverride
+        $env:HAK_SQLITE_SELFTEST = $savedSelftest
+      }
+      try {
+        $sawDialog = $false
+        $deadline = (Get-Date).AddSeconds(25)
+        while (-not $app.HasExited -and (Get-Date) -lt $deadline) {
           $controls = @(Controls $app.Id)
-          if ($controls.Text -match 'Bộ cài Tính Lương HAK đang chạy|Không kiểm tra được khóa cài đặt') {
-            $blocked = $controls | Where-Object { $_.Cls -eq 'Button' -and $_.Text -eq 'OK' } | Select-Object -First 1
+          $warning = $controls | Where-Object { $_.Text -match 'Cài đặt Tính Lương HAK|Bộ cài Tính Lương HAK đang chạy|Không kiểm tra được khóa cài đặt' } | Select-Object -First 1
+          if ($warning) {
+            $blocked = $controls | Where-Object { $_.Cls -eq 'Button' -and $_.Id -eq 1 -and $_.Top -eq $warning.Top } | Select-Object -First 1
+            if ($blocked) {
+              if (-not $sawDialog) { Shot 'simultaneous-launch-blocked' }
+              $sawDialog = $true
+              Click $blocked
+            }
           }
-          if (-not $blocked) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep -Milliseconds 250
         }
-        Check ($null -ne $blocked) 'Installed candidate opening during Setup did not show its Setup lock error'
-        Shot 'simultaneous-launch-blocked'
-        Click $blocked
-        Check ($app.WaitForExit(5000) -and $app.ExitCode -eq 32) 'Installed candidate did not exit with the Setup lock status'
-        Check ((Hash $database) -eq $beforeDb) 'Installed candidate modified the SQLite database before reporting the lock'
+        if (-not $app.HasExited) { Dump $app.Id 'simultaneous-launch-still-running'; Shot 'simultaneous-launch-still-running' }
+        $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe })
+        $observations = [ordered]@{
+          setupPid = $p.Id; appPid = $app.Id; windowObserved = $sawDialog
+          setupAlive = -not $p.HasExited; mutexPresent = Setup-MutexPresent
+          appExited = $app.HasExited; exitCode = if ($app.HasExited) { $app.ExitCode }
+          livingAppProcesses = @($running | ForEach-Object { $_.Id })
+          sqliteUnchanged = ((Hash $database) -eq $beforeDb) -and ((Optional-Hash "$database-wal") -eq $walBefore)
+          selfTestStarted = Test-Path -LiteralPath $selfTestFile
+        }
+        $details = $observations | ConvertTo-Json -Compress
+        $details | Set-Content -LiteralPath (Join-Path $OutDir 'simultaneous-launch.json') -Encoding utf8
+        Write-Host $details
+        Check ($observations.setupAlive -and $observations.mutexPresent) 'The Setup fence must still be held during the app startup probe'
+        Check ($observations.appExited -and $observations.exitCode -eq 32 -and $running.Count -eq 0) "Candidate did not exit with the Setup lock status: $details"
+        Check ($observations.sqliteUnchanged -and -not $observations.selfTestStarted) "Candidate crossed the Setup fence and reached SQLite: $details"
       } finally {
         if (-not $app.HasExited) { $app.Kill(); [void]$app.WaitForExit(3000) }
+      }
+    } elseif ($mode -eq 'setup-twice') {
+      $second = Start-Process -FilePath $Setup -ArgumentList "/S /D=$installDir" -PassThru
+      try {
+        Check ($second.WaitForExit(20000) -and $second.ExitCode -ne 0) 'The second Setup was not refused'
+        Check ((-not $p.HasExited) -and (Setup-MutexPresent)) 'The second Setup disturbed the first Setup mutex'
+        Check ((Hash $asar) -eq $beforeAsar -and (Hash $database) -eq $beforeDb) 'The second Setup changed the installed payload or SQLite'
+        Write-Host "First Setup PID $($p.Id), second PID $($second.Id), second exit $($second.ExitCode), mutex retained"
+      } finally {
+        if (-not $second.HasExited) { $second.Kill(); [void]$second.WaitForExit(3000) }
       }
     }
     if ($mode -eq 'kill') {
@@ -108,7 +162,8 @@ function Probe-Abort([string]$mode) {
     Check ($p.WaitForExit(3000)) "Setup $mode did not exit"
     Check ((Hash $asar) -eq $beforeAsar -and (Hash $database) -eq $beforeDb) "Setup $mode changed executable payload or SQLite data before install"
     Check (-not (Test-Path -LiteralPath $guard)) "Setup $mode left setup-running.lock after process exit; guarded writes remain blocked"
-    if ($mode -eq 'launch-app') { 'App launch refused with exit 32, including an alternate license directory; SQLite unchanged' }
+    if ($mode -eq 'launch-app') { 'App launch refused with exit 32; no app process or SQLite startup; the first Setup retained its lock' }
+    elseif ($mode -eq 'setup-twice') { 'The second Setup was refused without changing the installed payload, SQLite or first lock' }
     else { 'Setup exited and released guard; app.asar and SQLite unchanged' }
   } finally {
     if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(3000) }
@@ -177,6 +232,7 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
 
 if ($VerifyLaunchBlocked) {
   Case 'TC-64-Installed-candidate-start-during-Setup' { Probe-Abort 'launch-app' }
+  Case 'TC-64-Second-Setup-refused' { Probe-Abort 'setup-twice' }
 }
 
 Case 'TC-64-Forced-stop-releases-Setup-guard' { Probe-Abort 'kill' }
