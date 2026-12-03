@@ -20,7 +20,7 @@ function replaceOnce(text, before, after) {
 }
 
 async function makeManifest(root) {
-  const files = {};
+  const files = Object.create(null);
   async function add(dir, relative) {
     for (const name of (await fs.readdir(dir)).sort()) {
       const target = path.join(dir, name);
@@ -86,8 +86,21 @@ async function main(args) {
     if (result.isCustomScript || result.script !== installer || !this.hakPayloadSha256) {
       throw new Error("Windows setup requires the pinned x64 installer and manifest");
     }
+    const uninstaller = options[0].UNINSTALLER_OUT_FILE;
+    const uninstallerHash = digest(await fs.readFile(uninstaller));
     result.script = '!define HAK_PAYLOAD_SHA256 "' + this.hakPayloadSha256 + '"\n'
-      + replaceOnce(result.script, '!include "installSection.nsh"', installSection);
+      + '!define HAK_UNINSTALLER_SHA256 "' + uninstallerHash + '"\n'
+      + replaceOnce(
+        replaceOnce(result.script, '!include "installUtil.nsh"', "Var /GLOBAL isTryToKeepShortcuts\n"
+          + "!macro setIsTryToKeepShortcuts\n"
+          + '  StrCpy $isTryToKeepShortcuts "true"\n'
+          + "  !ifdef allowToChangeInstallationDirectory\n"
+          + "    ${ifNot} ${isUpdated}\n"
+          + '      StrCpy $isTryToKeepShortcuts "false"\n'
+          + "    ${endIf}\n"
+          + "  !endif\n!macroend\n"),
+        '!include "installSection.nsh"', installSection
+      );
     return result;
   };
   const config = outputOption ? { directories: { output: outputOption.slice("--output-dir=".length) } } : {};
