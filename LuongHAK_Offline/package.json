@@ -21,7 +21,7 @@
     "test:sqlite-restore-dir": "node tests/e2e/sqlite-restore-from-dir.cjs",
     "test:ui-dom": "node tests/e2e/drawer-dom-check.cjs",
     "test:workspace": "node tests/e2e/v104-workspace-check.js",
-    "dist": "electron-builder --win nsis --x64",
+    "dist": "node scripts/build-windows.cjs",
     "test:ocr-eval": "node tests/e2e/ocr-eval.js"
   },
   "devDependencies": {

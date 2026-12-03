@@ -1,0 +1,294 @@
+param(
+  [Parameter(Mandatory)][ValidateSet('Recover','Prepare','Verify','Activate','Commit')][string]$Action,
+  [Parameter(Mandatory)][string]$StateRoot,
+  [string]$Target = '-',
+  [string]$Stage = '-',
+  [ValidateSet('CurrentUser','all')][string]$InstallMode = 'CurrentUser',
+  [ValidateSet('none','new','update')][string]$Enrollment = 'none',
+  [string]$InstallKey,
+  [string]$UninstallKey,
+  [string]$Executable,
+  [string]$Uninstaller,
+  [string]$ExpectedVersion,
+  [string]$OldStart = '-',
+  [string]$NewStart = '-',
+  [string]$OldDesktop = '-',
+  [string]$NewDesktop = '-'
+)
+$ErrorActionPreference = 'Stop'
+$utf8 = [Text.UTF8Encoding]::new($false)
+$stateDir = Join-Path $StateRoot 'setup-transaction'
+$journal = Join-Path $stateDir 'journal.json'
+$pending = Join-Path $StateRoot 'install-pending'
+
+function Safe-DirectoryPath([string]$value) {
+  $full = [IO.Path]::GetFullPath($value).TrimEnd('\')
+  if ($full -notmatch '^[A-Za-z]:\\.+' -or $full.StartsWith($StateRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Invalid or protected Setup destination'
+  }
+  for ($current = $full; $current; $current = [IO.Path]::GetDirectoryName($current)) {
+    if ([IO.Directory]::Exists($current) -and ([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint)) {
+      throw 'Setup destination may not traverse a junction or symlink'
+    }
+  }
+  return $full
+}
+
+function Write-Durable([string]$file, [byte[]]$bytes) {
+  $temp = $file + '.tmp-' + [Guid]::NewGuid().ToString('N')
+  try {
+    $stream = [IO.FileStream]::new($temp, 'CreateNew', 'Write', 'None', 4096, [IO.FileOptions]::WriteThrough)
+    try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) }
+    finally { $stream.Dispose() }
+    if ([IO.File]::Exists($file)) { [IO.File]::Replace($temp, $file, $null) }
+    else { [IO.File]::Move($temp, $file) }
+    $installed = [IO.FileStream]::new($file, 'Open', 'ReadWrite', 'Read', 4096, [IO.FileOptions]::WriteThrough)
+    try { $installed.Flush($true) }
+    finally { $installed.Dispose() }
+  } finally {
+    if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+  }
+}
+
+function Save-Journal($state) {
+  Write-Durable $journal ($utf8.GetBytes(($state | ConvertTo-Json -Depth 12 -Compress)))
+}
+
+function Confirm-Paths($state) {
+  $state.target = Safe-DirectoryPath $state.target
+  if ($state.version -ne 1 -or $state.phase -notin @('staging','activating','committed') -or
+      $state.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+      $state.stage -notmatch ('^' + [regex]::Escape($state.target) + '\.hak-stage-[1-9]\d*$') -or
+      $state.backup -ne ($state.stage + '.old')) { throw 'Unrecognized Setup recovery journal' }
+  [void](Safe-DirectoryPath $state.stage)
+  [void](Safe-DirectoryPath $state.backup)
+}
+
+function Get-Payload([string]$rootDir, [string]$expectedHash, [switch]$VerifyFiles) {
+  $manifest = Join-Path $rootDir 'hak-payload.json'
+  if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ine $expectedHash) { throw 'Payload manifest SHA256 mismatch' }
+  $content = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+  $keys = @($content.files.PSObject.Properties.Name)
+  if ($content.version -ne 1 -or $Executable -notin $keys -or 'resources/app.asar' -notin $keys -or
+      -not [IO.File]::Exists((Join-Path $rootDir $Uninstaller))) { throw 'Required installer payload is incomplete' }
+  $allow = @('hak-payload.json', 'uninstallerIcon.ico', $Uninstaller)
+  foreach ($entry in $content.files.PSObject.Properties) {
+    $key = $entry.Name
+    if ($key -notmatch '^[^\\:/]+(/[^\\:/]+)*$' -or ($key.Split('/') | Where-Object { $_ -eq '.' -or $_ -eq '..' })) {
+      throw 'Invalid payload manifest entry'
+    }
+    if ($VerifyFiles) {
+      $file = Join-Path $rootDir $key
+      if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $entry.Value) { throw "Payload SHA256 mismatch: $key" }
+    }
+    $allow += $key
+  }
+  return ,$allow
+}
+
+function Confirm-ProgramTree([string]$rootDir, $allowed) {
+  $directories = [Collections.Generic.Stack[string]]::new()
+  $directories.Push($rootDir)
+  $fileSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($file in $allowed) { [void]$fileSet.Add([string]$file) }
+  while ($directories.Count) {
+    foreach ($entry in Get-ChildItem -LiteralPath ($directories.Pop()) -Force) {
+      if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup will not replace a linked program tree' }
+      if ($entry.PSIsContainer) { $directories.Push($entry.FullName); continue }
+      $rel = $entry.FullName.Substring($rootDir.Length + 1).Replace('\','/')
+      if (-not $fileSet.Contains($rel)) { throw "Setup directory contains a file outside the application payload: $rel" }
+    }
+  }
+}
+
+function Registry-Base([string]$mode) {
+  $hive = if ($mode -eq 'all') { [Microsoft.Win32.RegistryHive]::LocalMachine } else { [Microsoft.Win32.RegistryHive]::CurrentUser }
+  return [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, [Microsoft.Win32.RegistryView]::Registry64)
+}
+
+function Registry-Snapshot($base, [string]$key) {
+  $sub = $base.OpenSubKey($key)
+  if (-not $sub) { return @{ present = $false; values = @() } }
+  try {
+    $values = foreach ($name in $sub.GetValueNames()) {
+      @{ name = $name; kind = [string]$sub.GetValueKind($name); value = $sub.GetValue($name, $null, 'DoNotExpandEnvironmentNames') }
+    }
+    return @{ present = $true; values = @($values | Where-Object { $_ }) }
+  } finally { $sub.Dispose() }
+}
+
+function Restore-Registry($base, [string]$key, $snapshot) {
+  if (-not $snapshot.present) { $base.DeleteSubKeyTree($key, $false); return }
+  $sub = $base.CreateSubKey($key)
+  try {
+    foreach ($name in $sub.GetValueNames()) { $sub.DeleteValue($name, $false) }
+    foreach ($value in $snapshot.values) {
+      $kind = [Microsoft.Win32.RegistryValueKind]$value.kind
+      $data = switch ($kind) {
+        Binary { ,([byte[]]$value.value) }
+        MultiString { ,([string[]]$value.value) }
+        DWord { [int]$value.value }
+        QWord { [long]$value.value }
+        default { [string]$value.value }
+      }
+      $sub.SetValue($value.name, $data, $kind)
+    }
+    $sub.Flush()
+  } finally { $sub.Dispose() }
+}
+
+function Confirm-Link([string]$file, [string]$mode) {
+  $full = [IO.Path]::GetFullPath($file)
+  $roots = if ($mode -eq 'all') { @('CommonDesktopDirectory','CommonPrograms') } else { @('DesktopDirectory','Programs') }
+  $accepted = $false
+  foreach ($id in $roots) {
+    $rootDir = [Environment]::GetFolderPath($id)
+    if ($rootDir -and $full.StartsWith($rootDir + '\', [StringComparison]::OrdinalIgnoreCase)) { $accepted = $true }
+  }
+  if (-not $accepted -or [IO.Path]::GetExtension($full) -ine '.lnk') { throw 'Unrecognized Setup shortcut location' }
+  return $full
+}
+
+function Read-FileSnapshot([string]$file) {
+  if (-not [IO.File]::Exists($file)) { return $null }
+  if ((Get-Item -LiteralPath $file -Force).Length -gt 1048576) { throw 'Setup metadata file is too large' }
+  return [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
+}
+
+function Restore-FileSnapshot([string]$file, $snapshot) {
+  if ($null -eq $snapshot) { [IO.File]::Delete($file); return }
+  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+  Write-Durable $file ([Convert]::FromBase64String($snapshot))
+}
+
+function Remove-Stage([string]$folder) {
+  if ([IO.Directory]::Exists($folder)) { Remove-Item -LiteralPath $folder -Recurse -Force }
+}
+
+function Finish-Cleanup($state) {
+  Remove-Stage $state.stage
+  if ([IO.Directory]::Exists($state.backup)) {
+    $allowed = Get-Payload $state.target $state.sha256
+    Confirm-ProgramTree $state.backup $allowed
+    Remove-Stage $state.backup
+  }
+  [IO.File]::Delete($journal)
+}
+
+function Rollback($state) {
+  if ($state.phase -eq 'committed') { Finish-Cleanup $state; return }
+  if ($state.phase -eq 'staging') {
+    if ([IO.Directory]::Exists($state.backup)) { throw 'Staging journal conflicts with an unexpected backup' }
+    Remove-Stage $state.stage
+    [IO.File]::Delete($journal)
+    return
+  }
+  if ($state.installMode -ne $InstallMode) { throw 'Restart Setup under the original installation mode' }
+  if ([IO.Directory]::Exists($state.backup)) {
+    if ([IO.Directory]::Exists($state.target)) {
+      if ([IO.Directory]::Exists($state.stage)) { throw 'Ambiguous interrupted cutover' }
+      [void](Get-Payload $state.target $state.sha256)
+      [IO.Directory]::Move($state.target, $state.stage)
+    }
+    [IO.Directory]::Move($state.backup, $state.target)
+  } elseif (-not $state.oldExists -and [IO.Directory]::Exists($state.target)) {
+    if ([IO.Directory]::Exists($state.stage)) { throw 'Ambiguous fresh install rollback' }
+    [void](Get-Payload $state.target $state.sha256)
+    [IO.Directory]::Move($state.target, $state.stage)
+  } elseif ($state.oldExists -and -not [IO.Directory]::Exists($state.target)) {
+    throw 'Both active and previous program directories are missing'
+  }
+  $base = Registry-Base $state.installMode
+  try {
+    Restore-Registry $base $InstallKey $state.installMeta
+    Restore-Registry $base $UninstallKey $state.uninstallMeta
+  } finally { $base.Dispose() }
+  foreach ($link in $state.links) { Restore-FileSnapshot (Confirm-Link $link.path $state.installMode) $link.snapshot }
+  Restore-FileSnapshot $pending $state.pending
+  Remove-Stage $state.stage
+  [IO.File]::Delete($journal)
+}
+
+$setupMutex = $null
+try {
+  $setupMutex = [Threading.Mutex]::OpenExisting('Global\HAK_LuongOffline_Setup_Mutex')
+  $state = if ([IO.File]::Exists($journal)) { Get-Content -LiteralPath $journal -Raw -Encoding UTF8 | ConvertFrom-Json }
+  if ($state) { Confirm-Paths $state }
+  if ($Action -eq 'Recover') {
+    if ($state) { Rollback $state }
+    exit 0
+  }
+  $hash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'hak-setup-payload.sha256') -Raw).Trim()
+  if ($Action -eq 'Prepare') {
+    if ($state) { throw 'An unfinished Setup transaction must be recovered first' }
+    $canonical = Safe-DirectoryPath $Target
+    $state = [pscustomobject]@{ version = 1; phase = 'staging'; target = $canonical; stage = $Stage; backup = $Stage + '.old'; sha256 = $hash;
+      installMode = $InstallMode; oldExists = $false; installMeta = $null; uninstallMeta = $null; links = @(); pending = $null }
+    Confirm-Paths $state
+    if ([IO.Directory]::Exists($state.stage) -or [IO.Directory]::Exists($state.backup)) { throw 'Setup staging location already exists' }
+    [void][IO.Directory]::CreateDirectory($stateDir)
+    Save-Journal $state
+    [void][IO.Directory]::CreateDirectory($state.stage)
+    exit 0
+  }
+  if (-not $state -or $state.target -ine $Target -or $state.stage -ine $Stage -or $state.sha256 -cne $hash) {
+    throw 'Setup journal does not match the staged payload'
+  }
+  if ($Action -eq 'Verify') {
+    if ($state.phase -ne 'staging') { throw 'Setup is not staging' }
+    $allowed = Get-Payload $state.stage $hash -VerifyFiles
+    Confirm-ProgramTree $state.stage $allowed
+  }
+  if ($Action -eq 'Activate') {
+    if ($state.phase -ne 'staging') { throw 'Setup is not staging' }
+    $running = [Diagnostics.Process]::GetProcessesByName([IO.Path]::GetFileNameWithoutExtension($Executable))
+    if ($running.Count) { throw 'Close the running application before replacing its program files' }
+    $allowed = Get-Payload $state.stage $hash -VerifyFiles
+    $state.oldExists = [IO.Directory]::Exists($state.target)
+    if ($state.oldExists) { Confirm-ProgramTree $state.target $allowed }
+    $base = Registry-Base $state.installMode
+    try {
+      $state.installMeta = Registry-Snapshot $base $InstallKey
+      $state.uninstallMeta = Registry-Snapshot $base $UninstallKey
+    } finally { $base.Dispose() }
+    $state.links = @(
+      @($OldStart, $NewStart, $OldDesktop, $NewDesktop) | Where-Object { $_ -and $_ -ne '-' } | Sort-Object -Unique | ForEach-Object {
+        $link = Confirm-Link $_ $state.installMode
+        @{ path = $link; snapshot = Read-FileSnapshot $link }
+      }
+    )
+    $state.pending = Read-FileSnapshot $pending
+    $state.phase = 'activating'
+    Save-Journal $state
+    if ($state.oldExists) { [IO.Directory]::Move($state.target, $state.backup) }
+    [IO.Directory]::Move($state.stage, $state.target)
+    if ($Enrollment -ne 'none') { Write-Durable $pending ($utf8.GetBytes($Enrollment)) }
+  }
+  if ($Action -eq 'Commit') {
+    if ($state.phase -ne 'activating') { throw 'Setup is not in cutover' }
+    [void](Get-Payload $state.target $hash -VerifyFiles)
+    $base = Registry-Base $state.installMode
+    try {
+      $meta = $base.OpenSubKey($InstallKey)
+      $removeMeta = $base.OpenSubKey($UninstallKey)
+      try {
+        if (-not $meta -or -not $removeMeta -or $meta.GetValue('InstallLocation') -ine $Target -or
+            $removeMeta.GetValue('DisplayVersion') -ne $ExpectedVersion) { throw 'Setup metadata readback failed' }
+        $meta.Flush()
+        $removeMeta.Flush()
+      } finally {
+        if ($meta) { $meta.Dispose() }
+        if ($removeMeta) { $removeMeta.Dispose() }
+      }
+    } finally { $base.Dispose() }
+    $state.phase = 'committed'
+    Save-Journal $state
+    Finish-Cleanup $state
+  }
+  exit 0
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+} finally {
+  if ($setupMutex) { $setupMutex.Dispose() }
+}
