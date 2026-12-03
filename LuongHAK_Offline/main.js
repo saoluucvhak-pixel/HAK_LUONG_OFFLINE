@@ -157,6 +157,9 @@ function registerIpc() {
   require("./main/license/reset-ipc").register({ ipcMain, guard, reset: () => licenseRuntime.reset, storage: () => storage, accessMode: () => readAccessFromDisk().mode,
     busy: () => syncWriteBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
   ipcMain.on("license-info", (e) => { try { e.returnValue = require("./main/license/info").info({ service: licenseRuntime.service, machine: licenseRuntime.machine, displayName: licenseRuntime.displayName }); } catch (err) { e.returnValue = { ok: false }; } });
+  const o04Company = require("./main/license/recovery-o04-company");
+  o04Company.register({ ipcMain, guard, recovery: o04Company.createForApp({ app, machine: licenseRuntime.machine }),
+    context: activeCompany, store: storage, busy: syncWriteBusy, invalidateUsers: () => { usersCache.sig = null; } });
   // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): kênh riêng, cần quyền system.admin (main/license/update-ipc.js)
   require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow(), store: () => licenseRuntime.store });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
@@ -1089,24 +1092,19 @@ function registerCompanyIpc(opts) {
   }));
 
   // O04 Recovery (HAKR1/HAKRA1): mặc định tắt trên production (policy.qa !== true); chỉ bật trong QA/dev khi cấu hình hợp lệ
-  const policyJson = (() => { try { return JSON.parse(fs2.readFileSync(path.join(__dirname, "main/license/policy.json"), "utf8")); } catch (err) { return { qa: false }; } })();
-  const o04Enabled = !!(!app.isPackaged && (policyJson.qa === true || process.env.HAK_O04_QA === "1"));
-  const o04PubKey = (!app.isPackaged && process.env.HAK_LICENSE_TEST_PUBKEY) || policyJson.publicKey || "";
-  const o04Recovery = require("./main/license/recovery-o04").createO04Recovery({
-    publicKey: o04PubKey,
-    machine: () => (licenseRuntime ? licenseRuntime.machine() : require("./main/license/machine").fingerprint()),
-    enabled: o04Enabled,
-    stateDir: app.getPath("userData")
+  const o04Recovery = require("./main/license/recovery-o04-company").createForApp({
+    app, machine: () => (licenseRuntime ? licenseRuntime.machine() : require("./main/license/machine").fingerprint())
   });
   ipcMain.handle("o04-status", async (e) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     return { ok: true, enabled: o04Recovery.isEnabled(), ...o04Recovery.limits() };
   });
-  ipcMain.handle("o04-request", async (e, scope, mst, accountId) => {
+  ipcMain.handle("o04-request", async (e, scope, mst) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
+      if (scope !== "INSTALL_ADMIN") return { ok: false, error: "Tạo yêu cầu Company Admin trên màn đăng nhập của công ty." };
       const adm = companyRegistry.installAdminStatus();
-      const acc = accountId || (scope === "INSTALL_ADMIN" ? (adm && adm.username) || "install-admin" : "admin");
+      const acc = (adm && adm.username) || "install-admin";
       return {
         ok: true,
         request: o04Recovery.request({

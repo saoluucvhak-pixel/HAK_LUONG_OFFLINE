@@ -159,3 +159,66 @@ test("O04 preserves the pending request when writing verification journal fails"
   mock.mock.restore();
   assert.equal(o04.verifyResponse(response, expected).ok, true);
 });
+
+for (const phase of ["VERIFIED", "STAGED", "COMMITTING", "credential", "COMMITTED", "consume", "CLEANED"]) {
+  test("O04 Company Admin preserves a safe state for ENOSPC at " + phase, (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-o04-company-fault-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const { rawPub, privateKey } = genKeypair();
+    const newRecovery = () => createO04Recovery({ publicKey: rawPub, machine: () => "m1", now: () => 1_700_000_000, enabled: true, stateDir: dir });
+    const expected = {
+      expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedCompanyId: "co-A", expectedDatabaseId: "db-A", expectedMst: "0100000001"
+    };
+    const request = newRecovery().request({ scope: "COMPANY_ADMIN", accountId: "admin", companyId: "co-A", databaseId: "db-A", mst: "0100000001" });
+    const response = signHakra1(privateKey, rawPub, request);
+    const pendingFile = path.join(dir, "o04-pending.json"), consumedFile = path.join(dir, "o04-consumed.json");
+    const pending = fs.readFileSync(pendingFile, "utf8");
+    const oldFingerprint = "a".repeat(64), newFingerprint = "b".repeat(64);
+    let fingerprint = oldFingerprint, writes = 0, fault = true;
+    const diskFull = () => { throw Object.assign(new Error("ENOSPC fixture"), { code: "ENOSPC" }); };
+    const append = fs.appendFileSync, rename = fs.renameSync;
+    t.mock.method(fs, "appendFileSync", (file, data, ...args) => {
+      if (fault && file === path.join(dir, "o04-journal.jsonl") && JSON.parse(data).state === phase) diskFull();
+      return append(file, data, ...args);
+    });
+    t.mock.method(fs, "renameSync", (from, to) => {
+      if (fault && phase === "consume" && to === consumedFile) diskFull();
+      return rename(from, to);
+    });
+    const attempt = () => newRecovery().commitCompanyReset(response, expected, {
+      currentFingerprint: fingerprint,
+      stageCredential: () => ({ fingerprint: newFingerprint, save() {
+        if (fault && phase === "credential") diskFull();
+        fingerprint = newFingerprint;
+        writes += 1;
+      } })
+    });
+    if (["VERIFIED", "STAGED", "COMMITTING", "credential"].includes(phase)) {
+      assert.throws(attempt, /ENOSPC/);
+      assert.equal(fingerprint, oldFingerprint);
+      assert.equal(fs.readFileSync(pendingFile, "utf8"), pending);
+      assert.equal(fs.existsSync(consumedFile), false);
+      fault = false;
+      assert.deepEqual(attempt(), { cleanupPending: false });
+    } else {
+      assert.deepEqual(attempt(), { cleanupPending: true });
+      assert.equal(fingerprint, newFingerprint);
+      fault = false;
+    }
+    assert.throws(attempt, /đã được sử dụng/);
+    assert.equal(writes, 1);
+    assert.equal(fingerprint, newFingerprint);
+    assert.equal(fs.existsSync(consumedFile), true);
+  });
+}
+
+test("O04 application QA activation requires an unpackaged app and a test public key", () => {
+  const { createForApp } = require("../../main/license/recovery-o04-company");
+  const { publicKey } = require("../../main/license/policy.json");
+  const { rawPub } = genKeypair();
+  const runtime = (isPackaged, env) => createForApp({ app: { isPackaged, getPath: () => "" }, machine: () => "m1", env });
+  assert.equal(runtime(true, { HAK_O04_QA: "1", HAK_O04_QA_PUBLIC_KEY: rawPub }).isEnabled(), false);
+  assert.equal(runtime(false, { HAK_O04_QA: "1", HAK_O04_QA_PUBLIC_KEY: publicKey }).isEnabled(), false);
+  assert.equal(runtime(false, { HAK_O04_QA_PUBLIC_KEY: rawPub }).isEnabled(), false);
+  assert.equal(runtime(false, { HAK_O04_QA: "1", HAK_O04_QA_PUBLIC_KEY: rawPub }).isEnabled(), true);
+});
