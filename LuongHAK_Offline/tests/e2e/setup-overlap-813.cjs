@@ -25,6 +25,38 @@ const password = "WindowsQAFixture2026";
 const salt = "9e4ac7326223da0c2aca519c2dfe3e8e";
 const iter = 210000;
 
+function processExit(proc, timeoutMs) {
+  let timer;
+  const exit = new Promise((resolve, reject) => {
+    proc.once("error", reject);
+    proc.once("exit", (code, signal) => resolve({ code, signal, endedAt: Date.now() }));
+  });
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Fixture process did not exit")), timeoutMs);
+  });
+  return Promise.race([exit, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function secondApp(app, db, identity) {
+  const changeCounter = () => db.prepare("PRAGMA data_version").get().data_version;
+  const versionBefore = changeCounter();
+  const windowsBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  const child = cp.spawn(identity.exe, [], {
+    windowsHide: true, env: { ...process.env, HAK_USER_DATA: data, HAK_NO_SHELL: "1" }
+  });
+  try {
+    const outcome = await processExit(child, 12000).catch(error => ({ error: error.message }));
+    return {
+      pid: child.pid, code: outcome.code, signal: outcome.signal, error: outcome.error,
+      stableMainUnaffected: await app.evaluate(() => process.pid) === identity.pid,
+      singleWindowSet: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === windowsBefore,
+      sqliteUnchanged: changeCounter() === versionBefore
+    };
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  }
+}
+
 async function main() {
   fs.mkdirSync(data, { recursive: true });
   sample.schemaVersion = 2;
@@ -59,6 +91,8 @@ async function main() {
     const db = new DatabaseSync(sqlite, { readOnly: true });
     let result;
     try {
+      const duplicateApp = await secondApp(app, db, identity);
+      console.log("Second launch", JSON.stringify(duplicateApp));
       const counts = () => db.prepare("SELECT count(*) AS n FROM records WHERE tbl='auditlog'").get().n;
       const before = counts();
       const saveLoop = window.evaluate(async () => {
@@ -78,16 +112,8 @@ async function main() {
       assert.ok(counts() > before, "Stable app must commit its first write before Setup starts");
       const setupStartedAt = Date.now();
       setup = cp.spawn(candidateSetup, ["/S", "/D=" + install], { windowsHide: true });
-      const exit = new Promise((resolve, reject) => {
-        setup.once("error", reject);
-        setup.once("exit", (code, signal) => resolve({ code, signal, endedAt: Date.now() }));
-      });
-      let timer;
-      const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Overlapping Setup did not exit")), 45000);
-      });
       const [outcome, { writes, ipcError }] = await Promise.all([
-        Promise.race([exit, timeout]).finally(() => clearTimeout(timer)),
+        processExit(setup, 45000),
         saveLoop
       ]);
       const confirmed = writes.filter(entry => entry.committed);
@@ -99,7 +125,7 @@ async function main() {
       try { osAlive = process.kill(identity.pid, 0); }
       catch (error) { if (error.code !== "ESRCH") throw error; }
       result = {
-        appPid: identity.pid, osAlive, mainResponds, setupPid: setup.pid,
+        appPid: identity.pid, osAlive, mainResponds, setupPid: setup.pid, duplicateApp,
         setupExit: outcome.code, setupSignal: outcome.signal,
         appAsarUnchanged: asar() === original, sqliteValid: db.prepare("PRAGMA quick_check").get().quick_check === "ok",
         committedWrites: counts() - before, observedWrites: confirmed.length, overlappedWrites: overlapped.length, ipcError
@@ -113,6 +139,9 @@ async function main() {
     assert.ok(result.osAlive && result.mainResponds && result.appAsarUnchanged, "Setup must leave the stable app intact and responsive");
     assert.ok(result.sqliteValid && !result.ipcError && result.committedWrites === result.observedWrites
       && result.overlappedWrites > 0, "Real IPC saves must commit to SQLite during the Setup attempt");
+    assert.ok(result.duplicateApp.code === 0 && result.duplicateApp.stableMainUnaffected
+      && result.duplicateApp.singleWindowSet && result.duplicateApp.sqliteUnchanged,
+    "Second app must exit without creating a second window set or writing SQLite");
   } finally {
     if (setup && setup.exitCode === null && setup.signalCode === null) setup.kill();
     await app.close();

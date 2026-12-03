@@ -49,6 +49,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $stable = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $stable.tag_name -cne 'v2.1.38' -or $stable.draft -or $stable.prerelease) {
+            throw 'The production predecessor changed. Review the stable release and pin its installer before testing.'
+          }
+          $trial = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v2.1.41" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $trial.prerelease) {
+            throw 'The v2.1.41 controlled-test release status changed. Review the production predecessor.'
+          }
+          Write-Host "Production predecessor: $($stable.tag_name); controlled prerelease: $($trial.tag_name)"
           New-Item -ItemType Directory -Path previous | Out-Null
           gh release download v2.1.38 --repo $env:GITHUB_REPOSITORY --pattern 'TinhLuongHAK-V10.4-Setup-2.1.38.exe' --dir previous
           if ($LASTEXITCODE -ne 0) { throw 'Could not download stable v2.1.38' }

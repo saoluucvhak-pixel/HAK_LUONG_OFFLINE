@@ -10,6 +10,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
   throw 'This installer probe requires an isolated GitHub-hosted runner'
 }
 $guard = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-running.lock'
+$journal = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction\journal.json'
 $root = Join-Path $env:RUNNER_TEMP 'hak-windows-qa-813'
 $installDir = Join-Path $root 'Tinh Luong HAK'
 $profile = Join-Path $root 'synthetic-profile'
@@ -64,6 +65,25 @@ function InstalledVersion {
   (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
 }
 
+function Setup-Registration {
+  $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+  $items = Get-ItemProperty -Path "$uninstall\*" -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -match '^Tinh Luong HAK' } |
+    Sort-Object PSChildName |
+    Select-Object PSChildName, DisplayVersion, InstallLocation, UninstallString, QuietUninstallString, DisplayIcon
+  $links = @(
+    Join-Path ([Environment]::GetFolderPath('Programs')) 'Tinh Luong HAK.lnk'
+    Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Tinh Luong HAK.lnk'
+  )
+  [ordered]@{ registry = @($items); shortcuts = @($links | ForEach-Object { Optional-Hash $_ }) } | ConvertTo-Json -Compress -Depth 5
+}
+
+function Setup-Journal {
+  if (-not (Test-Path -LiteralPath $journal)) { return }
+  try { Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json }
+  catch { Write-Verbose "Journal was replaced while being read: $_" }
+}
+
 function Silent-Setup([string]$file) {
   $p = Start-Process -FilePath $file -ArgumentList "/S /D=$installDir" -PassThru
   if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Silent Setup timeout' }
@@ -77,6 +97,27 @@ function Await-SetupMarker($p) {
     Start-Sleep -Milliseconds 250
   }
   throw 'Setup never showed a wizard with its guard present'
+}
+
+function Probe-StartupAfterSetup {
+  $before = Hash $database
+  $output = Join-Path $OutDir 'sqlite-selftest-after-setup.json'
+  $saved = $env:HAK_SQLITE_SELFTEST
+  try {
+    $env:HAK_SQLITE_SELFTEST = $output
+    $proc = Start-Process -FilePath $appExe -PassThru
+  } finally {
+    $env:HAK_SQLITE_SELFTEST = $saved
+  }
+  try {
+    Check ($proc.WaitForExit(15000) -and $proc.ExitCode -eq 0) 'Installed candidate did not recover startup after Setup released the fence'
+    $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+    Check ($result.ok -and $result.packaged) 'Packaged app did not reach its clean SQLite self-test after releasing the fence'
+    Check ((Hash $database) -eq $before) 'SQLite profile changed during the separate packaged self-test'
+    'Packaged app reached its SQLite startup probe after the Setup lock was released'
+  } finally {
+    if (-not $proc.HasExited) { $proc.Kill(); [void]$proc.WaitForExit(3000) }
+  }
 }
 
 function Probe-Abort([string]$mode) {
@@ -105,9 +146,16 @@ function Probe-Abort([string]$mode) {
         $deadline = (Get-Date).AddSeconds(25)
         while (-not $app.HasExited -and (Get-Date) -lt $deadline) {
           $controls = @(Controls $app.Id)
-          $warning = $controls | Where-Object { $_.Text -match 'Cài đặt Tính Lương HAK|Bộ cài Tính Lương HAK đang chạy|Không kiểm tra được khóa cài đặt' } | Select-Object -First 1
+          $warning = $controls | Where-Object {
+            $_.Text -match 'Cài đặt Tính Lương HAK|Bộ cài Tính Lương HAK đang chạy|Không kiểm tra được khóa cài đặt' -or
+            ($_.Cls -eq '#32770' -and $_.Text -eq 'Error')
+          } | Select-Object -First 1
           if ($warning) {
-            $blocked = $controls | Where-Object { $_.Cls -eq 'Button' -and $_.Id -eq 1 -and $_.Top -eq $warning.Top } | Select-Object -First 1
+            # Windows TaskDialog can expose only a generic caption and an ID=0 native button.
+            # Controls enumerates this fixture process alone; the required exit code still distinguishes the fence.
+            $blocked = $controls | Where-Object {
+              $_.Cls -eq 'Button' -and ($_.Id -eq 1 -or $_.Text -match '^&?OK$') -and $_.Top -eq $warning.Top
+            } | Select-Object -First 1
             if ($blocked) {
               if (-not $sawDialog) { Shot 'simultaneous-launch-blocked' }
               $sawDialog = $true
@@ -117,7 +165,11 @@ function Probe-Abort([string]$mode) {
           Start-Sleep -Milliseconds 250
         }
         if (-not $app.HasExited) { Dump $app.Id 'simultaneous-launch-still-running'; Shot 'simultaneous-launch-still-running' }
-        $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe })
+        $cleanupDeadline = (Get-Date).AddSeconds(3)
+        do {
+          $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe })
+          if ($app.HasExited -and $running.Count -gt 0) { Start-Sleep -Milliseconds 100 }
+        } while ($app.HasExited -and $running.Count -gt 0 -and (Get-Date) -lt $cleanupDeadline)
         $observations = [ordered]@{
           setupPid = $p.Id; appPid = $app.Id; windowObserved = $sawDialog
           setupAlive = -not $p.HasExited; mutexPresent = Setup-MutexPresent
@@ -232,7 +284,15 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
 
 if ($VerifyLaunchBlocked) {
   Case 'TC-64-Installed-candidate-start-during-Setup' { Probe-Abort 'launch-app' }
+  Case 'TC-64-Candidate-starts-after-Setup-fence-released' { Probe-StartupAfterSetup }
   Case 'TC-64-Second-Setup-refused' { Probe-Abort 'setup-twice' }
+  Case 'TC-64-Legacy-stale-marker-does-not-trust-live-PID' {
+    Check (-not (Setup-MutexPresent) -and -not (Test-Path -LiteralPath $guard)) 'Fixture must start without any live Setup'
+    @{ pid = $PID; version = 1 } | ConvertTo-Json -Compress | Set-Content -LiteralPath $guard -Encoding ascii
+    Probe-Abort 'cancel'
+    Check (-not (Test-Path -LiteralPath $guard)) 'The stale marker was not cleaned up'
+    'Setup reclaimed a legacy marker containing an unrelated live PID because no Setup mutex owner existed'
+  }
 }
 
 Case 'TC-64-Forced-stop-releases-Setup-guard' { Probe-Abort 'kill' }
@@ -290,24 +350,49 @@ if ($VerifyLaunchBlocked) {
     $targetAsar = Join-Path $target 'resources\app.asar'
     $beforeDb = Hash $database
     $beforeProgram = Hash $asar
+    $beforeRegistration = Setup-Registration
     $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$target" -PassThru
     try {
-      # The new target starts empty. Seeing its app.asar establishes that extraction has started.
+      $observedAsar = $null
+      $staging = $false
       $deadline = (Get-Date).AddSeconds(60)
-      while (-not (Test-Path -LiteralPath $targetAsar) -and -not $p.HasExited -and (Get-Date) -lt $deadline) {
+      while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+        $transaction = Setup-Journal
+        if ($transaction -and $transaction.target -eq $target -and $transaction.phase -eq 'staging' -and
+            $transaction.stage -and $transaction.stage.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+          $stageAsar = Join-Path $transaction.stage 'resources\app.asar'
+          if (Test-Path -LiteralPath $stageAsar) {
+            $staging = $true
+            $observedAsar = $stageAsar
+            break
+          }
+        } elseif (Test-Path -LiteralPath $targetAsar) {
+          # Older EXEs extract straight into the target. Preserve the reproduction.
+          $observedAsar = $targetAsar
+          break
+        }
         Start-Sleep -Milliseconds 40
       }
-      Check (-not $p.HasExited -and (Test-Path -LiteralPath $targetAsar)) 'Never observed extraction while Setup was still running'
-      $observedBytes = (Get-Item -LiteralPath $targetAsar).Length
-      $p.Kill()
+      Check (-not $p.HasExited -and $null -ne $observedAsar) 'Never observed extraction while Setup was still running'
+      $observedBytes = (Get-Item -LiteralPath $observedAsar).Length
+      $p.Kill($true)
       Check ($p.WaitForExit(5000)) 'Interrupted Setup did not exit'
       $fixturePreserved = (Hash $database) -eq $beforeDb
       $oldPreserved = (Test-Path -LiteralPath $asar) -and ((Hash $asar) -eq $beforeProgram)
-      $lockCleared = -not (Test-Path -LiteralPath $guard)
-      $details = "observedTargetAsarBytes=$observedBytes; oldAsarPreserved=$oldPreserved; sqlitePreserved=$fixturePreserved; setupLockCleared=$lockCleared"
+      $lockCleared = (-not (Test-Path -LiteralPath $guard)) -and (-not (Setup-MutexPresent))
+      $registrationPreserved = (Setup-Registration) -eq $beforeRegistration
+      $details = "staged=$staging; observedAsarBytes=$observedBytes; oldAsarPreserved=$oldPreserved; sqlitePreserved=$fixturePreserved; setupLockCleared=$lockCleared; registrationPreserved=$registrationPreserved"
       Write-Host $details
       Check ($fixturePreserved -and $lockCleared) "Interrupted extraction did not leave safe data and lock state: $details"
       Check $oldPreserved "Old executable unavailable after interrupted extraction; automatic rollback not proven: $details"
+      Check $registrationPreserved "Interrupted extraction changed shortcuts or uninstall registration: $details"
+      if ($staging) {
+        Check (Test-Path -LiteralPath $journal) 'Expected the interrupted transaction journal'
+        Probe-Abort 'cancel' | Out-Host
+        Check (-not (Test-Path -LiteralPath $journal)) 'Restarted Setup did not recover the interrupted journal before its wizard'
+        Check ((Hash $asar) -eq $beforeProgram -and (Hash $database) -eq $beforeDb) 'Recovered program or SQLite differs from the pre-upgrade snapshot'
+        Check ((Setup-Registration) -eq $beforeRegistration) 'Recovery changed shortcuts or uninstall registration'
+      }
       $details
     } finally {
       if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(3000) }
