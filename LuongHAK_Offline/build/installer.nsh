@@ -18,6 +18,9 @@
   Var HakInstallMode
   Var HakSetupHandle
   Var HakSetupMutex
+  Var HakTxnStage
+  Var HakTxnTarget
+  Var HakTxnEnroll
 
   Function HakReleaseSetupLock
     ${If} $HakSetupHandle != ""
@@ -55,6 +58,73 @@
       Push "closed"
     ${EndIf}
   FunctionEnd
+  !macroend
+
+  !macro HakRunTransaction ACTION
+    DetailPrint "Setup transaction: ${ACTION}"
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\hak-setup-transaction.ps1" -Action ${ACTION} -StateRoot "$LOCALAPPDATA\HAK\LuongOffline" -Target "$HakTxnTarget" -Stage "$HakTxnStage" -InstallMode "$installMode" -Enrollment "$HakTxnEnroll" -InstallKey "${INSTALL_REGISTRY_KEY}" -UninstallKey "${UNINSTALL_REGISTRY_KEY}" -Executable "${APP_EXECUTABLE_FILENAME}" -Uninstaller "${UNINSTALL_FILENAME}" -ExpectedVersion "${VERSION}" -OldStart "$oldStartMenuLink" -NewStart "$newStartMenuLink" -OldDesktop "$oldDesktopLink" -NewDesktop "$newDesktopLink"'
+    Pop $0
+    Pop $1
+    ${If} $0 != 0
+      DetailPrint "$1"
+    ${EndIf}
+  !macroend
+
+  !macro HakFailPayload
+    SetOutPath "$TEMP"
+    !insertmacro HakRunTransaction Recover
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Cài đặt chưa hoàn tất. Chạy lại bộ cài để kiểm tra và phục hồi chương trình."
+    ${EndIf}
+    Call HakReleaseSetupLock
+    SetErrorLevel 1117
+    Quit
+  !macroend
+
+  !macro HakStagePayload
+    StrCpy $HakTxnTarget "$INSTDIR"
+    System::Call 'kernel32::GetCurrentProcessId() i .r0'
+    StrCpy $HakTxnStage "$HakTxnTarget.hak-stage-$0"
+    !insertmacro HakRunTransaction Prepare
+    ${If} $0 != 0
+      !insertmacro HakFailPayload
+    ${EndIf}
+    StrCpy $INSTDIR "$HakTxnStage"
+    SetOutPath "$INSTDIR"
+    !ifdef UNINSTALLER_ICON
+      File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"
+    !endif
+    !insertmacro extractEmbeddedAppPackage
+    ClearErrors
+    File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
+    ${If} ${Errors}
+      !insertmacro HakFailPayload
+    ${EndIf}
+    ; Release Setup's working directory before renaming the payload directory.
+    SetOutPath "$TEMP"
+    StrCpy $INSTDIR "$HakTxnTarget"
+    !insertmacro HakRunTransaction Verify
+    ${If} $0 != 0
+      !insertmacro HakFailPayload
+    ${EndIf}
+    Call HakAppState
+    Pop $0
+    ${If} $0 != "closed"
+      !insertmacro HakFailPayload
+    ${EndIf}
+    !insertmacro HakRunTransaction Activate
+    ${If} $0 != 0
+      !insertmacro HakFailPayload
+    ${EndIf}
+    SetOutPath "$INSTDIR"
+  !macroend
+
+  !macro HakCommitPayload
+    !insertmacro HakRunTransaction Commit
+    ${If} $0 != 0
+      SetOutPath "$TEMP"
+      !insertmacro HakFailPayload
+    ${EndIf}
   !macroend
 
   Function HakTargetHasSpace
@@ -102,6 +172,9 @@
 
   ; Thay bước mặc định của electron-builder có thể ép dừng tiến trình khi nâng cấp.
   !macro customCheckAppRunning
+    !ifndef HAK_PAYLOAD_SHA256
+      !error "Use npm run dist to build the transactional Setup"
+    !endif
     Call HakAppState
     Pop $0
     ${If} $0 != "closed"
@@ -190,6 +263,27 @@
     Quit
 
   hakLocked:
+    StrCpy $HakTxnTarget "-"
+    StrCpy $HakTxnStage "-"
+    StrCpy $HakTxnEnroll "none"
+    StrCpy $oldStartMenuLink "-"
+    StrCpy $newStartMenuLink "-"
+    StrCpy $oldDesktopLink "-"
+    StrCpy $newDesktopLink "-"
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File /oname=hak-setup-transaction.ps1 "${BUILD_RESOURCES_DIR}\setup-transaction.ps1"
+    ClearErrors
+    FileOpen $0 "$PLUGINSDIR\hak-setup-payload.sha256" w
+    IfErrors hakLockError
+    FileWrite $0 "${HAK_PAYLOAD_SHA256}"
+    IfErrors hakLockError
+    FileClose $0
+    IfErrors hakLockError
+    !insertmacro HakRunTransaction Recover
+    ${If} $0 != 0
+      !insertmacro HakFailPayload
+    ${EndIf}
 !macroend
 
 !macro customPageAfterChangeDir
@@ -222,18 +316,18 @@
     ${Else}
       StrCpy $HakInstallMode "update"
     ${EndIf}
+    StrCpy $HakTxnEnroll "none"
+    ${If} $HakInstallMode == "new"
+    ${OrIfNot} ${FileExists} "$LOCALAPPDATA\HAK\LuongOffline\license.haklic"
+      StrCpy $HakTxnEnroll "$HakInstallMode"
+    ${EndIf}
   FunctionEnd
 !macroend
 
 !macro customInstall
   ; Đã chép xong tệp. Giữ khóa đến khi đã đặt dấu cần kích hoạt.
   ${ifNot} ${Silent}
-    CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
-    ${If} $HakInstallMode == "new"
-    ${OrIfNot} ${FileExists} "$LOCALAPPDATA\HAK\LuongOffline\license.hak"
-      FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\install-pending" w
-      FileWrite $0 "$HakInstallMode"
-      FileClose $0
+    ${If} $HakTxnEnroll != "none"
       Call HakReleaseSetupForActivation
       ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hak-enroll-install' $1
       ${If} $1 != 0

@@ -161,7 +161,7 @@ jobs:
         run: |
           node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
           if ($LASTEXITCODE -ne 0) { throw 'Không tạo được chính sách QA' }
-          npx electron-builder --win nsis --x64 --config.directories.output=dist-qa
+          npm run dist -- --output-dir=dist-qa
           $build = $LASTEXITCODE
           node scripts/license-policy.cjs --release
           if ($build -ne 0) { throw 'Dựng bản QA thất bại' }
