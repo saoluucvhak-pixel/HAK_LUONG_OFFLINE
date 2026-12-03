@@ -12,7 +12,7 @@ const { createStore, plainProtector } = require("../../main/license/store");
 const machine = require("../../main/license/machine");
 const { newIssuer, issue } = require("../helpers/license-issuer");
 
-const [, , dataRoot, imagePath] = process.argv;
+const [, , dataRoot, imagePath, scenario] = process.argv;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "hak-qa-external-813-"));
 const appDir = path.join(__dirname, "../..");
 const marker = "WS813 durable before volume detach";
@@ -45,7 +45,7 @@ const append = (window, event) => window.evaluate((action) => {
   assert.equal(internal.ok, true);
   // Launcher can render the missing external row using a still-available default context.
   // The explicit external company process below still opens the SQLite database on the VHD.
-  assert.equal(reg.switchCompany(internal.company.id).ok, true);
+  if (scenario !== "--missing-active") assert.equal(reg.switchCompany(internal.company.id).ok, true);
   const licenseDir = path.join(co.profileDir, "license");
   const issuer = newIssuer();
   const localService = createService({
@@ -86,9 +86,14 @@ const append = (window, event) => window.evaluate((action) => {
     assert.notEqual(save, true, "App acknowledged a write after dismount");
     await app.close();
 
-    app = await launch(false);
-    page = await app.firstWindow();
-    await page.locator('[data-launcher="1"]').waitFor();
+    try {
+      app = await launch(false);
+      page = await app.firstWindow({ timeout: 12000 });
+      await page.locator('[data-launcher="1"]').waitFor({ timeout: 12000 });
+    } catch (err) {
+      const cause = err?.message || String(err);
+      throw new Error("Cold launch must open Launcher when the default profile is unavailable: " + cause);
+    }
     const missing = await page.evaluate(async (id) => (await window.hakCompany.launcherList()).companies.find((company) => company.id === id)?.dirMissing, co.id);
     assert.equal(missing, true);
     await page.getByText("Tìm lại thư mục", { exact: false }).first().waitFor();

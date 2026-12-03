@@ -1,7 +1,7 @@
-name: QA Windows external SQLite volume for candidate 813
+name: QA Windows missing active SQLite profile for candidate 813
 on:
   push:
-    branches: [qa/windows-setup-813]
+    branches: [qa/windows-external-active]
     paths: ['.github/workflows/qa-windows-external-813.yml', 'LuongHAK_Offline/tests/e2e/setup-external-813.cjs']
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
-      - name: TC-18 live company on a disposable VHD
+      - name: TC-18 missing active company on a disposable VHD
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -41,7 +41,7 @@ jobs:
             Format-Volume -Partition $partition -FileSystem NTFS -NewFileSystemLabel 'HAK_QA_EXT' -Confirm:$false | Out-Null
             $fixture = Join-Path ($partition.DriveLetter + ':\') 'hak-external-data'
             New-Item -ItemType Directory -Path $fixture | Out-Null
-            node LuongHAK_Offline/tests/e2e/setup-external-813.cjs $fixture $vhd
+            node LuongHAK_Offline/tests/e2e/setup-external-813.cjs $fixture $vhd --missing-active
             if ($LASTEXITCODE -ne 0) { throw 'TC-18 virtual-volume verification failed' }
           } finally {
             Dismount-DiskImage -ImagePath $vhd -ErrorAction SilentlyContinue | Out-Null
