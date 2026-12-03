@@ -80,19 +80,7 @@ if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
-const setupLockFile = process.platform === "win32"
-  ? path.join(require("./main/license/store").defaultDir({ LOCALAPPDATA: process.env.LOCALAPPDATA }), "setup-running.lock")
-  : null;
-function setupLockError() {
-  if (!setupLockFile) return "";
-  try {
-    require("node:fs").lstatSync(setupLockFile);
-    return "Bộ cài Tính Lương HAK đang chạy — vui lòng đợi bộ cài kết thúc.";
-  } catch (err) {
-    if (err.code === "ENOENT") return "";
-    return "Không kiểm tra được khóa cài đặt. Thử lại sau khi bộ cài kết thúc.";
-  }
-}
+const { setupLockError } = require("./main/setup-fence");
 
 function registerIpc() {
   // Mọi lệnh đồng bộ (ipcMain.on) chỉ nhận từ đúng trang index.html của app; nguồn lạ nhận null/false, không chạm dữ liệu
@@ -1184,7 +1172,7 @@ app.on("second-instance", () => {
   if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
 });
 app.whenReady().then(() => {
-  const setupError = setupLockError();
+  const setupError = setupLockError({ verifyMutex: true });
   if (setupError) {
     dialog.showErrorBox("Cài đặt Tính Lương HAK", setupError);
     app.exit(32);
