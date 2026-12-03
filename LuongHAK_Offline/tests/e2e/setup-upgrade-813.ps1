@@ -228,4 +228,35 @@ Case 'Setup-refuses-a-full-installation-volume' {
   }
 }
 
+if ($VerifyLaunchBlocked) {
+  Case 'Forced-stop-during-extraction-no-data-change' {
+    $target = Join-Path $root 'interrupted-extraction'
+    $targetAsar = Join-Path $target 'resources\app.asar'
+    $beforeDb = Hash $database
+    $beforeProgram = Hash $asar
+    $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$target" -PassThru
+    try {
+      # The new target starts empty. Seeing its app.asar establishes that extraction has started.
+      $deadline = (Get-Date).AddSeconds(60)
+      while (-not (Test-Path -LiteralPath $targetAsar) -and -not $p.HasExited -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 40
+      }
+      Check (-not $p.HasExited -and (Test-Path -LiteralPath $targetAsar)) 'Never observed extraction while Setup was still running'
+      $observedBytes = (Get-Item -LiteralPath $targetAsar).Length
+      $p.Kill()
+      Check ($p.WaitForExit(5000)) 'Interrupted Setup did not exit'
+      $fixturePreserved = (Hash $database) -eq $beforeDb
+      $oldPreserved = (Test-Path -LiteralPath $asar) -and ((Hash $asar) -eq $beforeProgram)
+      $lockCleared = -not (Test-Path -LiteralPath $guard)
+      $details = "observedTargetAsarBytes=$observedBytes; oldAsarPreserved=$oldPreserved; sqlitePreserved=$fixturePreserved; setupLockCleared=$lockCleared"
+      Write-Host $details
+      Check ($fixturePreserved -and $lockCleared) "Interrupted extraction did not leave safe data and lock state: $details"
+      Check $oldPreserved "Old executable unavailable after interrupted extraction; automatic rollback not proven: $details"
+      $details
+    } finally {
+      if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(3000) }
+    }
+  }
+}
+
 if ($results.Where({ $_.result -eq 'FAIL' }).Count) { exit 1 }
