@@ -17,11 +17,20 @@
   Var HakRadioUpdate
   Var HakInstallMode
   Var HakSetupHandle
+  Var HakSetupMutex
 
   Function HakReleaseSetupLock
     ${If} $HakSetupHandle != ""
       System::Call 'kernel32::CloseHandle(p $HakSetupHandle)'
       StrCpy $HakSetupHandle ""
+    ${EndIf}
+  FunctionEnd
+
+  Function HakReleaseSetupForActivation
+    Call HakReleaseSetupLock
+    ${If} $HakSetupMutex != ""
+      System::Call 'kernel32::CloseHandle(p $HakSetupMutex)'
+      StrCpy $HakSetupMutex ""
     ${EndIf}
   FunctionEnd
 
@@ -35,11 +44,15 @@
       Push "error"
       Return
     ${EndIf}
-    System::Call 'shlwapi::StrStrIW(w r1, w "$\"${APP_EXECUTABLE_FILENAME}$\"") p .r0'
-    ${If} $0 == 0
-      Push "closed"
-    ${Else}
+    ; Với /FO CSV /NH, một tiến trình khớp bộ lọc luôn bắt đầu bằng dấu ngoặc kép.
+    ; Không dùng phép tìm chuỗi qua System plug-in trong output tasklist.
+    StrCpy $0 "$1" 1
+    ${If} $0 == '$\"'
       Push "running"
+    ${ElseIf} $1 == ""
+      Push "error"
+    ${Else}
+      Push "closed"
     ${EndIf}
   FunctionEnd
   !macroend
@@ -138,6 +151,7 @@
   ${If} $1 == 0
     Goto hakLockError
   ${EndIf}
+  StrCpy $HakSetupMutex $1
 
   ; Để người dùng lưu trước khi yêu cầu đóng app. Kiểm lại sau khi giữ khóa.
   hakCheckRunning:
@@ -220,7 +234,7 @@
       FileOpen $0 "$LOCALAPPDATA\HAK\LuongOffline\install-pending" w
       FileWrite $0 "$HakInstallMode"
       FileClose $0
-      Call HakReleaseSetupLock
+      Call HakReleaseSetupForActivation
       ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hak-enroll-install' $1
       ${If} $1 != 0
         MessageBox MB_OK|MB_ICONEXCLAMATION "Chưa kích hoạt giấy phép HAK. Ứng dụng đã được cài nhưng sẽ chỉ mở sau khi bạn nhập mã phản hồi và file .haksetup do HAK cấp."
