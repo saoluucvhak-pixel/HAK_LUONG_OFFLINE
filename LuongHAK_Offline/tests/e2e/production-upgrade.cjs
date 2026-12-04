@@ -86,7 +86,7 @@ const same = (a, b, skip) => Object.keys({ ...a, ...b }).filter((t) => t !== ski
   const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 3072 }), session = crypto.randomBytes(9).toString("base64url");
   const pub = publicKey.export({ type: "spki", format: "der" }).toString("base64url");
   const note = ["## Yêu cầu cấp phản hồi HAK PRODUCTION (TC-56)", "", "Mã yêu cầu HAK4 (công khai, dùng một lần, chỉ đúng máy thử này; app candidate " + path.basename(CAND) + ", SHA-256 `" + sha(CAND) + "`):", "", "```", wire, "```", "",
-    `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút. Dữ liệu thử là giả lập, chưa có thông tin công ty; giấy phép nào của công ty nào cũng dùng được.`, "",
+    `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút. Yêu cầu này THAY THẾ mọi yêu cầu trước. Dữ liệu thử là giả lập, chưa có thông tin công ty; giấy phép nào của công ty nào cũng dùng được.`, "",
     "Cấp HAKA4 + file .haksetup từ License Center production. Niêm phong bằng `docs/tools/seal-response.html`, rồi đăng **đúng một bình luận** vào Issue này.", "", "Khóa niêm phong công khai:", "```", pub, "```"].join("\n");
   fs.writeFileSync(path.join(OUT, "request.md"), note);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + "\n");
