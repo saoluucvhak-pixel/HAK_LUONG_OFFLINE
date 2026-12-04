@@ -83,3 +83,9 @@
 
 - Windows Runner tái hiện lỗi khi `TEMP` dùng đường dẫn Windows dạng ngắn. Sau khi chuẩn hóa cùng cách ở Setup và journal, cài mới im lặng thoát 0 và kiểm tra thấy EXE đã cài. Đã đưa bản sửa và hồi quy alias vào PR #237. [Windows tái kiểm](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271655354)
 - Ứng viên `c69258f35193d8f9442566300d80814fb5769616` chạy full CI chế độ verify và Setup GUI. Cổng Windows kiểm cài, mở màn cấp phép và gỡ trên đúng EXE policy production. Luồng nghiệp vụ và nâng cấp tự động tiếp tục trên bản QA với khóa thử. [CI verify](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271987055) · [Setup GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271996077)
+
+## Đối chiếu quy trình ban hành
+
+- KCS phát hiện phép kiểm Setup QA trước đây có thể ghi đạt khi còn EXE nhưng Setup trả mã lỗi. PR #237 hiện yêu cầu thoát 0 ở cài mới, cài bản trước, cài đè và gỡ. Ứng viên `080178bfa11055c1f35bd2f42d2f6d96845a5a33` đã chạy kiểm định lại. [CI verify](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272510762)
+- Lệnh ban hành yêu cầu SHA trên main, ID lượt kiểm định thành công và SHA-256 của đúng EXE đã được duyệt. Workflow tải lại artifact đã kiểm và đối chiếu SHA-256 trước khi tạo Release. BUILD_INFO ghi ID lượt dựng và ID artifact.
+- Lương `c69258f` và FSC `52c713c` đã chạy trực tiếp hai phạm vi RC2, từ chối phát lại và kiểm lỗi ghi journal bằng khóa thử. Chrome và Edge Windows đều đạt trên đúng head FSC QA. [Bằng chứng FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/125#issuecomment-7402122365)

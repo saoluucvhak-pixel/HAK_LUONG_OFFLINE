@@ -349,6 +349,11 @@
         "sha": "c69258f35193d8f9442566300d80814fb5769616",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271987055",
         "status": "Full verify requested after Windows path-alias repair, exact production-EXE smoke and two QA predecessor lanes"
+      },
+      {
+        "sha": "080178bfa11055c1f35bd2f42d2f6d96845a5a33",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272510762",
+        "status": "Full verify after stricter NSIS E2E exit validation and the approved main-run release artifact gate"
       }
     ],
     "artifacts": [
