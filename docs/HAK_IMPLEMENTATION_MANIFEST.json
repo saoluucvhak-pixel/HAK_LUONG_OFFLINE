@@ -30,8 +30,9 @@
     "appName": "TinhLuongHAK V10.4",
     "productId": "com.hakgroup.luongoffline",
     "appId": "vn.hak.luong",
-    "userData": null,
-    "databaseIdStrategy": null
+    "userData": "Electron app.getPath('userData') cho hồ sơ mặc định; từng công ty có profileDir hoặc dataDir riêng (v33/company-data-dir.js, dấu hak-company-data.json, khóa company_binding)",
+    "databaseIdStrategy": "crypto.randomUUID() cấp khi đăng ký công ty trong v33/company-registry.js; công ty legacy dùng 'legacy-root'; MST không được trùng kể cả công ty đã tombstone",
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "runtime": {
     "stack": "Electron + HTML/JS + node:sqlite / JSON legacy",
@@ -47,12 +48,19 @@
     "nativeHelpers": []
   },
   "storage": {
-    "dataRoots": [],
+    "dataRoots": [
+      "userData/data.sqlite (+ data.json xuất legacy, backups/)",
+      "profileDir hoặc dataDir riêng của từng công ty trong companies.json",
+      "thư mục tài liệu/OCR/xuất do main/storage-paths.js quy định (documents, ocr_library, exports, backups)"
+    ],
     "dbEngine": "node:sqlite; JSON legacy",
-    "schemaVersions": [],
-    "registry": null,
+    "schemaVersions": [
+      "dữ liệu nghiệp vụ schemaVersion tối đa 5 (core/schema.js SUPPORTED_SCHEMA=5)",
+      "SQLite user_version tối đa 2 (main/sqlite-store.js SCHEMA_VERSION=2); file mới hơn bị từ chối mở"
+    ],
+    "registry": "companies.json atomic + companies.json.lkg (v33/company-registry.js); hỏng không có LKG hợp lệ thì dừng, không tự tạo lại",
     "accountStore": "nguoidung / baomat in current DB, main/access-mode.js",
-    "audit": null,
+    "audit": "bảng auditlog trong dữ liệu công ty (main/write-policy.js: chỉ thêm, trước đăng nhập chỉ nguoidung/baomat/auditlog); nhật ký phục hồi O04 tách khỏi kho dữ liệu",
     "backup": [
       "main/fullbackup.js",
       "main/backup-crypt.js",
@@ -62,23 +70,25 @@
     "cacheTempDrafts": [
       "documents",
       "ocr_library",
-      "exports: defaults in main/storage-paths.js; actual paths unverified"
+      "exports (main/storage-paths.js: resolve/validate/copyVerified/move)",
+      "bản nháp nhập liệu trong _inputReviews, không nạp trước đăng nhập (v33/read-isolation.js)"
     ],
     "browserStorage": [],
     "integrationTokenStores": [],
-    "canonicalPathPolicy": "main/storage-paths.js; full conformance unverified",
-    "lockPolicy": "app.requestSingleInstanceLock(); per-profile lock unverified"
+    "canonicalPathPolicy": "main/storage-paths.js: realpath, kiểm tra thư mục đích, copyVerified trước khi chuyển; thư mục dữ liệu công ty qua v33/company-data-dir.js",
+    "lockPolicy": "app.requestSingleInstanceLock() (main.js) + khóa phiên ghi data.sqlite.lock theo PID/thời gian trong từng thư mục dữ liệu (main/sqlite-storage.js) + setup-running.lock chặn app khi Setup chạy (v33/setup-fence.js)",
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "license": {
     "protocol": "HAK4/HAKA4/.haksetup V4",
-    "issuerPublicFingerprint": null,
+    "issuerPublicFingerprint": "khóa công khai production Ed25519 aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E (main/license/policy.json, qa=false, trùng main); SHA-256 của 32 byte khóa = d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a",
     "bindingPolicy": "machine/request nonce; verify current binding before migration",
-    "clockPolicy": null,
+    "clockPolicy": "main/license/service.js: ghi mốc chạy gần nhất; đồng hồ lùi quá 86.400 giây hoặc thiếu tệp đồng hồ thì chặn (reason 'clock')",
     "capabilities": {
       "activation": "present, baseline CI evidence",
-      "renewal": "present, full journal not verified",
-      "recoveryCompany": "legacy reset present; signed purpose/scope/account not established",
-      "recoveryInstall": null
+      "renewal": "present; journal IN_PROGRESS/COMMITTED trong main/license/runtime.js, kiểm thử TC-07",
+      "recoveryCompany": "HAK V4 production: reset mật khẩu admin bằng HAKA4+.haksetup (main/license/reset.js, một lần dùng, đối chiếu MST), kiểm thử production run 47335029505",
+      "recoveryInstall": "N/A trên production: HAKR1/HAKRA1 (main/license/recovery-o04*.js) chỉ bật khi app chưa đóng gói và dùng khóa QA (recovery-o04-company.js); TC-50 DEFERRED theo LU-D03"
     },
     "lockedFields": [
       "TenCty",
@@ -86,11 +96,12 @@
       "MST",
       "SDT (target policy; verify mapping and legacy payload)"
     ],
-    "expiryPolicy": null,
-    "goldenFixtures": []
+    "expiryPolicy": "hết hạn: main chỉ mở các kênh đặt lại mật khẩu (EXPIRED_ON/EXPIRED_HANDLE trong main.js), store-load chỉ trả bootstrap rỗng, nghiệp vụ khóa, không gia hạn qua reset (LU-D07)",
+    "goldenFixtures": [],
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "auth": {
-    "installAdmin": null,
+    "installAdmin": "v33/company-registry.js setupInstallAdmin (độc lập với Company Admin, last-admin); phiên Install Admin TTL 15 phút (main.js INSTALL_ADMIN_TTL_MS); Recovery Install Admin production deferred (TC-50)",
     "roles": [
       "admin",
       "nhansu",
@@ -100,22 +111,25 @@
       "pheduyet",
       "xembaocao"
     ],
-    "kdf": "PBKDF2-SHA256 210000 (core/permissions.js; main/access-mode.js)",
-    "lockout": "in-memory Map main/ipc-guard.js; durable lockout gap",
-    "stepUp": null,
+    "kdf": "scrypt N=16384 r=8 p=1 cho mật khẩu mới, tương thích PBKDF2-SHA256 210000 cũ và di trú khi đăng nhập (v33/password-kdf.js, LU-D04)",
+    "lockout": "5 lần sai khóa tạm; trạng thái ghi bền vào tệp lockout (main/ipc-guard.js lockoutFile, ghi atomic) và core/permissions.js; sống sót khởi động lại",
+    "stepUp": "main/ipc-guard.js stepUp(e, pw) ghi stepUpAt; thao tác cấu hình chế độ truy cập đòi xác thực lại (main/access-mode.js reauthenticate)",
     "endpointPermissions": [
       "main/ipc-guard.js",
       "main/write-policy.js",
       "main.js store-load: read isolation audit required"
-    ]
+    ],
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "migration": {
     "supportedSources": [
-      "JSON legacy -> SQLite (existing CI test; supported versions to verify)"
+      "JSON legacy -> SQLite (CI)",
+      "stable 2.1.38 -> 2.1.41 -> 2.1.43 (production run 47335029505)"
     ],
     "previousProductionInstaller": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.41",
-    "journal": null,
-    "rollback": null
+    "journal": "Setup: setup-transaction/journal.json và build/setup-transaction.ps1 (build/installer.nsh); restore: restore-journal.json + staging (main/restore.js); license renewal journal",
+    "rollback": "Setup giữ bản cũ và mã thoát khác 0 khi lỗi/thiếu dung lượng; rollback cài đè 2.1.41 kiểm trong production run 47335029505; hướng dẫn HUONG_DAN_NANG_CAP_VA_ROLLBACK_2_1_43.md",
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "build": {
     "commands": {
