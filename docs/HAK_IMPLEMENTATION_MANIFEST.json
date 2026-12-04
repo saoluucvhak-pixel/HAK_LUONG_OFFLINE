@@ -641,14 +641,15 @@
   "integration": {
     "branch": "integration/luong-2.1.43",
     "composition": "feat/ux01-v33-acceptance + qa/luong-2.1.43-acceptance (ae46332, PR #237) + permanent tests",
-    "ciRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47340918059",
-    "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47340922338",
+    "ciRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47345061209",
+    "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47345064322",
     "status": "CI_GREEN_WAITING_OWNER_MERGE_APPROVAL",
     "notMerged": [
       "PR #236 (superseded by candidate release gate)",
       "PR #233 (QA harness, stays out of main)"
     ],
     "integrationBuildExeSha256": "25d52f8d8db64fc154592227d5ecc9205dcac75d148d9b2c1f88311aeafe1f13",
-    "integrationBuildNote": "Không phải bản phát hành; mã ứng dụng giống candidate nhưng EXE không tái lập bit-by-bit"
+    "integrationBuildNote": "Không phải bản phát hành; mã ứng dụng giống candidate nhưng EXE không tái lập bit-by-bit",
+    "headSha": "1272744"
   }
 }
