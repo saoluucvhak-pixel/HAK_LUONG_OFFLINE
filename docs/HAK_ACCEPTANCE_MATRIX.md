@@ -7,7 +7,7 @@
 - **Setup có giao diện:** Probe #12 đạt trên cùng SHA, 3 luồng wizard dùng bộ cài QA và hủy ở bước kích hoạt. [Setup GUI #12](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924686426) · [Ảnh và nhật ký](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924686426/artifacts/15628923973)
 - **Build kế tiếp trên nhánh:** CI #816 đạt 7/7 job với `82b0ea7fcd7c36fd8c1c038ef29b048454b93efd`. Ba commit sửa Launcher, giấy phép và cách ly dữ liệu công ty nằm sau `bedd6df`. Bước kiểm tra phiên bản vẫn bị bỏ qua và bằng chứng GUI trên `2a891ab` chỉ áp dụng cho SHA đó. [CI #816](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46935976650)
 - **Candidate kiểm định 2.1.43** `35147ddd8879f78fba38522118aef426f08a8b9c`. CI #822 đạt 7/7 job, cổng phiên bản đạt, job ban hành bỏ qua. Setup GUI #16 đạt trên cùng SHA. [CI #822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964) · [Setup GUI #16](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037509038) · [PR nháp #237](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237)
-- **Tổng số tiêu chí** `205` (`72 TC` + `48 LC` + `25 LU` + `60 RC`). `188 PASS`, `10 PARTIAL`, `0 NOT_RUN` và `7 N/A` sau kiểm trực tiếp Windows TC-18, RC-38/51–54/57 và LC-25/27–33 trong QA. Sáu quyết định `LU-D01..D06` ghi riêng. Trạng thái cần được xác minh theo SHA cuối trước ban hành.
+- **Tổng số tiêu chí** `205` (`72 TC` + `48 LC` + `25 LU` + `60 RC`). Sau rà soát KCS, ma trận ghi `182 PASS`, `16 PARTIAL`, `0 NOT_RUN` và `7 N/A`. Sáu quyết định `LU-D01..D06` ghi riêng. Trạng thái cần đối chiếu lại theo SHA cuối.
 - **Quy ước trạng thái:** `PASS` | `PARTIAL` | `FAIL` | `BLOCKED` | `NOT_RUN` | `N/A`. Việc cập nhật nguồn bằng chứng giữ nguyên trạng thái cho các ca chưa đủ điều kiện đóng.
 
 ## 1. Tiêu chí Master V3.3 (TC-01..TC-72)
@@ -21,7 +21,7 @@
 | `TC-05` | Lùi clock A rồi mở B; migration clock | **PASS** | `main/license/store.js` (giữ `lastseen.hakclk`), `tests/unit/license-company.test.js` |
 | `TC-06` | Gia hạn khác MST/product | **PASS** | `main/license/runtime.js` (`renewCompanyLicense`), `tests/e2e/license-company.cjs` |
 | `TC-07` | Hủy/lỗi gia hạn | **PASS** | `main/license/runtime.js` (`renewal-journal.json` + rollback `.bak`) |
-| `TC-08` | Update/repair thông thường | **PASS** | `build/installer.nsh`, CI `Build bộ cài Windows` (`installed-setup.cjs`) |
+| `TC-08` | Update/repair thông thường | **PARTIAL** | Update và Repair cơ học đạt trên Windows với fixture. Cần đo installationId và giấy phép trước/sau trên hồ sơ đã kích hoạt. [Windows E2E](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272081100) · [Repair](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271813340) |
 | `TC-09` | IPC/native gọi thẳng bằng entry/view | **PASS** | `main/ipc-guard.js`, `tests/unit/ipc-guard.test.js` (13/13 PASS) |
 | `TC-10` | Disable/xóa/hạ quyền admin cuối | **PASS** | `core/permissions.js`, `tests/unit/g1-g2-conformance.test.js` |
 | `TC-11` | Restore khác MST | **PASS** | `main/fullbackup.js` (`inspect` chặn lệch MST), `tests/unit/backup-manifest-v2.test.js` |
@@ -67,7 +67,7 @@
 | `TC-51` | Recovery sai product/install/request/tài khoản hoặc phạm vi | **PASS** | `tests/unit/license-reset.test.js`, `tests/unit/recovery-o04.test.js` |
 | `TC-52` | Recovery hết hạn, giả mạo hoặc phát lại | **PASS** | `tests/unit/license-reset.test.js`, `tests/unit/recovery-o04.test.js` (24h/15m/5m, single-use) |
 | `TC-53` | Hủy hoặc crash khi đặt mật khẩu mới | **PASS** | `main/license/reset.js`, `recovery-o04.js` (persistent journal + rollback), `tests/unit/license-reset.test.js` |
-| `TC-54` | Reset khi lockout hoặc license hết hạn | **PASS** | `tests/unit/license-reset.test.js` (sai 5 lần khóa 30s; hết hạn từ chối) |
+| `TC-54` | Reset khi lockout hoặc license hết hạn | **PARTIAL** | Đã kiểm luồng đặt lại khi khóa tài khoản. Rà mã xác nhận nếu giấy phép hết hạn lúc mở lại, màn kích hoạt xuất hiện trước khi Company Admin có thể vào Recovery. Cần kiểm và xác định cách đáp ứng yêu cầu reset hợp lệ mà vẫn chặn nghiệp vụ. |
 | `TC-55` | Reset thành công, phiên cũ và tài khoản khác | **PASS** | `main.js` (`guard.recoveryDone`, xóa `installAdminSessions`), `tests/unit/license-reset.test.js` |
 | `TC-56` | E2E app và CapPhep chính thức | **PARTIAL** | Issuer QA với khóa thử đạt. Chủ sở hữu xác nhận máy Windows thử còn hoạt động. Cần đối chiếu yêu cầu hiện hiển thị với đúng phiên đang chờ, nhận phản hồi production hợp lệ và kiểm kết quả nhập trên chính máy đó. |
 | `TC-57` | Đọc DB lỗi, schema lạ hoặc MST sai trước Store/migrator | **PASS** | `tests/unit/read-isolation.test.js`, `tests/e2e/restore-first-run.cjs`, `app-src/01-luu-tru.js` |
@@ -82,7 +82,7 @@
 | `TC-66` | Nâng cấp bộ cài thực từ bản production liền trước | **PARTIAL** | Nâng cấp GUI từ stable `2.1.38` lên bộ cài dựng từ `0ed19978` giữ SQLite và 12.392 byte WAL trước khi kích hoạt. Còn kiểm production sau kích hoạt và đối chiếu tài khoản, giấy phép và dữ liệu trên EXE cuối. [Windows Stress](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47234300009) |
 | `TC-67` | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | **PASS** | `main.js` (`requireInstallAdmin`), `tests/e2e/multi-company-v33-ui.cjs` |
 | `TC-68` | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | **PASS** | `v33/company-registry.js` (`LKG` + `REGISTRY_CORRUPT`), `main/fullbackup.js` (`dirReader`) |
-| `TC-69` | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | **PASS** | `luong-hak-v10-4-setup.yml` (`afterHash -cne $testedHash`, không `continue-on-error` cho build) |
+| `TC-69` | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | **PARTIAL** | Cổng ban hành kiểm lượt CI thành công trên đúng main, artifact và SHA-256. Cần tái lập nhánh CI hủy/timeout, artifact thiếu và hash sai trên script cổng. |
 | `TC-70` | Build QA và production | **PASS** | `scripts/license-policy.cjs --check` (`qa=false`), `luong-hak-v10-4-setup.yml` tách `dist/` và `dist-qa/` |
 | `TC-71` | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | **PASS** | `main/license/store.js` + `main/license/service.js` (fail-closed `clock` khi thiếu `lastseen.hakclk`), `tests/unit/recovery-o04.test.js`, `tests/unit/data-safety-v33.test.js` |
 | `TC-72` | Nghiệp vụ đặc thù và import/export trước/sau nâng cấp | **PASS** | `tests/e2e/installed-setup.cjs`, `tests/regression/*.test.js` |
@@ -113,7 +113,7 @@
 | `LC-20` | Reset sai scope/MST/account/product/binding/request: từ chối | **PASS** | `tests/unit/license-reset.test.js`, `tests/unit/recovery-o04.test.js` |
 | `LC-21` | Recovery hết hạn, giả mạo, phát lại: từ chối | **PASS** | `tests/unit/license-reset.test.js`, `tests/unit/recovery-o04.test.js` |
 | `LC-22` | Crash/hủy reset: trạng thái nhất quán | **PASS** | `main/license/reset.js`, `recovery-o04.js` (persistent journal + atomic write), `tests/unit/recovery-o04.test.js` |
-| `LC-23` | Reset khi lockout/hết hạn: không bypass license | **PASS** | `tests/unit/license-reset.test.js` |
+| `LC-23` | Reset khi lockout/hết hạn: không bypass license | **PARTIAL** | Đã kiểm khóa tài khoản và cổng giấy phép. Khi mở lại với giấy phép hết hạn, luồng Company Admin hiện dừng ở màn kích hoạt. Cần kiểm riêng đặt lại hợp lệ mà không mở nghiệp vụ. |
 | `LC-24` | Reset thu hồi session đích, giữ tài khoản khác | **PASS** | `main.js` (`guard.recoveryDone`, xóa `installAdminSessions`), `tests/unit/license-reset.test.js` |
 | `LC-25` | Tự khóa, khóa tay, reload: cần xác thực lại (CapPhep) | **PASS** | FSC QA `cdbc8ba` trên Chrome và Edge Windows đã kiểm khóa tay, tự khóa sau 5 phút, reload, xóa mật khẩu và phản hồi, và yêu cầu xác thực lại. [Bằng chứng FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/cdbc8bab2fbb47a334d2f6515dbc0cc849588b59/10_LICENSE_CENTER/RECOVERY_QA_README.md) · [Windows Chrome/Edge](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47128028206) |
 | `LC-26` | Re-auth cho reset/export vault/đổi password/batch (CapPhep) | **PARTIAL** | FSC QA `cdbc8ba` kiểm xác thực lại khi xuất vault, đổi mật khẩu và cấp phản hồi Recovery. Nhánh cấp hàng loạt P2 để DEFERRED theo §12 và §14 của License Master đến khi duyệt phạm vi. [License Master V1.1](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/42a17a4637ecf07488598aa6c56b60f064d1b532/01_MASTER/HAK_LICENSE_MASTER_STANDARD_V1.1.md) [Bằng chứng FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/cdbc8bab2fbb47a334d2f6515dbc0cc849588b59/10_LICENSE_CENTER/RECOVERY_QA_README.md) · [Windows Chrome/Edge](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47128028206) |
@@ -218,7 +218,7 @@
 | `RC-31` | Reset admin hợp lệ | **PASS** | `main/license/reset.js`, `recovery-o04.js`, `tests/unit/license-reset.test.js` |
 | `RC-32` | Mật khẩu cũ sau reset | **PASS** | `recoverInstallAdmin` / `reset.js` thay hash mới |
 | `RC-33` | Mật khẩu mới không hợp lệ | **PASS** | `recoverInstallAdmin` (`>= 8`), `reset.js` (`PERM.validatePassword`) |
-| `RC-34` | Xác nhận mật khẩu không khớp | **PASS** | `reset.js` (`password !== confirmPassword`) |
+| `RC-34` | Xác nhận mật khẩu không khớp | **PARTIAL** | Company Admin từ chối xác nhận mật khẩu sai. KCS phát hiện giao diện Install Admin RC2 QA chỉ có một ô mật khẩu. Cần kiểm lệch xác nhận bị từ chối trước khi ghi. |
 | `RC-35` | Crash trước commit | **PASS** | `recovery-o04.js` (`o04-pending` giữ nguyên hoặc rollback trước commit) |
 | `RC-36` | Crash sau commit | **PASS** | `o04-consumed.json` ghi khi `consumeGrant`, chống replay |
 | `RC-37` | Lỗi ghi journal | **PASS** | `recovery-o04.js` fail-closed (không nuốt lỗi `appendJournal`/`appendAudit`) |
@@ -228,7 +228,7 @@
 | `RC-41` | Verify thành công nhưng chưa đổi mật khẩu | **PASS** | Grant chỉ cấp tối đa 5 phút (`GRANT_TTL_S = 300`), không cấp session quản trị |
 | `RC-42` | Gọi IPC trực tiếp | **PASS** | `main.js` kiểm `guard.trusted(e)` và `enabled` flag |
 | `RC-43` | Renderer tự khai admin | **PASS** | Main tự lấy `username`/`companyId`/`databaseId` từ registry |
-| `RC-44` | Reset khi license hết hạn | **PASS** | `recovery-o04.js` chỉ đổi credential, không gia hạn/bypass license |
+| `RC-44` | Reset khi license hết hạn | **PARTIAL** | Recovery chỉ đổi credential. Cần kiểm hành vi trên app khi giấy phép nghiệp vụ hết hạn, gồm giữ nguyên quyền chạy nghiệp vụ và trạng thái giấy phép. |
 | `RC-45` | Reset khi lockout | **PASS** | `recoverInstallAdmin` / `reset.js` xóa lockout sau khi xác minh hợp lệ |
 | `RC-46` | Reset thành công | **PASS** | Thu hồi `installAdminSessions` / `guard.recoveryDone`, ghi audit |
 | `RC-47` | Reset Install Admin | **PASS** | `main.js` (`o04-reset-install-admin`), `v33/company-registry.js` |

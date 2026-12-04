@@ -98,3 +98,8 @@ Hồ sơ này ghi bằng chứng để KCS và chủ sở hữu tiếp tục ki�
 - KCS cần đối chiếu lại SHA và EXE chính thức sau khi cổng CI đạt. Windows Stress trước đó dùng một EXE dựng riêng. [Windows Stress](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47234300009)
 - Windows Stress đạt 16/16 trên EXE dựng từ `1b6a623`, bao gồm ca mở APP lần hai. Đã quan sát 24 lần ghi SQLite thành công, 9 lần trùng lúc Setup chạy và bị từ chối mã 32. Kết quả cần lặp trên đúng EXE cuối. [Windows Stress](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47270941199/job/144833099500)
 - LC-33 đạt trong phạm vi FSC RC2 QA sau kiểm độc lập hai job Windows trên `3bd30d5`. Ma trận hiện có 188 PASS, 10 PARTIAL và 7 N/A. LC-26 giữ PARTIAL vì nhánh batch P2 chưa duyệt và chưa có quyết định loại nhánh này khỏi phạm vi nghiệm thu. [FSC Windows Chrome và Edge](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47271331261)
+
+## Rà soát ma trận kỹ thuật trên ứng viên 0ab1631
+
+- Kiểm đếm độc lập đủ 205 tiêu chí và 6 quyết định riêng. Mở lại TC-08, TC-54, TC-69, LC-23, RC-34 và RC-44 để gắn bằng chứng đúng kỳ vọng. Card Install Admin RC2 QA thiếu xác nhận lại mật khẩu. Luồng Company Admin đi qua cổng giấy phép trước khi đến Recovery khi mở lại. Windows update và Repair còn cần kiểm ID và license hồ sơ đã kích hoạt.
+- Electron chạy 300/300 trên ứng viên, gồm LU-D02 và LU-D06. RC2 QA hai phạm vi đã chạy trực tiếp với FSC `52c713c`. Ma trận hiện có 182 PASS, 16 PARTIAL và 7 N/A trong lúc kiểm tra bổ sung. [Ma trận](./HAK_ACCEPTANCE_MATRIX.md)
