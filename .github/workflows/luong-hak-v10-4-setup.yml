@@ -199,6 +199,14 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "SQLite selftest thất bại (exit $($p.ExitCode))" }
           $r = Get-Content sqlite-selftest.json -Raw | ConvertFrom-Json
           if (-not $r.packaged) { throw "SQLite selftest không chạy trong bản đóng gói" }
+      - name: Recovery khi giấy phép hết hạn trên bản đóng gói Windows (bản QA, khóa thử, DPAPI thật)
+        shell: pwsh
+        run: |
+          npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
+          $env:HAK_QA_ISSUER_PEM = Join-Path $env:RUNNER_TEMP 'qa-issuer.pem'
+          $exe = Get-ChildItem dist-qa/win-unpacked -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          node tests/e2e/license-reset-expired.cjs --exe $exe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Recovery hết hạn trên bản đóng gói thất bại (exit $LASTEXITCODE)" }
       - name: Cài, chạy, nâng cấp đè và gỡ bằng BỘ CÀI THẬT (NSIS im lặng; dữ liệu giả)
         id: installer-test
         shell: pwsh
@@ -307,6 +315,8 @@ jobs:
         run: xvfb-run -a node tests/e2e/license-reset-expired.cjs
       - name: Verify expired license in single-user (direct) mode exposes no business data
         run: xvfb-run -a node tests/e2e/license-expired-direct.cjs
+      - name: Verify expired license with a damaged data store exposes no backups (KCS 1b)
+        run: xvfb-run -a node tests/e2e/license-expired-corrupt-store.cjs
       - name: Verify company information carried in the license (setup, sync on start, locked fields, in-app license update)
         run: xvfb-run -a node tests/e2e/license-company.cjs
       - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)

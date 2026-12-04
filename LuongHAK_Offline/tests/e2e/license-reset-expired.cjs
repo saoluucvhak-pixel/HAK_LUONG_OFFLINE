@@ -22,21 +22,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16).toString("hex"), iter = 210000; return Object.assign({ id: user.toUpperCase(), tenDangNhap: user, hoTen: user, vaiTro: role, khoa: false, salt, iter, hash: crypto.pbkdf2Sync(pw, Buffer.from(salt, "hex"), iter, 32, "sha256").toString("hex") }, extra); };
 
 (async () => {
-  assert.ok(!packagedExe, "Ca hết hạn dùng khóa thử; chạy ở chế độ nguồn.");
-  const store = S.createStore(LIC, S.plainProtector), svc = createService({ publicKey: issuer.x, store, machine: () => M.fingerprint() });
-  const act = issue(issuer, svc.request({ fresh: true }).wire, { config: CO, expiresAt: Math.floor(Date.now() / 1000) + 4 });
-  svc.activate(act.response, Buffer.from(act.file));
+  if (!packagedExe) {
+    const store = S.createStore(LIC, S.plainProtector), svc = createService({ publicKey: issuer.x, store, machine: () => M.fingerprint() });
+    const act = issue(issuer, svc.request({ fresh: true }).wire, { config: CO, expiresAt: Math.floor(Date.now() / 1000) + 4 });
+    svc.activate(act.response, Buffer.from(act.file));
+  }
   const seeded = [account("admin", "admin", OLD, { khoa: true, phaiDoiMK: true }), account("ketoan", "ketoanluong", OTHERPW)];
   fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "RESET-FIXTURE", "Họ và tên": "Nhân viên kiểm thử" }], auditlog: [], nguoidung: seeded, baomat: [], congty: [{ "Mã công ty": "HAKQN", "Tên công ty": "Công ty TNHH HAK", "Mã số thuế": "4000123456" }] }));
   const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
   const licFiles = () => fs.readdirSync(LIC).filter((n) => !/pending|\.tmp|\.hakreq$/.test(n)).sort();
-  await sleep(5500); // giấy phép đã hết hạn
+  if (packagedExe) { // bản đóng gói (khóa QA + DPAPI thật): kích hoạt bằng giao diện với giấy phép sống ngắn, rồi chờ hết hạn
+    const first = await _electron.launch({ executablePath: packagedExe, args: [], env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_NO_SHELL: "1" } });
+    const w = await first.firstWindow();
+    await w.waitForSelector("#wire");
+    const act = issue(issuer, await w.locator("#wire").inputValue(), { config: CO, expiresAt: Math.floor(Date.now() / 1000) + 25 });
+    await w.fill("#response", act.response);
+    await w.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(act.file) });
+    await w.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file.");
+    await w.click("#activate");
+    for (const t0 = Date.now(); !first.windows().some((x) => /index\.html$/.test(x.url())); await sleep(400)) if (Date.now() - t0 > 60000) throw new Error("không vào được app sau kích hoạt (QA)");
+    await Promise.race([first.close(), sleep(20000)]).catch(() => {});
+    try { require("node:child_process").execSync('taskkill /IM "Tinh Luong HAK.exe" /T /F', { stdio: "ignore" }); } catch (e) { /* none */ }
+    await sleep(30000);
+  } else await sleep(5500); // giấy phép đã hết hạn
   const licBefore = Object.fromEntries(licFiles().map((n) => [n, sha(path.join(LIC, n))]));
   const dataBefore = JSON.parse(fs.readFileSync(path.join(DATA, "data.json"), "utf8"));
 
   const launch = async () => {
-    const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
-      env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_NO_SHELL: "1", HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain" } });
+    const app = await _electron.launch(packagedExe
+      ? { executablePath: packagedExe, args: [], env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_NO_SHELL: "1" } }
+      : { executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
+        env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_NO_SHELL: "1", HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain" } });
     const gate = await app.firstWindow();
     assert.match(gate.url(), /license\.html$/, "hết hạn → màn kích hoạt");
     await gate.locator("#recovery").waitFor({ state: "visible" });
