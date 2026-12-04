@@ -103,3 +103,9 @@ Hồ sơ này ghi bằng chứng để KCS và chủ sở hữu tiếp tục ki�
 
 - Kiểm đếm độc lập đủ 205 tiêu chí và 6 quyết định riêng. Mở lại TC-08, TC-54, TC-69, LC-23, RC-34 và RC-44 để gắn bằng chứng đúng kỳ vọng. Card Install Admin RC2 QA thiếu xác nhận lại mật khẩu. Luồng Company Admin đi qua cổng giấy phép trước khi đến Recovery khi mở lại. Windows update và Repair còn cần kiểm ID và license hồ sơ đã kích hoạt.
 - Electron chạy 300/300 trên ứng viên, gồm LU-D02 và LU-D06. RC2 QA hai phạm vi đã chạy trực tiếp với FSC `52c713c`. Ma trận hiện có 182 PASS, 16 PARTIAL và 7 N/A trong lúc kiểm tra bổ sung. [Ma trận](./HAK_ACCEPTANCE_MATRIX.md)
+
+## Đối chiếu RC-34 và TC-69 trên 9292578
+
+- KCS lặp Electron trên đúng `9292578bd6c4c7500cf7593aea770652f7199255`. Xác nhận sai ở giao diện, sai hoặc thiếu khi gọi IPC đều bị từ chối trước khi ghi. Sau đó cùng phản hồi hợp lệ vẫn đổi được mật khẩu. Hai ca ghi lỗi RC-38 vẫn đạt. [Mã và ca kiểm thử](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/9292578bd6c4c7500cf7593aea770652f7199255)
+- Workflow cổng ban hành giống hệt SHA `0ab1631`. KCS đối chiếu lượt Windows chạy đúng hai script PowerShell và đạt 21/21 ca với API giả lập. Ma trận cập nhật 184 PASS, 14 PARTIAL và 7 N/A. [Windows QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47273995422/job/144843189638) · [Ma trận](./HAK_ACCEPTANCE_MATRIX.md)
+- KCS tái hiện TC-54 bằng Electron và giấy phép thử đã hết hạn. Company Admin chỉ thấy kích hoạt khi mở lại, dữ liệu credential giữ nguyên. TC-54 còn mở phần cho phép đặt lại hợp lệ mà vẫn chặn nghiệp vụ. Cần bằng chứng production TC-50/56 và nâng cấp sau kích hoạt trước khi chốt.
