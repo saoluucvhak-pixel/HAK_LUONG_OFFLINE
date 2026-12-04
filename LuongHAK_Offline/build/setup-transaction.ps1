@@ -17,6 +17,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false)
+$maxJournalBytes = 16MB # Covers encoded shortcut and activation snapshots plus registry metadata.
 $StateRoot = [IO.Path]::GetFullPath($StateRoot).TrimEnd('\')
 $stateDir = Join-Path $StateRoot 'setup-transaction'
 $journal = Join-Path $stateDir 'journal.json'
@@ -52,7 +53,38 @@ function Write-Durable([string]$file, [byte[]]$bytes) {
 }
 
 function Save-Journal($state) {
-  Write-Durable $journal ($utf8.GetBytes(($state | ConvertTo-Json -Depth 12 -Compress)))
+  $bytes = $utf8.GetBytes(($state | ConvertTo-Json -Depth 12 -Compress))
+  if ($bytes.Length -gt $maxJournalBytes) { throw 'Setup recovery journal exceeds its size limit' }
+  Write-Durable $journal $bytes
+}
+
+function Read-SetupJournal {
+  try {
+    $directoryAttributes = [IO.File]::GetAttributes($stateDir)
+    if (-not ($directoryAttributes -band [IO.FileAttributes]::Directory) -or
+        ($directoryAttributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid Setup recovery journal directory' }
+    $attributes = [IO.File]::GetAttributes($journal)
+  } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $null }
+  if ($attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) {
+    throw 'Invalid Setup recovery journal file'
+  }
+  $stream = [IO.File]::Open($journal, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try {
+    if ($stream.Length -eq 0 -or $stream.Length -gt $maxJournalBytes) { throw 'Invalid Setup recovery journal size' }
+    $bytes = [byte[]]::new([int]$stream.Length)
+    $read = 0
+    while ($read -lt $bytes.Length) {
+      $count = $stream.Read($bytes, $read, $bytes.Length - $read)
+      if ($count -eq 0) { throw 'Setup recovery journal changed while reading' }
+      $read += $count
+    }
+    if ($stream.ReadByte() -ne -1) { throw 'Setup recovery journal changed while reading' }
+  } finally { $stream.Dispose() }
+  $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes).TrimStart([char]0xFEFF).TrimStart()
+  if (-not $text.StartsWith('{')) { throw 'Setup recovery journal must contain an object' }
+  $record = ConvertFrom-Json -InputObject $text
+  if ($record -isnot [pscustomobject]) { throw 'Setup recovery journal must contain an object' }
+  return $record
 }
 
 function Confirm-Paths($state) {
@@ -249,7 +281,7 @@ function Rollback($state) {
 $setupMutex = $null
 try {
   $setupMutex = [Threading.Mutex]::OpenExisting('Global\HAK_LuongOffline_Setup_Mutex')
-  $state = if ([IO.File]::Exists($journal)) { Get-Content -LiteralPath $journal -Raw -Encoding UTF8 | ConvertFrom-Json }
+  $state = Read-SetupJournal
   if ($state) { Confirm-Paths $state }
   if ($Action -eq 'Recover') {
     if ($state) { Rollback $state }

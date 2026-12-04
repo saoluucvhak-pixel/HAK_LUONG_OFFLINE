@@ -85,6 +85,26 @@ try {
   $mutex = [Threading.Mutex]::new($false, 'Global\HAK_LuongOffline_Setup_Mutex')
   Seed-Old
   Set-InstallerHashes
+  [void][IO.Directory]::CreateDirectory($txn)
+  [void][IO.Directory]::CreateDirectory($stage)
+  $evidence = Join-Path $stage 'fixture.txt'
+  Put-Text $evidence 'keep staging evidence'
+  foreach ($invalid in @('null', '[]', '{')) {
+    Put-Text $journal $invalid
+    Run-Transaction Recover 1
+    Run-Transaction Prepare 1
+    Check ((Read-Text $journal) -ceq $invalid) 'Invalid journal content changed'
+    Check ((Read-Text $evidence) -eq 'keep staging evidence') 'Invalid journal lost staging evidence'
+  }
+  $large = [IO.File]::OpenWrite($journal)
+  try { $large.SetLength(16MB + 1) } finally { $large.Dispose() }
+  Run-Transaction Recover 1
+  Check ((Get-Item -LiteralPath $journal).Length -eq (16MB + 1)) 'Oversized journal changed'
+  Check ((Read-Text $evidence) -eq 'keep staging evidence') 'Oversized journal lost staging evidence'
+  [IO.File]::Delete($journal)
+  [IO.Directory]::Delete($stage, $true)
+  Assert-Old 'invalid journal rejection'
+
   Run-Transaction Prepare
   Put-Text (Join-Path $stage 'partial.bin') 'interrupted extraction'
   Run-Transaction Recover
