@@ -4,7 +4,7 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## [Unreleased]
-- **Ứng viên Setup 2.1.43:** Main giới hạn IPC khi giấy phép hết hạn vào các thao tác đặt lại mật khẩu được phép, che metadata sao lưu và chặn tạo bản sao lưu ngoài quyền. Thêm ca kết thúc tiến trình trước và sau COMMIT để kiểm tính toàn vẹn SQLite và dữ liệu kỳ lương đã chốt. [Bằng chứng kiểm thử](./TEST_RESULTS.md)
+- **Ứng viên Setup 2.1.43:** Main giới hạn IPC khi giấy phép hết hạn vào các thao tác đặt lại mật khẩu được phép, trả bootstrap Recovery trống, che dữ liệu duyệt trước xác thực và chặn đọc hoặc tạo bản sao lưu ngoài quyền. Thêm ca kết thúc tiến trình trước và sau COMMIT để kiểm tính toàn vẹn SQLite và dữ liệu kỳ lương đã chốt. [Bằng chứng kiểm thử](./TEST_RESULTS.md)
 - **Tuân thủ chuẩn V3.3 (G0–G2, giữ nguyên phiên bản `2.1.41`):**
   - **Lockout bền vững & `scrypt` KDF (`LU-D04`):** thêm `LuongHAK_Offline/main/password-kdf.js` (băm `scrypt` mặc định, giữ tương thích ngược PBKDF2-SHA256 210.000 vòng) và lưu trạng thái khóa tạm ra đĩa (`lockout.json` atomic) cùng `stepUp` / `revokeAll` trong `main/ipc-guard.js`.
   - **Cô lập dữ liệu đọc `store-load` (`TC-09`, `LU-05`):** thêm `LuongHAK_Offline/main/read-isolation.js` — trước đăng nhập chỉ trả metadata khởi tạo (`_preAuthBootstrap`), sau đăng nhập lọc bảng theo quyền và bảo toàn bảng/trường ẩn khi lưu toàn phần (`store-save`).

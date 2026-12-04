@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "CHECKPOINT_REVIEW_PENDING_SECURITY_FIX_AND_PRODUCTION",
+  "status": "SUCCESSOR_VERIFY_PENDING_KCS_AND_PRODUCTION_RECOVERY",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+    "headSha": "313a66fe064660f9df7457617ecab00e835f6bb5",
     "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
     "targetVersion": "2.1.43",
@@ -131,6 +131,18 @@
     ],
     "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required",
     "candidate": {
+      "sha": "313a66fe064660f9df7457617ecab00e835f6bb5",
+      "ci": {
+        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791",
+        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530",
+        "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675",
+        "versionGate": "pending"
+      },
+      "artifactId": null,
+      "exeSha256": null,
+      "zipSha256": null
+    },
+    "verifiedCheckpoint": {
       "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
       "ci": {
         "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767",
@@ -421,7 +433,7 @@
       }
     ],
     "harnessNote": "Harness 773bcf9e041a051dbf99ccdb190c38a49526ed5f checks exact CI #850 EXE when applicable. QA-only Repair and RC2 runs bind to candidate source and use test keys.",
-    "currentVerification": {
+    "checkpointVerification": {
       "windowsUpgradeGates": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069",
       "qaRepair": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051",
       "qaRecovery": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724012",
@@ -444,6 +456,13 @@
           "Checkpoint ea2e0e8. Successor build requires its own release dossier."
         ]
       }
+    },
+    "currentVerification": {
+      "sha": "313a66fe064660f9df7457617ecab00e835f6bb5",
+      "verify": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530",
+      "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791",
+      "setupGui": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675",
+      "status": "PENDING"
     }
   },
   "progress": {
@@ -451,8 +470,8 @@
       "Independent KCS confirmation and owner acceptance (G5)",
       "Positive production Recovery before/after upgrade and seeded closed-period/document evidence",
       "Official BUILD_INFO/SHA256SUMS are bound to an approved main build",
-      "KCS expired-license bootstrap metadata finding (_inputReviews); narrow correction and exact verification pending",
-      "TC-56 requires successful official production Company Admin recovery, separate from activation and negative recovery probes"
+      "TC-56 requires successful official production Company Admin recovery, separate from activation and negative recovery probes",
+      "Verify both pre-authentication read isolation corrections and checksum on successor 313a66f"
     ],
     "decisions": [
       {
@@ -515,7 +534,7 @@
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
     "G3": "CHECKPOINT_PRODUCTION_UPGRADE_REPAIR_ROLLBACK_PASS_RECOVERY_SCOPE_OPEN",
-    "G4": "CHECKPOINT_ea2e0e8_CI_850_VERSION_GATE_PASS_FINAL_FIX_PENDING",
+    "G4": "PENDING_313a66f_VERIFY_AND_GUI",
     "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
   },
   "approvedExceptions": [

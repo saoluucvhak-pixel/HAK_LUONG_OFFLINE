@@ -1,6 +1,10 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
-## 2.1.43 — Ứng viên kiểm định ea2e0e8 (04/12/2026)
+## 2.1.43 — Ứng viên 313a66f
+
+Đang kiểm hai bản sửa giới hạn dữ liệu khi hết hạn và trước xác thực. Chứng cứ và checksum cần đối chiếu theo đúng SHA mới. [CI #852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [CI #853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791) · [Setup GUI #40](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675)
+
+## 2.1.43 — Checkpoint kiểm định ea2e0e8 (04/12/2026)
 
 | Nhóm | Kết quả |
 |---|---|
