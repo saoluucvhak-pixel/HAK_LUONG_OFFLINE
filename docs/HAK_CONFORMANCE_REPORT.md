@@ -1,5 +1,7 @@
 # HAK_LUONG_OFFLINE — Báo cáo Tuân thủ Chuẩn V3.3 (G0–G5)
 
+> **Hiện hành:** mục "Cập nhật 04/12/2026 — candidate `b3ee256`" ở cuối tệp. Các mục phía trên (candidate #813/#816/#822, 188 PASS/10 PARTIAL, TC-56/66/LU-24/RC-59/LC-40 "còn mở") là **lịch sử đã được thay thế**.
+
 - **Baseline trên `main`** — `29060291e69b8fbaff17f9cab37792046876e1d6`. [CI #802](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46830143036)
 - **Nhánh nghiệm thu** — `feat/ux01-v33-acceptance`. Candidate chỉ định là `2a891abc5e1edeea70a5e466ec45a47059427df5` và bản cài `2.1.41`. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
 - **PR #233** — head `0e8d3e6cf62abcd67d89841665445db1440ca2b7`, dự kiến dùng `2.1.42`. [PR #233](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/233)

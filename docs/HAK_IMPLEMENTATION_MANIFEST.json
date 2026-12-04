@@ -12,7 +12,8 @@
     "sourceVersion": "2.1.41",
     "targetVersion": "2.1.43",
     "candidateBranch": "qa/luong-2.1.43-acceptance",
-    "docsBranch": "feat/ux01-v33-acceptance"
+    "docsBranch": "feat/ux01-v33-acceptance",
+    "sourceVersionNote": "2.1.41 là prerelease production dùng để kích hoạt thật trước khi nâng cấp lên 2.1.43; stable 2.1.38 không có cổng HAK4."
   },
   "permissions": {
     "commit": true,
@@ -394,16 +395,15 @@
         "zipSha256": "a3fe53e2420d8dc06f269e04d48702ab4546f7a2c7dcba7acddf200263d06891",
         "exeSha256": "30e2819b01c500aff9fe233986e783626bfcc52e38203a256077deb26e2b5930"
       }
-    ]
+    ],
+    "harnessNote": "Harness QA ở claude/lucid-johnson-cbg4sg (6f77e69) kiểm EXE ghim theo run/artifact/SHA-256 của b3ee256."
   },
   "progress": {
     "blockers": [
-      "Windows gate on the integrated candidate and repeat exact installer acceptance after 1117 diagnosis",
-      "Repeat APP singleton, Setup/APP fence, rollback and dataDir detach/reattach on the final installer",
-      "Live TC-56 and production predecessor upgrade through activation with data and account verification",
-      "TC-50 sanctioned production Install Admin recovery or approved disposition",
-      "Remaining FSC acceptance criteria, independent final KCS and release authorization",
-      "TC-54 expired-license Company Admin recovery while preserving the business gate"
+      "Independent human KCS confirmation and owner release approval (G5)",
+      "Repair/rollback on a production-activated install not exercised (production run stopped at a test parsing bug)",
+      "RC-59 recovery before/after upgrade on production-activated install; TC-64 interruption inside an open SQLite transaction",
+      "Official BUILD_INFO/SHA256SUMS must come from a build on main after owner approval"
     ],
     "decisions": [
       {
@@ -429,9 +429,23 @@
         "verification": "E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng.",
         "approvedOn": "2026-12-03",
         "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      },
+      {
+        "id": "LU-D07",
+        "status": "APPROVED",
+        "scope": "Cho phép đặt lại mật khẩu hợp lệ theo cơ chế được hỗ trợ khi giấy phép hết hạn; nghiệp vụ vẫn khóa; không bật HAKR1 production.",
+        "approvedOn": "2026-12-04",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905"
+      },
+      {
+        "id": "LU-D08",
+        "status": "APPROVED",
+        "scope": "Chưa triển khai cấp phép hàng loạt trong 2.1.43; ghi DEFERRED.",
+        "approvedOn": "2026-12-04",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905"
       }
     ],
-    "nextAction": "Integrate verified P0 fixes into 2.1.43 QA and rerun exact-SHA acceptance."
+    "nextAction": "KCS review of dossier at b3ee256; owner decision on merge/tag/release; rebuild on main via verify workflow and present SHA, run ID, artifact ID, checksum for approval."
   },
   "notes": "Evidence entries bind to their own source SHAs. The earlier #822 EXE is excluded from release acceptance after the Windows failures. Production and publication require separate authorization.",
   "trackingBranch": "feat/ux01-v33-acceptance",
