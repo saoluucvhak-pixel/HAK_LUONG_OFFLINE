@@ -304,8 +304,7 @@ try {
       foreach ($value in $state.installMeta.values) {
         if ($value.name -eq 'InstallLocation') { $roots[1] = [string]$value.value }
       }
-      foreach ($rootDir in ($roots | Where-Object { $_ } | Sort-Object -Unique)) {
-        $safeRoot = Safe-DirectoryPath $rootDir
+      foreach ($safeRoot in ($roots | Where-Object { $_ } | ForEach-Object { Safe-DirectoryPath $_ } | Sort-Object -Unique)) {
         $program = Join-Path $safeRoot $Executable
         if ([IO.File]::Exists($program)) {
           if ([IO.File]::GetAttributes($program) -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup will not open a linked executable' }

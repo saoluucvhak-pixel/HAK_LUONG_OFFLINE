@@ -123,14 +123,14 @@ try {
   # Windows may return a short alias for TEMP. Use a deterministic alternate
   # spelling here to exercise the same normalization in every Setup phase.
   [void][IO.Directory]::CreateDirectory((Join-Path $root 'alias'))
-  $aliasTarget = Join-Path $root 'alias\..\install'
+  $aliasTarget = $root + '\alias\..\install'
   $aliasStage = $aliasTarget + '.hak-stage-99999'
+  Set-ItemProperty -Path "HKCU:\$installKey" -Name InstallLocation -Value $aliasTarget
   Run-Transaction Prepare -targetArgument $aliasTarget -stageArgument $aliasStage
   Seed-Stage
   Put-Text (Join-Path $stage 'hak-payload.json') $fixtureManifest
   Run-Transaction Verify -targetArgument $aliasTarget -stageArgument $aliasStage
   Run-Transaction Activate -targetArgument $aliasTarget -stageArgument $aliasStage
-  Set-ItemProperty -Path "HKCU:\$installKey" -Name InstallLocation -Value $aliasTarget
   Set-ItemProperty -Path "HKCU:\$uninstallKey" -Name DisplayVersion -Value '2.1.43'
   Run-Transaction Commit -targetArgument $aliasTarget -stageArgument $aliasStage
   Run-Transaction Recover
