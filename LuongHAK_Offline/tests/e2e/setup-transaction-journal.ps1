@@ -17,6 +17,9 @@ $installKey = "Software\HAK-QA-Journal-$id"
 $uninstallKey = $installKey + '-Uninstall'
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 $link = Join-Path $desktop "hak-journal-fixture-$id.lnk"
+$junction = Join-Path $desktop "hak-journal-junction-$id"
+$separateDir = Join-Path $root 'separate-shortcut-directory'
+$separateLink = Join-Path $separateDir 'fixture.lnk'
 $pending = Join-Path $stateRoot 'install-pending'
 $helper = Join-Path $root 'setup-transaction.ps1'
 $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -129,8 +132,12 @@ try {
   Put-Text $link 'new shortcut'
   Set-ItemProperty -Path "HKCU:\$uninstallKey" -Name DisplayVersion -Value '2.1.43'
   $validCutover = Read-Text $journal
+  [void][IO.Directory]::CreateDirectory($separateDir)
+  Put-Text $separateLink 'unrelated shortcut fixture'
+  [void](New-Item -ItemType Junction -Path $junction -Target $separateDir)
   $invalidMetadata = @(
     { param($j) $j.links[0].path = Join-Path $root 'outside.lnk' },
+    { param($j) $j.links[0].path = Join-Path $junction 'fixture.lnk' },
     { param($j) $j.links[0].snapshot = 'not base64' },
     { param($j) $j.pending = 'not base64' },
     { param($j) $j.installMeta.values[0].kind = 'Unknown' },
@@ -148,6 +155,7 @@ try {
     Check (-not (Test-Path -LiteralPath $stage)) 'Invalid activating journal changed staging'
     Check ((Read-Text $pending) -eq 'update') 'Invalid activating journal changed activation metadata'
     Check ((Read-Text $link) -eq 'new shortcut') 'Invalid activating journal changed the shortcut'
+    Check ((Read-Text $separateLink) -eq 'unrelated shortcut fixture') 'Invalid activating journal changed an unrelated shortcut'
     Check ((Get-ItemProperty "HKCU:\$uninstallKey" DisplayVersion).DisplayVersion -eq '2.1.43') 'Invalid activating journal changed registry metadata'
   }
   Put-Text $journal $validCutover
@@ -185,5 +193,6 @@ try {
   if ($mutex) { $mutex.Dispose() }
   Remove-Item "HKCU:\$installKey","HKCU:\$uninstallKey" -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+  if ([IO.Directory]::Exists($junction)) { [IO.Directory]::Delete($junction) }
   Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

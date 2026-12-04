@@ -227,6 +227,11 @@ function Confirm-Link([string]$file, [string]$mode) {
     if ($rootDir -and $full.StartsWith($rootDir + '\', [StringComparison]::OrdinalIgnoreCase)) { $accepted = $true }
   }
   if (-not $accepted -or [IO.Path]::GetExtension($full) -ine '.lnk') { throw 'Unrecognized Setup shortcut location' }
+  for ($current = $full; $current; $current = [IO.Path]::GetDirectoryName($current)) {
+    try { $attributes = [IO.File]::GetAttributes($current) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { continue }
+    if ($attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup shortcut may not traverse a junction or symlink' }
+  }
   return $full
 }
 
