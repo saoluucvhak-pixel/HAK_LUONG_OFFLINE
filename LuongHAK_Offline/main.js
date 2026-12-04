@@ -195,8 +195,22 @@ function registerIpc() {
   // Gia hạn phiên hiện có khi người dùng thao tác; deny vẫn kiểm nguồn, hạn phiên và thu hồi quyền.
   ipcMain.on("auth-activity", (e) => { const error = guard.deny(e); e.returnValue = error ? { ok: false, error } : { ok: true }; });
   ipcMain.on("store-load", (e) => {
+    if (expiredRecovery) {
+      const unavailable = { ok: false, error: "Giấy phép đã hết hạn: không xử lý kho dữ liệu ở chế độ đặt lại mật khẩu." };
+      try {
+        const ld = storage.load();
+        if (!ld || !ld.ok) { e.returnValue = unavailable; return; }
+        const doc = ld.text ? JSON.parse(ld.text) : {};
+        if (!doc || typeof doc !== "object" || Array.isArray(doc)) { e.returnValue = unavailable; return; }
+        // Luồng đặt lại dùng IPC riêng. Giao diện chỉ cần cấu trúc rỗng hợp lệ để khởi tạo.
+        const bootstrap = { _preAuthBootstrap: true };
+        if (Number.isInteger(doc.schemaVersion)) bootstrap.schemaVersion = doc.schemaVersion;
+        if (doc.schemaVersion >= 5) bootstrap._inputReviews = [];
+        e.returnValue = { ok: true, text: JSON.stringify(bootstrap) };
+      } catch (err) { e.returnValue = unavailable; }
+      return;
+    }
     const ld = storage.load();
-    if (expiredRecovery && ld) { delete ld.backups; delete ld.snapshot; delete ld.candidates; if (!ld.ok) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không xử lý kho dữ liệu ở chế độ đặt lại mật khẩu." }; return; } }
     if (ld && ld.ok && !ld.baseSig) {
       ld.baseSig = String(sigNow());
     }
@@ -205,7 +219,7 @@ function registerIpc() {
         const doc = JSON.parse(ld.text);
         const mode = accessMode.mode(doc);
         const sess = guard.trusted(e) ? guard.current(e) : null;
-        if ((mode !== "direct" && mode !== "setup") || expiredRecovery) {
+        if (mode !== "direct" && mode !== "setup") {
           const filtered = readIsolation.filterDocForSession(doc, sess);
           e.returnValue = Object.assign({}, ld, { text: JSON.stringify(filtered) });
           return;

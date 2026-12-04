@@ -76,12 +76,10 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   assert.equal(await h.page.evaluate(() => window.hakExpiredRecovery.active()), true);
   const forcedLogin = await h.page.evaluate(() => window.hakStore.login("ketoan", "KeToan2026ok"));
   assert.equal(forcedLogin.ok, false, "đăng nhập cưỡng bức qua IPC bị từ chối");
-  const ld = await h.page.evaluate(() => window.hakStore.load());
-  const writeResult = await h.page.evaluate((sig) => window.hakStore.save(JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "GHI-TRAI-PHEP" }], nguoidung: [] }), sig), ld.baseSig);
-  assert.notEqual(writeResult, true, "không ghi được khi hết hạn (baseSig hợp lệ)");
-  assert.ok(writeResult === null || /hết hạn|giấy phép/i.test(String(writeResult)), "bị chặn ở tầng tin cậy (null) hoặc vì giấy phép, không phải vì baseSig");
-  const deltaResult = await h.page.evaluate((sig) => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "GHI-TRAI-PHEP" }] }, sig), ld.baseSig);
-  assert.notEqual(deltaResult && deltaResult.ok, true, "ghi delta cũng bị chặn");
+  const writeResult = await h.page.evaluate(() => window.hakStore.save(JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "GHI-TRAI-PHEP" }], nguoidung: [] })));
+  assert.equal(writeResult, null, "chặn ghi ở tầng tin cậy trước khi kiểm tra dữ liệu hoặc chữ ký nền");
+  const deltaResult = await h.page.evaluate(() => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "GHI-TRAI-PHEP" }] }));
+  assert.equal(deltaResult, null, "chặn ghi delta ở tầng tin cậy");
   ok("Hết hạn: chỉ có màn khôi phục, đăng nhập (kể cả gọi IPC trực tiếp) và ghi dữ liệu đều bị từ chối");
 
   const wire = await openReset(h.page);

@@ -29,11 +29,12 @@ async function scenario(label, corrupt) {
   const store = S.createStore(L, S.plainProtector), svc = createService({ publicKey: issuer.x, store, machine: () => M.fingerprint() });
   const act = issue(issuer, svc.request({ fresh: true }).wire, { config: CO, expiresAt: Math.floor(Date.now() / 1000) + 4 });
   svc.activate(act.response, Buffer.from(act.file));
-  const SECRET = "BI-MAT-" + tag, BK = "auto_20261201-000000.json";
+  const SECRET = "BI-MAT-" + tag, REVIEW = "PHIEU-THU-" + tag, BK = "auto_20261201-000000.json";
   fs.mkdirSync(path.join(D, "backups"), { recursive: true });
   fs.writeFileSync(path.join(D, "backups", BK), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": SECRET }], nguoidung: [], auditlog: [] }));
   if (corrupt) fs.writeFileSync(path.join(D, "data.json"), "{garbage");
-  else fs.writeFileSync(path.join(D, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": SECRET }], auditlog: [], baomat: [], congty: [{ "Tên công ty": CO.TenCty, "Mã số thuế": CO.MST }], nguoidung: [account("admin", "admin", OLD)] }));
+  else fs.writeFileSync(path.join(D, "data.json"), JSON.stringify({ schemaVersion: 5, nhanvien: [{ "Mã NV": SECRET }], auditlog: [], baomat: [], congty: [{ "Tên công ty": CO.TenCty, "Mã số thuế": CO.MST }], nguoidung: [account("admin", "admin", OLD)],
+    _inputReviews: [{ table: "sanluong", period: "2026-12", kind: "", user: "admin", at: "2026-12-01T00:00:00.000Z", rows: [{ "Phiếu cân": REVIEW, "Ngày cân": "2026-12-01", "Mã NV": SECRET, "KL hàng (Tấn)": 6 }] }] }));
   const before = fs.readdirSync(path.join(D, "backups")).sort().join();
   await sleep(5500);
   const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
@@ -56,14 +57,22 @@ async function scenario(label, corrupt) {
     }
     return out;
   }, { skip: [...SKIP], okSet: [...PASS_OK] });
-  const leaks = Object.entries(results).filter(([, v]) => v && (v.includes(SECRET) || v.includes(BK) || v.includes(D) || /auto_2026|thu-nang|truoc-nang/.test(v)));
+  const leaks = Object.entries(results).filter(([, v]) => v && (v.includes(SECRET) || v.includes(REVIEW) || v.includes(BK) || v.includes(D) || /auto_2026|thu-nang|truoc-nang/.test(v)));
   assert.deepEqual(leaks, [], label + ": lộ dữ liệu/sao lưu qua " + leaks.map((x) => x[0]).join(","));
+  const load = JSON.parse(results["hakStore.load"]);
+  if (!corrupt) {
+    assert.deepEqual(Object.keys(load).sort(), ["ok", "text"], "Không trả metadata của kho ở chế độ Recovery");
+    assert.deepEqual(JSON.parse(load.text), { _preAuthBootstrap: true, schemaVersion: 5, _inputReviews: [] }, "Chỉ trả cấu trúc schema rỗng");
+  } else assert.deepEqual(Object.keys(load).sort(), ["error", "ok"], "Lỗi mở kho không trả metadata hoặc đường dẫn");
   const allowedFail = (id, v) => PASS_OK.has(id) || /ok":false|^null$|^\[\]$|^false$|^\{\}$|<throw|<timeout>/.test(v);
   const open = Object.entries(results).filter(([id, v]) => !allowedFail(id, v));
   assert.deepEqual(open, [], label + ": kênh không bị từ chối " + open.map((x) => x[0] + "=" + x[1].slice(0, 80)).join(" | "));
   const nowFiles = fs.readdirSync(path.join(D, "backups")).filter((f) => !/^truoc-chuyen-sqlite_/.test(f)).sort().join(); // bản chụp an toàn tự động của lần chuyển JSON→SQLite khi mở kho (không do kênh IPC nào tạo)
   assert.equal(nowFiles, before, label + ": không tạo/sửa bản sao lưu: " + nowFiles);
-  if (!corrupt) assert.ok(fs.readFileSync(path.join(D, "data.json"), "utf8").includes(SECRET), label + ": dữ liệu không đổi");
+  if (!corrupt) {
+    const stored = fs.readFileSync(path.join(D, "data.json"), "utf8");
+    assert.ok(stored.includes(SECRET) && stored.includes(REVIEW), label + ": dữ liệu không đổi");
+  }
   const login = await page.evaluate(() => window.hakStore.login("admin", "x")); assert.equal(login.ok, false);
   await Promise.race([app.close(), sleep(15000)]).catch(() => {});
   ok(label + ": " + Object.keys(results).length + " hàm cầu IPC được quét, không lộ dữ liệu/sao lưu, không tạo sao lưu, không phiên, ngoài danh sách đặt lại mật khẩu đều bị từ chối");

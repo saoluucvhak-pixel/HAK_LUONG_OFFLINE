@@ -39,12 +39,12 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   assert.equal((await page.evaluate(() => window.hakStore.authState())).ok, false, "chế độ một người dùng không còn phiên cục bộ khi hết hạn");
   const ld = await page.evaluate(() => window.hakStore.load());
   assert.ok(!JSON.stringify(ld).includes("BI-MAT-DIRECT"), "đọc kho không lộ dữ liệu nghiệp vụ khi hết hạn");
-  const w = await page.evaluate((sig) => window.hakStore.save(JSON.stringify({ schemaVersion: 2, accessSettings: { mode: "direct" }, nhanvien: [{ "Mã NV": "GHI-TRAI-PHEP" }], nguoidung: [] }), sig), ld.baseSig);
-  assert.notEqual(w, true); assert.ok(w === null || /hết hạn|giấy phép/i.test(String(w)));
-  const dl = await page.evaluate((sig) => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "GHI-TRAI-PHEP" }] }, sig), ld.baseSig);
-  assert.notEqual(dl && dl.ok, true);
+  const w = await page.evaluate(() => window.hakStore.save(JSON.stringify({ schemaVersion: 2, accessSettings: { mode: "direct" }, nhanvien: [{ "Mã NV": "GHI-TRAI-PHEP" }], nguoidung: [] })));
+  assert.equal(w, null, "chặn ghi ở tầng tin cậy trước khi kiểm tra chữ ký nền");
+  const dl = await page.evaluate(() => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "GHI-TRAI-PHEP" }] }));
+  assert.equal(dl, null, "chặn ghi delta ở tầng tin cậy");
   assert.ok(!fs.readFileSync(path.join(DATA, "data.json"), "utf8").includes("GHI-TRAI-PHEP"), "dữ liệu trên đĩa không đổi");
-  ok("Hết hạn ở chế độ một người dùng (direct): không phiên cục bộ, không đọc, không ghi (baseSig hợp lệ), chỉ có màn khôi phục");
+  ok("Hết hạn ở chế độ một người dùng (direct): không phiên cục bộ, không đọc dữ liệu, không ghi và chỉ có màn khôi phục");
   await Promise.race([app.close(), sleep(15000)]).catch(() => {});
   process.exit(0);
 })().catch((e) => { console.error("FAIL", e && e.stack || e); process.exit(1); });
