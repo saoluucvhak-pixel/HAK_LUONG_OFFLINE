@@ -1,0 +1,46 @@
+name: QA RC2 recovery E2E on the pinned candidate (Company Admin, expired license)
+on:
+  push:
+    branches: [claude/lucid-johnson-cbg4sg]
+    paths: ['.github/workflows/qa-o04-rc2-electron.yml', '.github/qa/windows-setup.json']
+permissions:
+  contents: read
+jobs:
+  rc2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Resolve pinned candidate SHA
+        id: pin
+        run: echo "sha=$(jq -r .sha .github/qa/windows-setup.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.pin.outputs.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies and drivers
+        working-directory: candidate/LuongHAK_Offline
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save playwright@1.64.1 --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Fetch License Center RC2 QA HTML at the FSC commit under review
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/saoluucvhak-pixel/hak_app_fsc/a2410113e53a8982a917123cccac799aed17200b/10_LICENSE_CENTER/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html" -o rc2.html
+          sha256sum rc2.html
+      - name: Provision test license for the isolated runner
+        working-directory: candidate/LuongHAK_Offline
+        run: node scripts/license-test-provision.cjs --github-env
+      - name: Run RC2 Company Admin recovery E2E (live, then expired license) and expired HAK V4 reset
+        working-directory: candidate/LuongHAK_Offline
+        run: |
+          export CHROMIUM_PATH="$(node -e 'console.log(require("playwright").chromium.executablePath())')"
+          export FSC_RC2_HTML="$GITHUB_WORKSPACE/rc2.html"
+          xvfb-run -a node tests/e2e/o04-company-rc2.cjs
+          xvfb-run -a node tests/e2e/o04-company-rc2-expired.cjs
+          xvfb-run -a node tests/e2e/o04-install-write-faults.cjs
+          xvfb-run -a node tests/e2e/license-reset-expired.cjs
