@@ -123,9 +123,8 @@ function Probe-StartupAfterSetup([string]$label = 'after-setup') {
 }
 
 function Probe-CandidateSingleton {
-  $before = Hash $database
-  $walBefore = Optional-Hash "$database-wal"
   $secondBoot = Join-Path $OutDir 'sqlite-selftest-bypassed-singleton.json'
+  Check (-not (Test-Path -LiteralPath $secondBoot)) 'The candidate duplicate-start sentinel already exists'
   $first = Start-Process -FilePath $appExe -PassThru
   $second = $null
   try {
@@ -136,6 +135,17 @@ function Probe-CandidateSingleton {
       if ($windows.Count -eq 0) { Start-Sleep -Milliseconds 250 }
     } while ($windows.Count -eq 0 -and (Get-Date) -lt $deadline)
     Check ($windows.Count -eq 1) 'Expected one initial packaged candidate window before duplicate launch'
+    $watchFiles = @(
+      $database
+      "$database-wal"
+      (Join-Path $profile 'companies.json')
+      (Join-Path $profile 'companies.json.lkg')
+      (Join-Path $profile 'companies.journal.jsonl')
+    )
+    $before = @($watchFiles | ForEach-Object { if (Test-Path -LiteralPath $_) { Hash $_ } else { 'ABSENT' } })
+    Start-Sleep -Milliseconds 750
+    $settled = @($watchFiles | ForEach-Object { if (Test-Path -LiteralPath $_) { Hash $_ } else { 'ABSENT' } })
+    Check (($before -join ';') -eq ($settled -join ';')) 'The first candidate modified the profile before the duplicate launch'
     $savedSelftest = $env:HAK_SQLITE_SELFTEST
     try {
       $env:HAK_SQLITE_SELFTEST = $secondBoot
@@ -146,8 +156,13 @@ function Probe-CandidateSingleton {
     Check ($second.WaitForExit(15000) -and $second.ExitCode -eq 0) 'Duplicate candidate app did not exit cleanly'
     $afterWindows = @(Controls $first.Id | Where-Object { $_.H -eq $_.Top })
     Check ((-not $first.HasExited) -and $afterWindows.Count -eq 1 -and $afterWindows[0].H -eq $windows[0].H) 'Duplicate launch displaced the first candidate process or window'
-    Check ((-not (Test-Path -LiteralPath $secondBoot)) -and (Hash $database) -eq $before -and (Optional-Hash "$database-wal") -eq $walBefore) 'Duplicate candidate crossed the singleton guard or changed SQLite'
-    'A second packaged candidate exited before SQLite startup. The first process, its initial window and the existing data remained intact.'
+    $after = @($watchFiles | ForEach-Object { if (Test-Path -LiteralPath $_) { Hash $_ } else { 'ABSENT' } })
+    $changed = @(for ($i = 0; $i -lt $watchFiles.Count; $i++) {
+      if ($before[$i] -ne $after[$i]) { Split-Path -Leaf $watchFiles[$i] }
+    })
+    $booted = Test-Path -LiteralPath $secondBoot
+    Check (-not $booted -and $changed.Count -eq 0) "Duplicate candidate reached SQLite self-test=$booted; changed profile files: $($changed -join ', ')"
+    'A second packaged candidate exited before SQLite startup. The first process, its initial window, SQLite and registry files remained intact.'
   } finally {
     if ($second -and -not $second.HasExited) { $second.Kill($true); [void]$second.WaitForExit(3000) }
     if (-not $first.HasExited) { $first.Kill($true); [void]$first.WaitForExit(3000) }
