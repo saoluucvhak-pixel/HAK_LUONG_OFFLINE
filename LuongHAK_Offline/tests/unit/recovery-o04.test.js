@@ -185,7 +185,7 @@ for (const phase of ["VERIFIED", "STAGED", "COMMITTING", "credential", "COMMITTE
       if (fault && phase === "consume" && to === consumedFile) diskFull();
       return rename(from, to);
     });
-    const attempt = () => newRecovery().commitCompanyReset(response, expected, {
+    const attempt = () => newRecovery().commitPasswordReset(response, expected, {
       currentFingerprint: fingerprint,
       stageCredential: () => ({ fingerprint: newFingerprint, save() {
         if (fault && phase === "credential") diskFull();

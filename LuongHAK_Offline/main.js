@@ -1159,15 +1159,16 @@ function registerCompanyIpc(opts) {
       if (username && String(username).trim().toLowerCase() !== targetUser.toLowerCase()) {
         return { ok: false, error: "Tên tài khoản Install Admin không khớp" };
       }
-      if (typeof newPassword !== "string" || newPassword.length < 8 || !newPassword.trim()) {
-        return { ok: false, error: "Mật khẩu mới tối thiểu 8 ký tự" };
+      if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 256 || !newPassword.trim()) {
+        return { ok: false, error: "Mật khẩu mới cần từ 8 đến 256 ký tự" };
       }
-      const expected = { expectedScope: "INSTALL_ADMIN", expectedAccountId: targetUser };
-      const v = o04Recovery.verifyResponse(responseToken, expected);
-      // Tiêu thụ bền vững trước khi đổi thông tin đăng nhập để không cho dùng lại phản hồi.
-      o04Recovery.consumeGrant(v.grantId, expected);
-      const r = companyRegistry.recoverInstallAdmin({ username: targetUser, newPassword, authorizedBy: "O04_HAKRA1" });
-      if (r && r.ok && e && e.sender) installAdminSessions.delete(e.sender.id);
+      const r = companyRegistry.recoverInstallAdmin({
+        username: targetUser, newPassword, authorizedBy: "O04_HAKRA1",
+        commit: (account, credential) => o04Recovery.commitPasswordReset(responseToken, {
+          expectedScope: "INSTALL_ADMIN", expectedAccountId: account
+        }, credential)
+      });
+      if (r && r.ok) installAdminSessions.clear();
       return r;
     } catch (err) {
       return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) };
