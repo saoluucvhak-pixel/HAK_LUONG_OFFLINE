@@ -534,7 +534,7 @@
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
     "G3": "CHECKPOINT_PRODUCTION_UPGRADE_REPAIR_ROLLBACK_PASS_RECOVERY_SCOPE_OPEN",
-    "G4": "CI_855_GUI_42_PASS_INSTALLER_HASH_RECORDED_INDEPENDENT_DOWNLOAD_PENDING",
+    "G4": "CI_855_GUI_42_PASS_INSTALLER_SHA256_INDEPENDENTLY_VERIFIED",
     "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
   },
   "approvedExceptions": [
@@ -577,7 +577,15 @@
       "testedExeSha256": "b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282",
       "artifactZipSha256": "60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6",
       "source": "CI 855 Windows installer job log and artifact metadata",
-      "independentDownloadVerified": false
+      "independentDownloadVerified": true,
+      "verification": {
+        "method": "Downloaded artifact ZIP; independently computed SHA256 of ZIP and decompressed EXE bytes",
+        "zipBytes": 142409798,
+        "exeBytes": 142409800,
+        "exeName": "TinhLuongHAK-V10.4-Setup-2.1.43.exe",
+        "zipMatch": true,
+        "exeMatch": true
+      }
     }
   }
 }
