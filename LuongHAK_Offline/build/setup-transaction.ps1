@@ -37,12 +37,12 @@ function Safe-DirectoryPath([string]$value) {
 function Write-Durable([string]$file, [byte[]]$bytes) {
   $temp = $file + '.tmp-' + [Guid]::NewGuid().ToString('N')
   try {
-    $stream = [IO.FileStream]::new($temp, 'CreateNew', 'Write', 'None', 4096, [IO.FileOptions]::WriteThrough)
+    $stream = [IO.FileStream]::new($temp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None, 4096, [IO.FileOptions]::WriteThrough)
     try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) }
     finally { $stream.Dispose() }
     if ([IO.File]::Exists($file)) { [IO.File]::Replace($temp, $file, [NullString]::Value) }
     else { [IO.File]::Move($temp, $file) }
-    $installed = [IO.FileStream]::new($file, 'Open', 'ReadWrite', 'Read', 4096, [IO.FileOptions]::WriteThrough)
+    $installed = [IO.FileStream]::new($file, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read, 4096, [IO.FileOptions]::WriteThrough)
     try { $installed.Flush($true) }
     finally { $installed.Dispose() }
   } finally {
@@ -290,7 +290,7 @@ try {
         if ([IO.File]::Exists($program)) {
           if ([IO.File]::GetAttributes($program) -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup will not open a linked executable' }
           # Deny new process-image readers while retaining share-delete for rename.
-          $handles.Add([IO.FileStream]::new($program, 'Open', 'Read', 'Delete'))
+          $handles.Add([IO.FileStream]::new($program, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Delete))
         }
       }
       $running = [Diagnostics.Process]::GetProcessesByName([IO.Path]::GetFileNameWithoutExtension($Executable))
