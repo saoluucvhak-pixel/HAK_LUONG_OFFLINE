@@ -13,6 +13,8 @@ const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); re
 const STABLE = path.resolve(arg("--stable")), PREV41 = path.resolve(arg("--prev41")), CAND = path.resolve(arg("--candidate")), OUT = path.resolve(arg("--out") || "production-upgrade-out");
 const WAIT_MIN = Number(process.env.HAK_WAIT_MINUTES || 150), ISSUE = process.env.HAK_RESPONSE_ISSUE || "234", REPO = process.env.GITHUB_REPOSITORY;
 const PASS = "ProdUpgrade2026ok", INSTALL = path.join(process.env.RUNNER_TEMP || os.tmpdir(), "hak-prod", "Tinh Luong HAK");
+const ALLOWED_AUTHORS = (process.env.HAK_SEAL_AUTHORS || process.env.GITHUB_REPOSITORY_OWNER || "").split(",").map((x) => x.trim()).filter(Boolean); // chỉ nhận bản mã do chủ sở hữu đăng
+if (!ALLOWED_AUTHORS.length) { console.error("Thiếu danh sách tác giả được phép (HAK_SEAL_AUTHORS)"); process.exit(2); }
 const results = []; fs.mkdirSync(OUT, { recursive: true });
 const ok = (n, cond, extra) => { results.push({ name: n, pass: !!cond, extra: cond ? "" : String(extra || "") }); console.log((cond ? "PASS " : "FAIL ") + n + (!cond && extra ? " — " + String(extra).slice(0, 300) : "")); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,7 +40,7 @@ function licenseFiles(dir) { // mọi tệp giấy phép/đồng hồ/mã cài �
 async function pollSealed(session, privateKey) {
   const deadline = Date.now() + WAIT_MIN * 60000;
   while (Date.now() < deadline) {
-    const r = gh(["api", `repos/${REPO}/issues/${ISSUE}/comments?per_page=100&sort=created&direction=desc`, "--jq", ".[]|[.id,.body]|@json"]);
+    const r = gh(["api", "--paginate", `repos/${REPO}/issues/${ISSUE}/comments?per_page=100`, "--jq", `.[]|select(.user.login as $u|${JSON.stringify(ALLOWED_AUTHORS)}|index($u))|[.id,.body]|@json`]);
     for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
       const [id, body] = JSON.parse(line), m = /^\s*HAKSEAL1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\s*$/.exec(body || "");
       if (!m || m[1] !== session) continue;
@@ -80,6 +82,16 @@ function compare(a, b, o) {
     } else if (JSON.stringify(x) !== JSON.stringify(y)) bad.push(t + " đổi (" + x.length + "→" + y.length + ")");
   }
   return bad;
+}
+/** Luồng đặt lại mật khẩu bằng giấy phép HAK (production) còn sống: tạo được yêu cầu HAK4 mới; phản hồi giả bị từ chối và KHÔNG đổi tài khoản nào. */
+async function recoveryProbe(w, label) {
+  const ld0 = await w.evaluate(() => window.hakStore.load()), users0 = JSON.stringify((JSON.parse(ld0.text).nguoidung || []).map((u) => [u.tenDangNhap, u.hash, u.salt, u.khoa]).sort());
+  const rq = await w.evaluate(() => window.hakReset.request());
+  ok("Recovery " + label + ": tạo được yêu cầu HAK4 đặt lại mật khẩu", !!(rq && rq.ok && /^HAK4\./.test(rq.wire || "")), JSON.stringify(rq && { ok: rq.ok, e: rq.error }));
+  const bad = await w.evaluate(() => window.hakReset.apply({ response: "HAKA4.khong-hop-le", file: "", username: "admin", password: "MatKhauMoi2026x", confirmPassword: "MatKhauMoi2026x" }));
+  ok("Recovery " + label + ": phản hồi giả bị từ chối", !!bad && bad.ok === false, JSON.stringify(bad && { ok: bad.ok }));
+  const ld1 = await w.evaluate(() => window.hakStore.load());
+  ok("Recovery " + label + ": tài khoản, hash và khóa giữ nguyên sau yêu cầu và từ chối", users0 === JSON.stringify((JSON.parse(ld1.text).nguoidung || []).map((u) => [u.tenDangNhap, u.hash, u.salt, u.khoa]).sort()));
 }
 async function addEmployee(w, id) {
   const ld = await w.evaluate(() => window.hakStore.load()), doc = JSON.parse(ld.text);
@@ -132,6 +144,7 @@ async function addEmployee(w, id) {
   if (!main) return finish();
   await login(main); ok("Sau kích hoạt: đăng nhập bằng tài khoản cũ", true);
   const info = await main.evaluate(() => window.hakLicenseInfo && window.hakLicenseInfo.get()); ok("Thẻ giấy phép production còn hiệu lực", !!(info && info.ok));
+  await recoveryProbe(main, "TRƯỚC nâng cấp (2.1.41 đã kích hoạt)");
   ok("Nghiệp vụ sau kích hoạt: lưu được dữ liệu (nhân sự mới)", (await addEmployee(main, "SAU-KICH-HOAT")) === true);
   const bk = await main.evaluate(() => window.hakStore.backup("thu-sau-kich-hoat")); ok("Sao lưu bằng ứng dụng sau kích hoạt", !!bk, JSON.stringify(bk));
   await h.app.close().catch(() => {}); killAll(); await sleep(2500);
@@ -144,14 +157,17 @@ async function addEmployee(w, id) {
   h = await launch(); ok("Candidate: không đòi kích hoạt lại (giấy phép production giữ nguyên)", !/license\.html$/.test(h.w.url()), h.w.url());
   await login(h.w); const info2 = await h.w.evaluate(() => window.hakLicenseInfo && window.hakLicenseInfo.get());
   ok("Candidate: giấy phép còn hiệu lực, cùng hạn dùng", !!(info && info2 && info2.ok && info2.expiresAt === info.expiresAt));
+  await recoveryProbe(h.w, "SAU nâng cấp (candidate)");
   ok("Candidate: nghiệp vụ lưu được dữ liệu (nhân sự mới thứ hai)", (await addEmployee(h.w, "SAU-NANG-CAP")) === true);
   await h.app.close().catch(() => {}); killAll(); await sleep(2500);
   const S2 = snapshot(dir), L2 = licenseFiles(dir);
   const ld = Object.keys({ ...L1, ...L2 }).filter((k) => L1[k] !== L2[k]); ok("Tệp giấy phép, đồng hồ và mã cài đặt giữ nguyên byte qua nâng cấp và sử dụng", ld.length === 0, ld.map((k) => path.basename(k)).join(","));
   const c2 = compare(S1, S2, { addedNhanvien: 1 }); ok("Nâng cấp từ production đã kích hoạt: nhân sự, hợp đồng, chấm công, lương, thuế, BHXH, chứng từ, kỳ chốt, công thức, phân quyền, cấu hình, công ty, tài khoản (cả hash), nhật ký cũ đều giữ nguyên", c2.length === 0, c2.join("; "));
   ok("SQLite: PRAGMA integrity_check = ok", integrity(dir) === "ok", integrity(dir));
-  const bks = fs.existsSync(path.join(dir, "backups")) ? fs.readdirSync(path.join(dir, "backups")).filter((f) => /thu-sau-kich-hoat/.test(f)) : [];
-  ok("Bản sao lưu do ứng dụng tạo còn đọc được và có dữ liệu", bks.length > 0 && JSON.parse(fs.readFileSync(path.join(dir, "backups", bks[0]), "utf8")).nhanvien.some((x) => x["Mã NV"] === "SAU-KICH-HOAT"), bks.join(","));
+  const bks = fs.existsSync(path.join(dir, "backups")) ? fs.readdirSync(path.join(dir, "backups")).filter((f) => /thu-sau-kich-hoat/.test(f) && !/\.sha256$/.test(f)) : [];
+  let bkOk = false, bkInfo = bks.join(",");
+  for (const f of bks) { const full = path.join(dir, "backups", f); try { if (/\.json$/i.test(f) && fs.readFileSync(full, "utf8").trim().startsWith("{")) bkOk = JSON.parse(fs.readFileSync(full, "utf8")).nhanvien.some((x) => x["Mã NV"] === "SAU-KICH-HOAT"); else { const bdb = new DatabaseSync(full, { readOnly: true }); try { bkOk = bdb.prepare("SELECT json FROM records WHERE tbl='nhanvien'").all().some((x) => x.json.includes("SAU-KICH-HOAT")); } finally { bdb.close(); } } } catch (e) { bkInfo += " | " + e.message.slice(0, 80); } if (bkOk) break; }
+  ok("Bản sao lưu do ứng dụng tạo còn đọc được (JSON hoặc SQLite) và chứa dữ liệu đã lưu", bkOk, bkInfo);
 
   // 6. Repair và Rollback khi đã kích hoạt production
   r = install(CAND); ok("Repair: cài đè cùng bản candidate", r.status === 0, "exit " + r.status);
