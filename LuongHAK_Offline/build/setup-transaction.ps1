@@ -40,7 +40,7 @@ function Write-Durable([string]$file, [byte[]]$bytes) {
     $stream = [IO.FileStream]::new($temp, 'CreateNew', 'Write', 'None', 4096, [IO.FileOptions]::WriteThrough)
     try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) }
     finally { $stream.Dispose() }
-    if ([IO.File]::Exists($file)) { [IO.File]::Replace($temp, $file, $null) }
+    if ([IO.File]::Exists($file)) { [IO.File]::Replace($temp, $file, [NullString]::Value) }
     else { [IO.File]::Move($temp, $file) }
     $installed = [IO.FileStream]::new($file, 'Open', 'ReadWrite', 'Read', 4096, [IO.FileOptions]::WriteThrough)
     try { $installed.Flush($true) }
@@ -166,7 +166,25 @@ function Restore-FileSnapshot([string]$file, $snapshot) {
 }
 
 function Remove-Stage([string]$folder) {
-  if ([IO.Directory]::Exists($folder)) { Remove-Item -LiteralPath $folder -Recurse -Force }
+  if (-not [IO.Directory]::Exists($folder)) { return }
+  $directories = [Collections.Generic.List[string]]::new()
+  $files = [Collections.Generic.List[string]]::new()
+  $directories.Add($folder)
+  for ($i = 0; $i -lt $directories.Count; $i++) {
+    if ([IO.File]::GetAttributes($directories[$i]) -band [IO.FileAttributes]::ReparsePoint) {
+      throw 'Setup will not remove a linked directory'
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $directories[$i] -Force) {
+      if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup will not remove a linked program tree' }
+      if ($entry.PSIsContainer) { $directories.Add($entry.FullName) }
+      else { $files.Add($entry.FullName) }
+    }
+  }
+  foreach ($file in $files) {
+    [IO.File]::SetAttributes($file, [IO.FileAttributes]::Normal)
+    [IO.File]::Delete($file)
+  }
+  for ($i = $directories.Count - 1; $i -ge 0; $i--) { [IO.Directory]::Delete($directories[$i], $false) }
 }
 
 function Finish-Cleanup($state) {

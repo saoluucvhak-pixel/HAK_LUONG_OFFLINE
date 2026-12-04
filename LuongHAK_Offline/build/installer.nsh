@@ -55,11 +55,20 @@
 
   !macro HakRunTransaction ACTION
     DetailPrint "Setup transaction: ${ACTION}"
-    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\hak-setup-transaction.ps1" -Action ${ACTION} -StateRoot "$LOCALAPPDATA\HAK\LuongOffline" -Target "$HakTxnTarget" -Stage "$HakTxnStage" -InstallMode "$installMode" -Enrollment "$HakTxnEnroll" -InstallKey "${INSTALL_REGISTRY_KEY}" -UninstallKey "${UNINSTALL_REGISTRY_KEY}" -Executable "${APP_EXECUTABLE_FILENAME}" -Uninstaller "${UNINSTALL_FILENAME}" -ExpectedVersion "${VERSION}" -OldStart "$oldStartMenuLink" -NewStart "$newStartMenuLink" -OldDesktop "$oldDesktopLink" -NewDesktop "$newDesktopLink"'
+    !if "${ACTION}" == "Recover"
+      nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\hak-setup-transaction.ps1" -Action Recover -StateRoot "$LOCALAPPDATA\HAK\LuongOffline" -InstallMode "$installMode" -InstallKey "${INSTALL_REGISTRY_KEY}" -UninstallKey "${UNINSTALL_REGISTRY_KEY}" -Executable "${APP_EXECUTABLE_FILENAME}" -Uninstaller "${UNINSTALL_FILENAME}"'
+    !else
+      nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\hak-setup-transaction.ps1" -Action ${ACTION} -StateRoot "$LOCALAPPDATA\HAK\LuongOffline" -Target "$HakTxnTarget" -Stage "$HakTxnStage" -InstallMode "$installMode" -Enrollment "$HakTxnEnroll" -InstallKey "${INSTALL_REGISTRY_KEY}" -UninstallKey "${UNINSTALL_REGISTRY_KEY}" -Executable "${APP_EXECUTABLE_FILENAME}" -Uninstaller "${UNINSTALL_FILENAME}" -ExpectedVersion "${VERSION}" -OldStart "$oldStartMenuLink" -NewStart "$newStartMenuLink" -OldDesktop "$oldDesktopLink" -NewDesktop "$newDesktopLink"'
+    !endif
     Pop $0
     Pop $1
     ${If} $0 != 0
       DetailPrint "$1"
+      FileOpen $2 "$LOCALAPPDATA\HAK\LuongOffline\setup-transaction-error.txt" a
+      ${IfNot} ${Errors}
+        FileWriteUTF16LE $2 "${ACTION}: $0 - $1$\r$\n"
+        FileClose $2
+      ${EndIf}
     ${EndIf}
   !macroend
 
@@ -256,6 +265,7 @@
     Quit
 
   hakLocked:
+    Delete "$LOCALAPPDATA\HAK\LuongOffline\setup-transaction-error.txt"
     StrCpy $HakTxnTarget "-"
     StrCpy $HakTxnStage "-"
     StrCpy $HakTxnEnroll "none"
@@ -279,9 +289,16 @@
     IfErrors hakLockError
     FileClose $0
     IfErrors hakLockError
-    !insertmacro HakRunTransaction Recover
-    ${If} $0 != 0
-      !insertmacro HakFailPayload
+    ${If} ${FileExists} "$LOCALAPPDATA\HAK\LuongOffline\setup-transaction\journal.json"
+      !insertmacro HakRunTransaction Recover
+      ${If} $0 != 0
+        ${IfNot} ${Silent}
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Chưa phục hồi được giao dịch cài đặt trước đó. Mã lỗi: $0."
+        ${EndIf}
+        Call HakReleaseSetupLock
+        SetErrorLevel 1117
+        Quit
+      ${EndIf}
     ${EndIf}
 !macroend
 
