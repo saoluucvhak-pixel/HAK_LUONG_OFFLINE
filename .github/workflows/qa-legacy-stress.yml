@@ -31,19 +31,19 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@${{ env.PLAYWRIGHT_VERSION }} --no-audit --no-fund
       - name: Provision test license
         run: node scripts/license-test-provision.cjs --github-env
-      - name: Stress legacy-upgrade (3 parallel x 15 rounds)
+      - name: Machine fingerprint stability (8 reads)
+        run: node -e "const M=require('./main/license/machine');const s=new Set();for(let i=0;i<8;i++)s.add(M.fingerprint());console.log('distinct fingerprints:',s.size)"
+      - name: Stress legacy-upgrade (sequential, CPU+disk load)
         if: runner.os == 'Windows'
         run: node tests/e2e/legacy-stress.cjs
         env:
-          HAK_STRESS_PARALLEL: '3'
-          HAK_STRESS_ROUNDS: '15'
+          HAK_STRESS_ROUNDS: '40'
           HAK_E2E_SHOTS: ${{ runner.temp }}
-      - name: Stress legacy-upgrade (3 parallel x 15 rounds, xvfb)
+      - name: Stress legacy-upgrade (sequential, CPU+disk load, xvfb)
         if: runner.os != 'Windows'
         run: xvfb-run -a node tests/e2e/legacy-stress.cjs
         env:
-          HAK_STRESS_PARALLEL: '3'
-          HAK_STRESS_ROUNDS: '15'
+          HAK_STRESS_ROUNDS: '40'
           HAK_E2E_SHOTS: ${{ runner.temp }}
       - uses: actions/upload-artifact@v7
         if: always()
