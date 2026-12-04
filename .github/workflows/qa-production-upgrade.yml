@@ -33,6 +33,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $a.expired -or $a.workflow_run.id -ne $run.id) { throw 'Artifact does not belong to the pinned run' }
           "CANDIDATE_EXE_SHA256=$($c.exeSha256)" >> $env:GITHUB_ENV
           "CANDIDATE_VERSION=$($c.version)" >> $env:GITHUB_ENV
+          "gate=$(if ($c.ownerGate -eq $true) { 1 } else { 0 })" >> $env:GITHUB_OUTPUT
           "run=$($c.runId)" >> $env:GITHUB_OUTPUT
           "artifact=$($c.artifactId)" >> $env:GITHUB_OUTPUT
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -77,6 +78,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HAK_WAIT_MINUTES: '150'
           HAK_RESPONSE_ISSUE: '234'
+          HAK_OWNER_GATE: ${{ steps.candidate.outputs.gate }}
         run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
       - name: Upload results (no data, no license material)
         if: always()
@@ -87,4 +89,5 @@ jobs:
             production-upgrade-out/results.json
             production-upgrade-out/baseline.json
             production-upgrade-out/request.md
+            production-upgrade-out/preflight.txt
           if-no-files-found: ignore
