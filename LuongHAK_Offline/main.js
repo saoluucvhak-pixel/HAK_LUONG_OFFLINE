@@ -30,7 +30,7 @@ const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
 // Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
 if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
-const { setupLockError } = require("./main/setup-fence");
+const { setupLockError } = require("./v33/setup-fence");
 const startupSetupError = setupLockError({ verifyMutex: true });
 const companyRegistry = createCompanyRegistry(app.getPath("userData"));
 const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();

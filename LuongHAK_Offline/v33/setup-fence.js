@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { defaultDir } = require("./license/store");
+const { defaultDir } = require("../main/license/store");
 
 const busyMessage = "Bộ cài Tính Lương HAK đang chạy — vui lòng đợi bộ cài kết thúc.";
 const unreadableMessage = "Không kiểm tra được khóa cài đặt. Thử lại sau khi bộ cài kết thúc.";
