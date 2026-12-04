@@ -317,6 +317,21 @@
         "sha": "718f59b3972d3532e1fa9e27fd7f923dd92a1de7",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233560262/job/144706635924",
         "status": "Windows helper journal fixture PASS; not a full Setup interruption test"
+      },
+      {
+        "sha": "0ed19978a4faa6fa550dfa83675750fa526e081d",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47234204072",
+        "status": "Version gate and six jobs pass; Windows silent fresh installation fails exit 1117. Publish skipped."
+      },
+      {
+        "sha": "0ed19978a4faa6fa550dfa83675750fa526e081d",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47234300009",
+        "status": "Separately built EXE; Windows staging interruption and automatic post-cutover rollback verified, with SQLite, APP/Setup fence, full disk, repair and uninstall coverage. Duplicate candidate launch failed."
+      },
+      {
+        "sha": "c54ea381fcd75574047aa41f68d57cca53cd281a",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271248259",
+        "status": "Integrated singleton and predecessor coverage; verify run requested. See exact run for results."
       }
     ],
     "artifacts": [
@@ -331,11 +346,11 @@
   },
   "progress": {
     "blockers": [
-      "Automatic Windows rollback after interrupted extraction and Setup/APP fence",
-      "External dataDir identity and Windows detach/reattach",
-      "Exact integrated installer and independent final acceptance",
-      "Live TC-56 and production predecessor upgrade",
-      "Final independent acceptance and release authorization"
+      "Windows silent fresh installation exit 1117 and final installer checksum and acceptance",
+      "Repeat APP singleton, Setup/APP fence, rollback and dataDir detach/reattach on the final installer",
+      "Live TC-56 and production predecessor upgrade through activation with data and account verification",
+      "TC-50 sanctioned production Install Admin recovery or approved disposition",
+      "Remaining FSC acceptance criteria, independent final KCS and release authorization"
     ],
     "decisions": [
       {
