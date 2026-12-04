@@ -354,6 +354,11 @@
         "sha": "080178bfa11055c1f35bd2f42d2f6d96845a5a33",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272510762",
         "status": "Full verify after stricter NSIS E2E exit validation and the approved main-run release artifact gate"
+      },
+      {
+        "sha": "9292578bd6c4c7500cf7593aea770652f7199255",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47274061995",
+        "status": "Full verify requested after RC-34 Install Admin password confirmation fix in RC2 QA"
       }
     ],
     "artifacts": [
@@ -372,7 +377,8 @@
       "Repeat APP singleton, Setup/APP fence, rollback and dataDir detach/reattach on the final installer",
       "Live TC-56 and production predecessor upgrade through activation with data and account verification",
       "TC-50 sanctioned production Install Admin recovery or approved disposition",
-      "Remaining FSC acceptance criteria, independent final KCS and release authorization"
+      "Remaining FSC acceptance criteria, independent final KCS and release authorization",
+      "TC-54 expired-license Company Admin recovery while preserving the business gate"
     ],
     "decisions": [
       {

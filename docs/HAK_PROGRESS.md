@@ -90,3 +90,9 @@
 - Lệnh ban hành yêu cầu SHA trên main, ID lượt kiểm định thành công và SHA-256 của đúng EXE đã được duyệt. Workflow tải lại artifact đã kiểm và đối chiếu SHA-256 trước khi tạo Release. BUILD_INFO ghi ID lượt dựng và ID artifact.
 - Lương `c69258f` và FSC `52c713c` đã chạy trực tiếp hai phạm vi RC2, từ chối phát lại và kiểm lỗi ghi journal bằng khóa thử. Chrome và Edge Windows đều đạt trên đúng head FSC QA. [Bằng chứng FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/125#issuecomment-7402122365)
 - SHA hiện tại `0ab16310d462b27a77922ce8a3a31251ef3d5db9` ràng buộc lượt dựng được duyệt phải đến từ `main` của repository gốc. KCS rà soát độc lập cổng ban hành và kiểm tra 8 ca preflight. Setup GUI trên SHA này đã đạt. [CI verify](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272718000) · [Setup GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272726930)
+
+## Kiểm tra bổ sung từ KCS
+
+- RC-34 đạt lại trên ứng viên `9292578bd6c4c7500cf7593aea770652f7199255` sau khi thêm xác nhận mật khẩu vào giao diện và IPC Install Admin RC2 QA. Kiểm thử giữ credential và hồ sơ Recovery khi xác nhận sai. Full CI đang chạy lại. [Bản sửa](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/9292578bd6c4c7500cf7593aea770652f7199255) · [CI verify](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47274061995)
+- TC-69 đạt 21/21 trên Windows với script cổng và dữ liệu API giả lập. Tất cả nhánh từ chối dừng trước tạo Release. Không tạo tag hoặc Release thật. [Windows QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47273995422/job/144843189638)
+- TC-54, LC-23 và RC-44 giữ mở phần Company Admin. HAK V4 hiện đưa hồ sơ đã hết hạn về kích hoạt và từ chối đặt lại trong phiên đã hết hạn. Luồng QA Install Admin đặt lại được mà nghiệp vụ công ty vẫn khóa. Chờ quyết định về hành vi Company Admin khi hết hạn. [Ma trận](./HAK_ACCEPTANCE_MATRIX.md)
