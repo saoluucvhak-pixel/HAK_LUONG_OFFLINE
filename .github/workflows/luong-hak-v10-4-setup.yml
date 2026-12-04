@@ -317,6 +317,8 @@ jobs:
         run: xvfb-run -a node tests/e2e/license-expired-direct.cjs
       - name: Verify expired license with a damaged data store exposes no backups (KCS 1b)
         run: xvfb-run -a node tests/e2e/license-expired-corrupt-store.cjs
+      - name: Sweep every IPC bridge function under an expired license (trusted-layer allowlist, no data or backup metadata)
+        run: xvfb-run -a node tests/e2e/license-expired-ipc-sweep.cjs
       - name: Verify company information carried in the license (setup, sync on start, locked fields, in-app license update)
         run: xvfb-run -a node tests/e2e/license-company.cjs
       - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)

@@ -114,11 +114,14 @@ let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong
 
 function registerIpc() {
   // Mọi lệnh đồng bộ (ipcMain.on) chỉ nhận từ đúng trang index.html của app; nguồn lạ nhận null/false, không chạm dữ liệu
+  // LU-D07: khi giấy phép hết hạn, tầng tin cậy (main) chỉ mở danh sách kênh tối thiểu cho việc đặt lại mật khẩu; mọi kênh khác bị từ chối TRƯỚC khi vào handler (không dựa vào giao diện).
+  const EXPIRED_ON = new Set(["auth-login", "auth-recover", "auth-state", "auth-logout", "auth-activity", "license-expired-recovery", "store-load", "app-quit"]);
+  const EXPIRED_HANDLE = new Set(["hak-reset:request", "hak-reset:apply", "o04-company:status", "o04-company:request", "o04-company:apply"]);
   const _on = ipcMain.on.bind(ipcMain);
-  ipcMain.on = (ch, fn) => _on(ch, (e, ...a) => { if (!guard.trusted(e)) { e.returnValue = null; return; } return fn(e, ...a); });
+  ipcMain.on = (ch, fn) => _on(ch, (e, ...a) => { if (!guard.trusted(e) || (expiredRecovery && !EXPIRED_ON.has(ch))) { e.returnValue = null; return; } return fn(e, ...a); });
   // Mọi lệnh bất đồng bộ (ipcMain.handle) cũng phải đúng nguồn (lớp dưới guarded: thêm đăng nhập + quyền)
   const _handle = ipcMain.handle.bind(ipcMain);
-  ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
+  ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (expiredRecovery && !EXPIRED_HANDLE.has(ch) ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị." } : yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
   // Kiểm tra giấy phép giữa phiên & hàng rào Setup<->App cho mọi thao tác ghi/xuất/chốt/sao lưu (§17, TC-64)
   let _licCache = { at: 0, res: { ok: true } };
   const licenseWriteBlocked = () => {
@@ -193,6 +196,7 @@ function registerIpc() {
   ipcMain.on("auth-activity", (e) => { const error = guard.deny(e); e.returnValue = error ? { ok: false, error } : { ok: true }; });
   ipcMain.on("store-load", (e) => {
     const ld = storage.load();
+    if (expiredRecovery && ld) { delete ld.backups; delete ld.snapshot; delete ld.candidates; if (!ld.ok) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không xử lý kho dữ liệu ở chế độ đặt lại mật khẩu." }; return; } }
     if (ld && ld.ok && !ld.baseSig) {
       ld.baseSig = String(sigNow());
     }
@@ -1313,17 +1317,17 @@ function boot() {
   try { require("./main/storage-paths").markUsed(activeDataDir, storage.readSettings(), "", storage.writeSettings); } catch (e) { /* không chặn khởi động */ }
   try { const rc = restorer.recover(); if (rc.note) { const st0 = storage.readSettings(); st0.lastRestoreNote = rc.note; storage.writeSettings(st0); } } catch (e) { /* không chặn khởi động */ }
   exportsDir = createExports({ readSettings: storage.readSettings, writeSettings: storage.writeSettings, defaultDir: path.join(app.getPath("documents"), "Tinh Luong HAK", "File xuat"), fixedDir: process.env.HAK_DOWNLOAD_DIR || "" });
-  try { if (!storage.changedSinceBackup || storage.changedSinceBackup()) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }
+  try { if (!expiredRecovery && (!storage.changedSinceBackup || storage.changedSinceBackup())) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }
   // Thông tin công ty lấy từ giấy phép HAK: mỗi lần mở app đồng bộ vào hồ sơ công ty (không chặn khởi động nếu lỗi)
   licenseRuntime.useStorage(() => storage); // đối chiếu mã số thuế khi cập nhật giấy phép đọc qua kho đang mở
   try { require("./main/license/company").sync({ service: licenseRuntime.service, storage, confirmedMst: licenseRuntime.store.takeMstConfirmed(), sig: () => (storage.sig ? storage.sig() : fileSig(storage.dataFile)()) }); } catch (e) { /* không chặn khởi động */ }
   registerIpc();
   createWindow();
   // Sao lưu định kỳ khi app đang mở (kiểm tra mỗi phút; chỉ sao lưu khi đến giờ VÀ dữ liệu đã đổi). HAK_SCHEDULE_TICK_MS: kiểm thử tự động
-  require("timers").setInterval(() => { if (!yearBusy && !dataDirectoryError()) storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
+  require("timers").setInterval(() => { if (!expiredRecovery && !yearBusy && !dataDirectoryError()) storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
 }
 app.on("before-quit", e => {if(yearBusy)e.preventDefault();});
 app.on("window-all-closed", () => app.quit());
 // Lịch sao lưu (α17): cửa sổ đã đóng (giao diện đã lưu lần cuối ở beforeunload) → sao lưu "khi-dong" nếu dữ liệu đã đổi.
 // will-quit chạy cả khi bấm ✕ lẫn khi app.quit() (tắt máy / cài bản mới).
-app.on("will-quit", () => { if (shadow) shadow.close(); if (storage && storage.backupOnClose && !dataDirectoryError()) storage.backupOnClose(); if (storage && storage.close) storage.close(); if (ocr) ocr.terminate().catch(() => {}); });
+app.on("will-quit", () => { if (shadow) shadow.close(); if (storage && storage.backupOnClose && !expiredRecovery && !dataDirectoryError()) storage.backupOnClose(); if (storage && storage.close) storage.close(); if (ocr) ocr.terminate().catch(() => {}); });

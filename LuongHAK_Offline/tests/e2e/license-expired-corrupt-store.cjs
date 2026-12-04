@@ -41,7 +41,7 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   const page = await next;
   await page.waitForLoadState("domcontentloaded"); await sleep(1500);
   const listed = await page.evaluate(() => window.hakStore.listBackups());
-  assert.deepEqual(listed, [], "không liệt kê bản sao lưu khi hết hạn");
+  assert.ok(listed === null || (Array.isArray(listed) && listed.length === 0), "không liệt kê bản sao lưu khi hết hạn");
   const read = await page.evaluate((n) => window.hakStore.readBackup(n), BK);
   assert.ok(!JSON.stringify(read).includes("BI-MAT-SAO-LUU") && !(read && read.ok), "không đọc được nội dung bản sao lưu khi hết hạn");
   const restored = await page.evaluate(() => window.hakStore.restoreSnapshot());

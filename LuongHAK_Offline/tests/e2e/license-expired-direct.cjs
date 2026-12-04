@@ -40,7 +40,7 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
   const ld = await page.evaluate(() => window.hakStore.load());
   assert.ok(!JSON.stringify(ld).includes("BI-MAT-DIRECT"), "đọc kho không lộ dữ liệu nghiệp vụ khi hết hạn");
   const w = await page.evaluate((sig) => window.hakStore.save(JSON.stringify({ schemaVersion: 2, accessSettings: { mode: "direct" }, nhanvien: [{ "Mã NV": "GHI-TRAI-PHEP" }], nguoidung: [] }), sig), ld.baseSig);
-  assert.notEqual(w, true); assert.match(String(w), /hết hạn|giấy phép/i);
+  assert.notEqual(w, true); assert.ok(w === null || /hết hạn|giấy phép/i.test(String(w)));
   const dl = await page.evaluate((sig) => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "GHI-TRAI-PHEP" }] }, sig), ld.baseSig);
   assert.notEqual(dl && dl.ok, true);
   assert.ok(!fs.readFileSync(path.join(DATA, "data.json"), "utf8").includes("GHI-TRAI-PHEP"), "dữ liệu trên đĩa không đổi");
