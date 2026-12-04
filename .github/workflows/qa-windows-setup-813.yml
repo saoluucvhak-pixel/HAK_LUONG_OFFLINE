@@ -119,6 +119,16 @@ jobs:
         shell: pwsh
         run: |
           & LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1 -Candidate $env:CANDIDATE_SETUP -Previous $env:PREVIOUS_SETUP -CandidateVersion $env:CANDIDATE_VERSION -OutDir "$PWD/qa-setup-evidence" -VerifyLaunchBlocked:($env:CANDIDATE_VERIFY_LAUNCH -ieq 'true') -Transactional:($env:CANDIDATE_TRANSACTIONAL -ieq 'true')
+      - name: Collect installer transaction diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+          if (Test-Path -LiteralPath $log) {
+            $evidence = New-Item -ItemType Directory -Path qa-setup-evidence -Force
+            Copy-Item -LiteralPath $log -Destination $evidence.FullName
+            Get-Content -LiteralPath $log
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

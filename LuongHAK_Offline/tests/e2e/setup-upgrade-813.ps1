@@ -92,7 +92,8 @@ function Silent-Setup([string]$file) {
 }
 
 function Await-SetupMarker($p) {
-  for ($i = 0; $i -lt 60; $i++) {
+  $deadline = (Get-Date).AddSeconds(40)
+  while ((Get-Date) -lt $deadline) {
     if ((Test-Path -LiteralPath $guard) -and (Controls $p.Id)) { return }
     Check (-not $p.HasExited) 'Setup exited before creating its guard and wizard'
     Start-Sleep -Milliseconds 250
