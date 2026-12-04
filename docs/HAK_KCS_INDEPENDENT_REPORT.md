@@ -1,6 +1,6 @@
 # HAK_LUONG_OFFLINE — Báo cáo Kiểm định KCS & Bàn giao Nghiệm thu V3.3
 
-> **Hồ sơ KCS hiện hành** Xem “Bàn giao lại KCS trên SHA 313a66f” ở cuối tệp. Đây là hồ sơ chứng cứ chờ xác nhận độc lập. Các mục đầu tệp là lịch sử.
+> **Hiện hành** Đối chiếu Pha 3–5 chuyển sang [KCS_RELEASE_FINAL_REPORT.md](./KCS_RELEASE_FINAL_REPORT_2.1.43.md). Phần bên dưới là các phiên kiểm tra lịch sử.
 
 - **Repository:** `saoluucvhak-pixel/HAK_LUONG_OFFLINE`
 - **Main Baseline (#802):** `29060291e69b8fbaff17f9cab37792046876e1d6` (CI Run `46830143036`, `publish-release` `skipped`)
@@ -33,7 +33,7 @@
 2. **Tranh chấp khóa Recovery `o04.lock` bảo vệ PID còn sống (`main/license/recovery-o04.js`):**
    - `isPidAlive(pid)` kiểm tra PID đang giữ `o04.lock`: không thu hồi khóa nếu tiến trình sở hữu vẫn sống, kể cả khi quá `30` giây (`LOCK_STALE_MS`); chỉ thu hồi khi PID đã chết hoặc PID không hợp lệ quá `30` giây.
 3. **`installationId` nguyên tử & fail-closed khi hỏng (`main/license/recovery-o04.js`):**
-   - `getInstallationId()` dùng cờ `wx` (exclusive create) chống race condition khi hai tiến trình cùng khởi tạo và từ chối fail-closed nếu file `installation-id` hiện có bị hỏng (`!/^[A-Za-z0-9_-]{16,64}$/`).
+   - `getInstallationId()` dùng cờ `wx` (exclusive create) chống race condition khi hai tiến trình cùng khởi tạo và từ chối fail-closed nếu file `installation-id` hiện có bị hỏng (`!/`[A-Za-z0-9_-]{16,64}$/`).
 4. **Recovery Journal, Clock Monotonic & Replay (`tests/unit/recovery-o04.test.js`):**
    - Bổ sung kiểm thử fault injection & tranh chấp khóa (`3/3 PASS` trong `recovery-o04.test.js`), xác nhận không mất dữ liệu, không phát lại phản hồi, không đổi mật khẩu sai phạm vi.
 
@@ -119,3 +119,7 @@ Bằng chứng mới gồm: sửa LU-D07 trên `9268504`, EXE #844, ma trận 18
 - KCS đối chiếu TC-64 trên checkpoint `ea2e0e8`: EXE #850 chạy ca Setup–APP, WAL và rollback. Ba điểm ngắt SQLite kiểm tính nguyên tử, toàn vẹn, kỳ lương đã chốt, nhật ký và ghi lại sau phục hồi. [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069) · [Windows CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149)
 - Rà soát phát hiện bootstrap hết hạn và dữ liệu đã duyệt trước đăng nhập còn trả siêu dữ liệu ngoài phạm vi cần thiết. Hai bản sửa đã vào `313a66fe064660f9df7457617ecab00e835f6bb5`. Chờ độc lập kiểm lại lỗi gốc và xác minh EXE của SHA này. [CI #852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [CI #853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791) · [Setup GUI #40](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675)
 - Lượt production 40/40 và phạm vi Recovery còn mở được ghi trong [báo cáo tuân thủ](./HAK_CONFORMANCE_REPORT.md). Đối chiếu trạng thái 205 tiêu chí trong [ma trận](./HAK_ACCEPTANCE_MATRIX.md). G5 chờ kết luận KCS và nghiệm thu chủ sở hữu.
+
+## Bổ sung mốc main 30d0e8f
+
+Đã ghim CI #860, artifact `15854495297` và EXE `e4a345b00c72cd1473a76d4cc503b891231dba2c3c3283e61f58791eddabe923`. Kết quả production #855 kế thừa trên mã ứng dụng tương đương. TC-68 chưa đạt. KCS tái hiện lỗi trên fixture cô lập và xác minh `main/restore.js` ở `30d0e8f` vẫn cùng blob `2f468472…`. Cần dừng an toàn và bảo toàn staging khi journal không hợp lệ, sau đó kiểm lại trên build mới. [Báo cáo KCS Pha 3–5](./KCS_RELEASE_FINAL_REPORT_2.1.43.md)

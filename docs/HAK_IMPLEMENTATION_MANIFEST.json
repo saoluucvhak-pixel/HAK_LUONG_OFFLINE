@@ -1,20 +1,21 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "CI_855_GUI_42_PRODUCTION_106_PASS_KCS_PASS_READY_FOR_OWNER_RELEASE_APPROVAL",
+  "status": "MAIN_VERIFIED_RELEASE_BLOCKED_TC68",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+    "headSha": "30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4",
     "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
     "targetVersion": "2.1.43",
     "candidateBranch": "qa/luong-2.1.43-acceptance",
     "docsBranch": "feat/ux01-v33-acceptance",
     "sourceVersionNote": "2.1.41 là prerelease production dùng để kích hoạt thật trước khi nâng cấp lên 2.1.43; stable 2.1.38 không có cổng HAK4.",
-    "headShaNote": "SHA mã nguồn candidate (nhánh qa/luong-2.1.43-acceptance). Khác với SHA harness 88c9f7ec7b34fe476b40edf09da786b0c38df8f2 và SHA commit tài liệu (nhánh feat/ux01-v33-acceptance)."
+    "headShaNote": "SHA mã nguồn candidate (nhánh qa/luong-2.1.43-acceptance). Khác với SHA harness 88c9f7ec7b34fe476b40edf09da786b0c38df8f2 và SHA commit tài liệu (nhánh feat/ux01-v33-acceptance).",
+    "integrationSha": "1272744ffcc706ae9a2e4141e76c68529cae0764"
   },
   "permissions": {
     "commit": true,
@@ -146,29 +147,17 @@
     ],
     "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required",
     "candidate": {
-      "sha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+      "sha": "30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4",
+      "branch": "main",
       "ci": {
-        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
-        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
-        "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259",
-        "versionGate": "CI #855: 7 nhóm success, publish-release skipped (chưa được phép phát hành)",
-        "ciNumber": 855,
-        "guiNumber": 42,
-        "event": "pull_request",
-        "builtFrom": "merge-ref của PR #237 (b8a594ea…, không còn truy lại); chênh lệch so với ae46332 chỉ ở docs/"
+        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352448839",
+        "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352453311",
+        "versionGate": "success"
       },
-      "artifactId": 15837563155,
-      "exeSha256": "b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282",
-      "zipSha256": "60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6",
-      "artifactName": "HAK-LUONG-V10.4-Windows-Setup-855",
-      "exeName": "TinhLuongHAK-V10.4-Setup-2.1.43.exe",
-      "independentHashVerification": {
-        "by": "KCS (tải artifact và tính lại độc lập)",
-        "date": "2026-12-04",
-        "zipBytes": 142409798,
-        "exeBytes": 142409800,
-        "match": true
-      }
+      "artifactId": 15854495297,
+      "exeSha256": "e4a345b00c72cd1473a76d4cc503b891231dba2c3c3283e61f58791eddabe923",
+      "zipSha256": "21b11c5bb2cd4245dca276634a3815da9154f55156a8043dad508ed05ded2d63",
+      "publication": "not_run"
     },
     "verifiedCheckpoint": {
       "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
@@ -458,6 +447,13 @@
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
         "zipSha256": "46a12367329c6ff2c037eadf9bf5addd87bc21a046afe028bbd7fa065eaa24ad",
         "exeSha256": "5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e"
+      },
+      {
+        "id": 15854495297,
+        "sha": "30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352448839",
+        "zipSha256": "21b11c5bb2cd4245dca276634a3815da9154f55156a8043dad508ed05ded2d63",
+        "exeSha256": "e4a345b00c72cd1473a76d4cc503b891231dba2c3c3283e61f58791eddabe923"
       }
     ],
     "harnessNote": "Harness 773bcf9e041a051dbf99ccdb190c38a49526ed5f checks exact CI #850 EXE when applicable. QA-only Repair and RC2 runs bind to candidate source and use test keys.",
@@ -486,20 +482,21 @@
       }
     },
     "currentVerification": {
-      "sha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
-      "verify": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
-      "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
-      "setupGui": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259",
-      "production": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505",
-      "productionArtifactId": 15841524248,
-      "productionHarnessSha": "88c9f7ec7b34fe476b40edf09da786b0c38df8f2",
-      "status": "PASS"
+      "sha": "30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4",
+      "verify": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352448839",
+      "gui": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352453311",
+      "productionPreflight": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011345",
+      "windowsUpgradeGates": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011401",
+      "qaRepair": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011337",
+      "qaRecovery": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011405",
+      "inheritedPositiveRecovery": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505",
+      "scope": "Source-equivalent #855 activation and recovery, exact EXE #860 pre-activation upgrade lanes and Windows core/GUI gates"
     }
   },
   "progress": {
     "blockers": [
-      "Owner approval for merge, tag and release (G5); không có blocker kỹ thuật KCS",
-      "Official BUILD_INFO/SHA256SUMS are bound to an approved main build"
+      "TC-68 invalid or oversized restore journal must fail closed and retain staging evidence",
+      "Independent KCS confirmation and owner authorization after correction"
     ],
     "decisions": [
       {
@@ -541,7 +538,22 @@
         "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905"
       }
     ],
-    "nextAction": "Close the distinct open technical and production checks, update evidence by exact SHA/artifact, then submit the dossier for owner acceptance. No merge, tag or publication is authorized in this work."
+    "nextAction": "Correct and verify TC-68, produce and pin replacement main artifact if runtime source changes, then request Phase 6 approval.",
+    "matrixStatus": {
+      "reviewedCandidate": "30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4",
+      "totals": {
+        "PASS": 195,
+        "N/A": 7,
+        "DEFERRED": 2,
+        "FAIL": 1,
+        "PARTIAL": 0,
+        "NOT_RUN": 0,
+        "BLOCKED": 0
+      },
+      "failedCriteria": [
+        "TC-68"
+      ]
+    }
   },
   "notes": "Evidence entries bind to their own source SHAs. The earlier #822 EXE is excluded from release acceptance after the Windows failures. Production and publication require separate authorization.",
   "trackingBranch": "feat/ux01-v33-acceptance",
@@ -561,9 +573,9 @@
     "G0": "DONE",
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
-    "G3": "PASS_PRODUCTION_RUN_47335029505_106_PASS_0_FAIL",
-    "G4": "PASS_CI_855_GUI_42_INSTALLER_SHA256_INDEPENDENTLY_VERIFIED",
-    "G5": "KCS_PASS_READY_FOR_OWNER_RELEASE_APPROVAL"
+    "G3": "MAIN_30d0e8f_PREFLIGHT_AND_WINDOWS_GATES_PASS",
+    "G4": "MAIN_30d0e8f_CI_860_AND_GUI_45_PASS",
+    "G5": "BLOCKED_TC68"
   },
   "approvedExceptions": [
     {

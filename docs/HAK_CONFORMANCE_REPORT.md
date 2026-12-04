@@ -1,6 +1,6 @@
 # HAK_LUONG_OFFLINE — Báo cáo Tuân thủ Chuẩn V3.3 (G0–G5)
 
-> **Hiện hành** Xem phần “Đối chiếu ứng viên 313a66f và checkpoint #850” cuối tệp. Các mốc trước áp dụng theo đúng SHA và artifact ghi ở từng phần.
+> **Hiện hành** Main `30d0e8f`, CI #860 và hồ sơ Pha 3–5 ở cuối tệp. Các mốc trước áp dụng theo SHA và artifact ghi trong từng phần.
 
 - **Baseline trên `main`** — `29060291e69b8fbaff17f9cab37792046876e1d6`. [CI #802](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46830143036)
 - **Nhánh nghiệm thu** — `feat/ux01-v33-acceptance`. Candidate chỉ định là `2a891abc5e1edeea70a5e466ec45a47059427df5` và bản cài `2.1.41`. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
@@ -96,3 +96,14 @@ Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100
 - CI #852/#853 trên `313a66f`: cả 7 nhóm kiểm định thành công, publish skipped. [852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791).
 - GUI #42 trên `ae46332` SUCCESS; CI #855 còn hai nhóm Electron đang chạy. [GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259) · [CI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261).
 - Các số liệu checkpoint trước trong tài liệu là lịch sử, không dùng thay trạng thái hiện hành. TC-64 PASS tại checkpoint đã kiểm; không chuyển bằng chứng EXE sang SHA mới. TC-56/RC-59 còn thiếu reset production thành công; HAKR1/HAKRA1 production OFF. G4/G5 chưa đóng; không merge/tag/publish.
+
+## Đối chiếu main 30d0e8f
+
+| Phạm vi | Bằng chứng |
+|---|---|
+| Build main | CI #860 7/7, cổng phiên bản đạt, 1.790/1.790 test, bộ cài QA 36/36 stable và 35/35 prerelease. [CI #860](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352448839) |
+| Cài đặt và giao dịch Windows | Exact artifact #860, Setup GUI, app/Setup fence, WAL, dừng giữa giải nén và cutover, phục hồi metadata. [Setup GUI #45](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352453311) · [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011401) |
+| Nâng cấp fixture | Preflight main 37/37 chuỗi và 34/34 trực tiếp. Kỳ lương đã chốt, dữ liệu chấm công, khoản suất cơm và quyền trong fixture giữ nguyên trước kích hoạt. [Hai làn main](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011345) |
+| Recovery và Repair | Company Admin RC2 và HAK V4 dùng khóa QA trên nguồn đúng SHA, QA Repair kiểm installationId/DPAPI thực. HAK V4 thành công với phản hồi chính thức kế thừa từ #855 có cùng mã ứng dụng. [RC2 QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011405) · [Repair QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011337) · [Production #855](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505) |
+
+TC-68 chưa đạt. KCS tái hiện lỗi trên fixture cô lập và xác minh `main/restore.js` ở `30d0e8f` vẫn cùng blob `2f468472…`. Cần dừng an toàn và bảo toàn staging khi journal không hợp lệ, sau đó kiểm lại trên build mới. [Hồ sơ KCS Pha 3–5](./KCS_RELEASE_FINAL_REPORT_2.1.43.md)

@@ -1,5 +1,9 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
+## 2.1.43 — Main 30d0e8f (04/12/2026)
+
+CI #860 đạt 7/7, cổng phiên bản, 1.790/1.790 test Windows và hai làn cài đặt QA 36/36 và 35/35. Hai làn production preflight trên exact EXE đạt 37/37 và 34/34, giữ fixture kỳ lương đã chốt và dữ liệu nghiệp vụ trước kích hoạt. TC-68 còn FAIL. [Hồ sơ Pha 3–5](./KCS_RELEASE_FINAL_REPORT_2.1.43.md)
+
 ## 2.1.43 — Ứng viên 313a66f
 
 Đang kiểm hai bản sửa giới hạn dữ liệu khi hết hạn và trước xác thực. Chứng cứ và checksum cần đối chiếu theo đúng SHA mới. [CI #852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [CI #853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791) · [Setup GUI #40](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675)

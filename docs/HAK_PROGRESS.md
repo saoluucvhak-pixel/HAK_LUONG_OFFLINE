@@ -1,6 +1,6 @@
 # HAK_LUONG_OFFLINE — Tiến độ Triển khai Chuẩn V3.3 (G0–G5)
 
-> **Hiện hành (04/12/2026)** Ứng viên `313a66fe064660f9df7457617ecab00e835f6bb5`, Setup 2.1.43. Xem “Tiến độ ứng viên 313a66f” ở cuối tệp. Các bảng cổng bên dưới là lịch sử theo từng SHA.
+> **Hiện hành** Main `30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4`, Setup 2.1.43. Xem [hồ sơ Pha 3–5](./KCS_RELEASE_FINAL_REPORT_2.1.43.md). Những bảng cổng bên dưới là lịch sử theo từng SHA.
 
 - **Nhánh nghiệm thu** `feat/ux01-v33-acceptance`, xuất phát từ `main` tại `29060291e69b8fbaff17f9cab37792046876e1d6`. Candidate chỉ định `2a891abc5e1edeea70a5e466ec45a47059427df5` là bản cài `2.1.41` của CI #813. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
 - **PR #233 (draft 2.1.42):** `claude/lucid-johnson-cbg4sg` @ `0e8d3e6cf62abcd67d89841665445db1440ca2b7` — **KHÔNG ghi đè / KHÔNG merge** (đã tiếp nhận phần sửa hợp lệ `.confirm[hidden]`)
@@ -164,3 +164,10 @@ Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100
 - Preflight Windows (không cần chủ sở hữu) run `47332611041`: 36 kiểm tra PASS, dữ liệu giữ nguyên qua 2.1.38 → 2.1.41 → candidate chưa kích hoạt. RC2 recovery `47332226051`, TC-08 Repair `47332226079`, Windows upgrade gates `47332226102` PASS trên pin mới.
 - Lượt production đầy đủ đầu tiên `47333006346` bị hủy: bình luận HAKSEAL1 bị chân trang tự động của công cụ đăng bình luận làm regex khớp-toàn-bộ từ chối (sửa ở `88c9f7e`, chỉ chấp nhận đúng chân trang đó). Lượt chạy lại [47335029505](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505) trên `88c9f7e` kết thúc **success: 106 PASS, 0 FAIL** với ba phản hồi production niêm phong (kích hoạt; Recovery trước nâng cấp; Recovery sau nâng cấp). TC-56 và RC-59 chuyển **PASS**; ma trận 196 PASS, 0 PARTIAL, 2 DEFERRED, 7 N/A. Chờ KCS độc lập xác nhận; G5 chưa đóng, không merge/tag/publish.
 - Ghi chú KCS: CI #855 chạy theo sự kiện pull request nên bản dựng dùng merge-ref (`b8a594ea…`, nay không còn truy lại được). Chênh lệch giữa `qa/luong-2.1.43-acceptance` và nhánh hồ sơ chỉ nằm trong `docs/`, nên mã nguồn giống `ae46332`; EXE vẫn là bản đã kiểm hash độc lập.
+
+## Pha 3–5 trên main
+
+- Pha 2 đã hoàn thành bằng hợp nhất được chủ sở hữu duyệt từ `1272744ffcc706ae9a2e4141e76c68529cae0764` vào main `30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4`. [Phê duyệt chủ sở hữu](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7414024877)
+- Pha 3 dựng EXE từ main. [CI #860](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352448839) đạt 7/7 và cổng phiên bản, job ban hành bỏ qua. [Setup GUI #45](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47352453311) đạt. [BUILD_INFO kiểm định](./releases/BUILD_INFO_2.1.43_CANDIDATE.json) · [SHA256SUMS kiểm định](./releases/SHA256SUMS_2.1.43_CANDIDATE.txt)
+- Pha 4 hai làn nâng cấp với fixture kỳ lương đã chốt giữ dữ liệu trước kích hoạt. Gates Windows kiểm đúng EXE #860. Kết quả kích hoạt và Recovery production được kế thừa từ #855 có cùng mã ứng dụng. [Preflight production](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011345) · [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47360011401) · [Production #855](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505)
+- Pha 5 còn mở. TC-68 chưa đạt. KCS tái hiện lỗi trên fixture cô lập và xác minh `main/restore.js` ở `30d0e8f` vẫn cùng blob `2f468472…`. Cần dừng an toàn và bảo toàn staging khi journal không hợp lệ, sau đó kiểm lại trên build mới. [Hồ sơ KCS Pha 3–5](./KCS_RELEASE_FINAL_REPORT_2.1.43.md)
