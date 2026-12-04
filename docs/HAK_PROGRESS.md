@@ -144,3 +144,7 @@
 - Hai bản sửa thu hẹp dữ liệu trước xác thực. Khi giấy phép hết hạn, giao diện Recovery chỉ nhận bootstrap trống cần thiết. Với hồ sơ yêu cầu tài khoản, dữ liệu duyệt tạm ẩn tới khi xác thực. [Bản sửa bootstrap](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/5982b5a8b609355b89882cce67ead7b6cd2d8b38) · [Bản sửa đọc trước xác thực](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/313a66fe064660f9df7457617ecab00e835f6bb5)
 - Chi tiết CI, màu nghiệm thu và phạm vi các lượt production kế thừa nằm trong [báo cáo tuân thủ](./HAK_CONFORMANCE_REPORT.md) và [ma trận](./HAK_ACCEPTANCE_MATRIX.md).
 - Stable, tag và ban hành giữ nguyên trạng thái điều phối GitHub. PR #237 là bản nháp. [PR #237](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237) · [Biên bản bàn giao](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7409431037)
+
+### KCS cập nhật 04/12/2026 — ứng viên 313a66f
+
+Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100` (title `Kích hoạt` không khớp HAK); journal và build QA đạt. CI #852/#853 còn Electron E2E. G4 chưa đạt; G3/G5 chưa chốt. Không chuyển bằng chứng checkpoint ea2e0e8 sang SHA mới. Xem [TEST_RESULTS](./TEST_RESULTS.md) và [job GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675/job/145003685116). Giữ nguyên ngoại lệ đã duyệt, không merge/tag/publish.
