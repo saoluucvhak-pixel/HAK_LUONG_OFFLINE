@@ -119,9 +119,12 @@ async function checkOwnerApprovedRoles(seed, crypto) {
     };
     const original = seed.kyluong.find((row) => row.ky === "2026-09");
     assert.ok(original);
+    assert.ok(seed._inputReviews.some((review) => review.rows.length), "fixture có dữ liệu nhập đã duyệt");
+    const reviews = JSON.stringify(seed._inputReviews);
     const unauthed = await read();
     assert.equal(unauthed._preAuthBootstrap, true);
     for (const table of ["hopdong", "kyluong", "chamcong"]) assert.ok(!Object.hasOwn(unauthed, table), table);
+    assert.deepEqual(unauthed._inputReviews, [], "TC-09/LU-05: chưa đăng nhập chỉ nhận cấu trúc rỗng");
     for (const [role, expected] of Object.entries(roles)) {
       await auth(page, role === "admin" ? ADMIN : user(role));
       const perms = expected.split(" ");
@@ -135,6 +138,8 @@ async function checkOwnerApprovedRoles(seed, crypto) {
       for (const [table, perm] of [["hopdong", "hr.view"], ["kyluong", "payroll.view"], ["chamcong", "input.view"]]) {
         assert.equal(Object.hasOwn(doc, table), perms.includes(perm), role + "/" + table);
       }
+      if (perms.includes("input.view")) assert.equal(JSON.stringify(doc._inputReviews), reviews, role + " phải nạp đúng các dòng đã duyệt");
+      else assert.ok(!Object.hasOwn(doc, "_inputReviews"), role + " không được đọc dòng đã duyệt");
       if (perms.includes("payroll.view")) {
         assert.deepEqual(doc.kyluong.find((row) => row.ky === original.ky), original);
         if (!perms.includes("payroll.reopen")) {
@@ -150,6 +155,8 @@ async function checkOwnerApprovedRoles(seed, crypto) {
       }
       await signOut();
     }
+    assert.equal(JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8"))._inputReviews), reviews, "Đọc kho và đổi phiên không thay đổi dữ liệu đã duyệt trên đĩa");
+    ok("TC-09/LU-05: dữ liệu đã duyệt chỉ nạp sau đăng nhập có quyền, dữ liệu lưu giữ nguyên", true);
     ok("LU-D06: đủ 7 vai trò, mọi quyền phiên Main, phạm vi IPC và điều hướng khớp cấu hình đã duyệt", true);
 
     await auth(page, ADMIN);
