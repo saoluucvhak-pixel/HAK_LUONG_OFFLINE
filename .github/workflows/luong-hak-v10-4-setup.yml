@@ -201,20 +201,35 @@ jobs:
           $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' | Select-Object -First 1).FullName
           $env:HAK_QA_ISSUER_PEM = Join-Path $env:RUNNER_TEMP 'qa-issuer.pem'
           $currentTag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $releases = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 20 --json tagName
+          $releases = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 20 --json tagName,isPrerelease
           if ($LASTEXITCODE -ne 0) { throw 'Could not list previous Windows releases' }
-          $tag = ($releases | ConvertFrom-Json | Where-Object { $_.tagName -ne $currentTag } | Select-Object -First 1).tagName
-          if (-not $tag) { throw 'A different published version is required for the upgrade test' }
-          New-Item -ItemType Directory -Force prev | Out-Null
-          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*Setup*.exe' --dir prev
-          if ($LASTEXITCODE -ne 0) { throw "Could not download the previous installer ($tag)" }
-          $previous = @(Get-ChildItem prev -Filter '*Setup*.exe' -File)
-          if ($previous.Count -ne 1) { throw "Expected exactly one previous installer ($tag)" }
-          $prevArgs = @('--prev', $previous[0].FullName)
+          $available = @($releases | ConvertFrom-Json | Where-Object { $_.tagName -ne $currentTag })
+          $stable = ($available | Where-Object { -not $_.isPrerelease } | Select-Object -First 1).tagName
+          if (-not $stable) { throw 'A previous stable release is required for the upgrade test' }
+          $controlled = ($available | Where-Object { $_.isPrerelease } | Select-Object -First 1).tagName
+          $tags = @($stable)
+          if ($controlled) { $tags += $controlled }
           $testedHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
-          Write-Host "Setup QA: $setup; bản phát hành: $release; bản trước: $($prevArgs -join ' ')"
-          node tests/e2e/installed-setup.cjs --setup $setup @prevArgs
-          if ($LASTEXITCODE -ne 0) { throw "Kiểm bộ cài thật thất bại (exit $LASTEXITCODE)" }
+          foreach ($tag in $tags) {
+            $previousDir = Join-Path prev $tag
+            New-Item -ItemType Directory -Force $previousDir | Out-Null
+            gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*Setup*.exe' --dir $previousDir
+            if ($LASTEXITCODE -ne 0) { throw "Could not download the previous installer ($tag)" }
+            $previous = @(Get-ChildItem $previousDir -Filter '*Setup*.exe' -File)
+            if ($previous.Count -ne 1) { throw "Expected exactly one previous installer ($tag)" }
+            $argsForTest = @('--setup', $setup, '--prev', $previous[0].FullName)
+            if ($tag -eq $stable) { $argsForTest += '--verify-recovery' }
+            Write-Host "Setup QA đối chiếu với bản trước $tag"
+            node tests/e2e/installed-setup.cjs @argsForTest
+            $testExit = $LASTEXITCODE
+            if ($testExit -ne 0) {
+              $diagnostic = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+              if (Test-Path -LiteralPath $diagnostic) {
+                Get-Content -LiteralPath $diagnostic -Encoding Unicode -Tail 12 | Out-Host
+              }
+              throw "Kiểm bộ cài thật thất bại với $tag (exit $testExit)"
+            }
+          }
           $afterHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($afterHash -cne $testedHash) { throw 'Installer changed during acceptance testing' }
           Write-Host "Tested installer SHA-256: $testedHash"

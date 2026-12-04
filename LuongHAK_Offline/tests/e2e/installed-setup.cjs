@@ -223,6 +223,13 @@ async function verifyInstalledData(exe, dir) {
   await closeAll(s.app);
   ok("Sau lần mở/đóng thứ hai: nhật ký tăng (ghi do giao diện vẫn bền)", tblCount(d1.D, "auditlog") > audit1, "trước " + audit1 + ", sau " + tblCount(d1.D, "auditlog"));
 
+  if (argv.includes("--verify-recovery")) {
+    const reset = cp.spawnSync(process.execPath, [path.join(__dirname, "license-reset.cjs"), "--exe", exeA], {
+      stdio: "inherit", windowsHide: true, timeout: 180000
+    });
+    ok("TC-49: HAK V4 đặt lại mật khẩu quản trị công ty trong bản đã cài QA, giữ dữ liệu và từ chối dùng lại", reset.status === 0, reset.error || "exit=" + reset.status);
+  }
+
   const acceptanceDir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-inst-acceptance-"));
   fs.mkdirSync(path.join(acceptanceDir, "downloads"));
   await verifyInstalledData(exeA, acceptanceDir);
