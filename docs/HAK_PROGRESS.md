@@ -108,6 +108,8 @@
 - **Candidate:** `9268504fddc0cd0c522ad7e326f1f184592b6764` (nhánh `qa/luong-2.1.43-acceptance`). CI #844, run `47287173715`, 7/7 job đạt, job ban hành bỏ qua. Artifact `15818983031`, EXE SHA-256 `6e4308e4062c9924e05001e17d553f5f615ab14469c63d49baef170bc7e4289f`.
 - **LU-D07 (nhóm B):** thêm chế độ khôi phục khi giấy phép hết hạn (`main.js`, `main/license/runtime.js`, `ui/license.*`, `app-src/26-dang-nhap-nguoi-dung.js`). Không đăng nhập, không ghi nghiệp vụ, không gia hạn, không đổi đồng hồ. E2E `license-reset-expired.cjs` chạy trong CI; `o04-company-rc2-expired.cjs` chạy với HTML RC2 của FSC tại `a2410113` (run 47290454194).
 - **Windows trên đúng EXE (nhóm A):** run 47290453888 đạt 16/16 core và 5/5 gui. Không dùng bản dựng chẩn đoán.
-- **Chưa đóng:** TC-08 (Repair có kích hoạt chạy trên `9292578`, cần lặp trên EXE cuối), TC-56/TC-66/LU-24/RC-59 (chờ phản hồi HAKA4 production), TC-50 (đề nghị DEFERRED), LC-26 (batch DEFERRED theo LU-D08), LC-40 (Chrome/Edge đạt bởi FSC, phần đối chiếu EXE cuối chờ), RC-60.
-- **Số liệu:** 189 PASS, 9 PARTIAL, 7 N/A, tổng 205. Số liệu 188 và 184 cũ không còn hiệu lực.
+- **Chưa đóng:** TC-56/TC-66/LU-24/RC-59 (chờ phản hồi HAKA4 production), TC-50 (đề nghị DEFERRED), LC-26 (batch DEFERRED theo LU-D08), LC-40 (Chrome/Edge đạt bởi FSC, phần đối chiếu EXE cuối chờ), RC-60.
+- **Số liệu:** 190 PASS, 8 PARTIAL, 7 N/A, tổng 205. Số liệu 188 và 184 cũ không còn hiệu lực.
 - **Phân loại bằng chứng:** QA = khóa thử và runner cô lập; production-mode = EXE phát hành với khóa HAK công khai nhưng dữ liệu giả lập; production thật = chỉ khi có phản hồi HAKA4 thật (chưa có).
+
+- **Cổng phiên bản (cập nhật tiếp):** CI #845 (`workflow_dispatch`, `release_mode=verify`) trên `9268504` đạt, bước kiểm tra phiên bản `success`, job ban hành bỏ qua. Artifact `15821037497`, EXE SHA-256 `2918fec13631f3fd265f9ca8d5a47eda6374c95256d780772018d4e4d3cb35fd`. TC-08 Repair có kích hoạt đạt trên cùng SHA (run 47291500961). Bản dựng chốt để ban hành vẫn phải dựng lại trên `main` và được chủ sở hữu duyệt SHA, run ID, artifact và checksum.
