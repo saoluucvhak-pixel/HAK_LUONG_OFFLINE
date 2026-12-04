@@ -1,0 +1,83 @@
+name: QA production license activation and upgrade (TC-56, TC-66)
+on:
+  push:
+    branches: [claude/lucid-johnson-cbg4sg]
+    paths: ['.github/workflows/qa-production-upgrade.yml', '.github/qa/production-upgrade.json', 'LuongHAK_Offline/tests/e2e/production-upgrade.cjs']
+permissions:
+  actions: read
+  contents: read
+  issues: write
+concurrency:
+  group: qa-production-upgrade
+  cancel-in-progress: false
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Resolve pinned candidate (run, SHA, artifact, EXE digest)
+        id: candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $c = Get-Content -LiteralPath .github/qa/production-upgrade.json -Raw | ConvertFrom-Json
+          if ($c.sha -cnotmatch '^[a-f0-9]{40}$' -or $c.exeSha256 -cnotmatch '^[a-f0-9]{64}$' -or $c.runId -lt 1 -or $c.artifactId -lt 1) { throw 'Invalid candidate pin' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($c.runId)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $c.sha -or $run.conclusion -ne 'success' -or $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml') { throw 'Pinned run is not a successful official build of the pinned SHA' }
+          $a = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($c.artifactId)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $a.expired -or $a.workflow_run.id -ne $run.id) { throw 'Artifact does not belong to the pinned run' }
+          "CANDIDATE_EXE_SHA256=$($c.exeSha256)" >> $env:GITHUB_ENV
+          "CANDIDATE_VERSION=$($c.version)" >> $env:GITHUB_ENV
+          "run=$($c.runId)" >> $env:GITHUB_OUTPUT
+          "artifact=$($c.artifactId)" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact }}
+          run-id: ${{ steps.candidate.outputs.run }}
+          github-token: ${{ github.token }}
+          path: artifacts
+      - name: Download and verify production predecessor (stable 2.1.38)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $stable = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+          if ($stable.tag_name -cne 'v2.1.38' -or $stable.draft -or $stable.prerelease) { throw 'Production predecessor changed; review before testing' }
+          New-Item -ItemType Directory -Path previous | Out-Null
+          gh release download v2.1.38 --repo $env:GITHUB_REPOSITORY --pattern 'TinhLuongHAK-V10.4-Setup-2.1.38.exe' --dir previous
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download stable' }
+          $cand = Get-ChildItem artifacts -Recurse -Filter "TinhLuongHAK-V10.4-Setup-$env:CANDIDATE_VERSION.exe" | Select-Object -First 1
+          $prev = Get-Item previous/TinhLuongHAK-V10.4-Setup-2.1.38.exe
+          $ch = (Get-FileHash $cand.FullName -Algorithm SHA256).Hash; $ph = (Get-FileHash $prev.FullName -Algorithm SHA256).Hash
+          Write-Host "Candidate SHA256=$ch; stable SHA256=$ph"
+          if ($ch -ine $env:CANDIDATE_EXE_SHA256) { throw 'Candidate SHA256 mismatch' }
+          if ($ph -ine '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c') { throw 'Stable SHA256 mismatch' }
+          "CANDIDATE_SETUP=$($cand.FullName)" >> $env:GITHUB_ENV
+          "STABLE_SETUP=$($prev.FullName)" >> $env:GITHUB_ENV
+      - name: Install test dependencies
+        working-directory: LuongHAK_Offline
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
+      - name: Activate stable with the owner-sealed production response, then upgrade to the candidate
+        working-directory: LuongHAK_Offline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAK_WAIT_MINUTES: '150'
+          HAK_RESPONSE_ISSUE: '234'
+        run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --candidate "$env:CANDIDATE_SETUP" --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
+      - name: Upload results (no data, no license material)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-upgrade-results
+          path: |
+            production-upgrade-out/results.json
+            production-upgrade-out/baseline.json
+            production-upgrade-out/request.md
+          if-no-files-found: ignore

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Niêm phong phản hồi HAK</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px}textarea,input{width:100%;box-sizing:border-box;margin:4px 0 12px}textarea{height:90px;font-family:Consolas,monospace}button{padding:8px 16px}#out{height:140px}</style></head>
+<body>
+<h1>Niêm phong phản hồi HAK</h1>
+<p>Công cụ độc lập, chạy hoàn toàn trên trình duyệt của bạn (Web Crypto). Không gửi dữ liệu đi đâu. Không cần khóa riêng hay vault production.
+Chỉ máy thử đã tạo yêu cầu mới giải mã được kết quả. Dán kết quả làm <b>một bình luận</b> vào Issue #234.</p>
+<label>Phiên (từ bình luận yêu cầu)</label><input id="session" autocomplete="off">
+<label>Khóa niêm phong công khai</label><textarea id="pub" spellcheck="false"></textarea>
+<label>Mã phản hồi HAKA4 do License Center cấp</label><textarea id="resp" spellcheck="false"></textarea>
+<label>File .haksetup tương ứng</label><input id="file" type="file" accept=".haksetup">
+<button id="go">Niêm phong</button>
+<p id="err" role="alert" style="color:#b00020"></p>
+<label>Kết quả (dán nguyên văn vào bình luận)</label><textarea id="out" readonly></textarea><button id="copy">Sao chép</button>
+<script>
+"use strict";
+var $=function(i){return document.getElementById(i)};
+function b64u(buf){var b=new Uint8Array(buf),s="";for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function unb64u(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";var r=atob(s),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a}
+$("go").onclick=function(){
+  $("err").textContent="";$("out").value="";
+  var session=$("session").value.trim(),pub=$("pub").value.replace(/\s+/g,""),resp=$("resp").value.replace(/\s+/g,""),f=$("file").files[0];
+  if(!/^[A-Za-z0-9_-]+$/.test(session)||!pub||!/^HAKA4\./.test(resp)||!f){$("err").textContent="Cần đủ phiên, khóa công khai, mã HAKA4. và file .haksetup.";return}
+  if(f.size>32768){$("err").textContent="File quá lớn.";return}
+  var rd=new FileReader();
+  rd.onload=function(){
+    var fileB64=String(rd.result).split(",")[1]||"";
+    crypto.subtle.importKey("spki",unb64u(pub),{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]).then(function(pk){
+      return crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt"]).then(function(ak){
+        var iv=crypto.getRandomValues(new Uint8Array(12)),plain=new TextEncoder().encode(JSON.stringify({response:resp,file:fileB64}));
+        return Promise.all([crypto.subtle.encrypt({name:"AES-GCM",iv:iv},ak,plain),crypto.subtle.exportKey("raw",ak)]).then(function(r){
+          return crypto.subtle.encrypt({name:"RSA-OAEP"},pk,r[1]).then(function(k){
+            var env=JSON.stringify({k:b64u(k),iv:b64u(iv),c:b64u(r[0])});
+            $("out").value="HAKSEAL1."+session+"."+b64u(new TextEncoder().encode(env));
+          });
+        });
+      });
+    }).catch(function(e){$("err").textContent="Không niêm phong được: "+e.message});
+  };
+  rd.readAsDataURL(f);
+};
+$("copy").onclick=function(){$("out").select();document.execCommand("copy")};
+</script></body></html>
