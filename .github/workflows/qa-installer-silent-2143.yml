@@ -1,0 +1,47 @@
+name: Isolate Windows Setup silent launch
+on:
+  push:
+    branches: [qa/installer-silent-2143]
+    paths: ['.github/workflows/qa-installer-silent-2143.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Build QA-policy installer in isolation from the release directory
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
+          npm run dist -- --output-dir=dist-qa
+      - name: Check the first silent install using the same Node launcher
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' -File | Select-Object -First 1).FullName
+          $target = node -e "const fs = require('node:fs'), path = require('node:path'); console.log(path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'hak-inst-')), 'A').replace(/ /g, ''))"
+          $diag = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+          $env:HAK_DIAG_SETUP = $setup
+          $env:HAK_DIAG_TARGET = $target
+          $result = node -e "const r = require('node:child_process').spawnSync(process.env.HAK_DIAG_SETUP, ['/S', '/D=' + process.env.HAK_DIAG_TARGET], { windowsHide: true, timeout: 300000 }); console.log(JSON.stringify({status:r.status, error:r.error?.code, signal:r.signal}));" | ConvertFrom-Json
+          $exe = Join-Path $target 'Tinh Luong HAK.exe'
+          Write-Host "Node launch exited $($result.status); error $($result.error); app present $([IO.File]::Exists($exe))"
+          if (Test-Path -LiteralPath $diag -PathType Leaf) { Get-Content -LiteralPath $diag -Encoding Unicode -Tail 12 }
+          if ($result.status -ne 0 -or -not [IO.File]::Exists($exe)) {
+            $fallback = Start-Process -FilePath $setup -ArgumentList "/S /D=$target" -Wait -PassThru
+            Write-Host "PowerShell Start-Process exited $($fallback.ExitCode); app present $([IO.File]::Exists($exe))"
+            if (Test-Path -LiteralPath $diag -PathType Leaf) { Get-Content -LiteralPath $diag -Encoding Unicode -Tail 12 }
+            throw 'Node launcher failed fresh Setup'
+          }
