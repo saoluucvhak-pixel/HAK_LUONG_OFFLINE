@@ -303,6 +303,8 @@ jobs:
         run: xvfb-run -a node tests/e2e/license.cjs
       - name: Verify admin password recovery by HAK license response (forgotten password, one-time, audit AUTH_RESET_BY_LICENSE)
         run: xvfb-run -a node tests/e2e/license-reset.cjs
+      - name: Verify password recovery while the license is expired (no login, no business access, no renewal)
+        run: xvfb-run -a node tests/e2e/license-reset-expired.cjs
       - name: Verify company information carried in the license (setup, sync on start, locked fields, in-app license update)
         run: xvfb-run -a node tests/e2e/license-company.cjs
       - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)

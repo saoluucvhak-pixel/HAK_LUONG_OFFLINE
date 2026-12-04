@@ -166,7 +166,21 @@
     dbRev++; st.kq = null; st.kqStale = true;
     return true;
   }
+  function expiredRecoveryScreen() {
+    var scr = authCard("Giấy phép đã hết hạn", "Chưa thể đăng nhập hay mở dữ liệu. Chỉ được đặt lại mật khẩu quản trị theo cơ chế HAK; việc này không gia hạn giấy phép. Hãy xin HAK cấp giấy phép mới để tiếp tục làm việc.",
+      [], "Đóng ứng dụng", function () { if (window.hakCompany && window.hakCompany.quitApp) window.hakCompany.quitApp(); },
+      window.hakReset ? [btn("Quên mật khẩu quản trị (HAK phục hồi)…", "ghost", openHakReset)] : []);
+    scr.setAttribute("data-expired-recovery", "1");
+    if (window.hakRecoveryO04 && window.hakRecoveryO04.companyStatus) {
+      window.hakRecoveryO04.companyStatus().then(function (r) {
+        if (!r || !r.enabled || !scr.isConnected) return;
+        scr.querySelector("[data-auth-actions]").appendChild(btn("Quên mật khẩu quản trị công ty (QA)", "ghost", function () { st.authView = "o04-company"; render(); }));
+      }).catch(function () { /* ngoài ngữ cảnh công ty QA */ });
+    }
+    return scr;
+  }
   function loginScreen() {
+    if (window.hakExpiredRecovery && window.hakExpiredRecovery.active()) return expiredRecoveryScreen();
     var scr = authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
       if (store && store.login) {
         var r = store.login(v.u.trim(), v.p);

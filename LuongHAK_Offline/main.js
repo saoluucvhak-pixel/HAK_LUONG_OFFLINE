@@ -94,6 +94,7 @@ const guard = createGuard(__dirname, {
 // Dữ liệu: %APPDATA%\Tinh Luong HAK\data.json — sao lưu trong thư mục backups (xem main/storage.js).
 // Gỡ cài đặt KHÔNG xóa thư mục này (electron-builder: deleteAppDataOnUninstall mặc định false).
 let yearBusy = false;
+let expiredRecovery = false; // LU-D07: giấy phép hết hạn, app chỉ cho đặt lại mật khẩu quản trị
 let fbJob = null; // Full Backup đang chạy (worker)
 let shadow = null; // bản sao bóng SQLite (chỉ nghiệm thu, mặc định tắt)
 let storage = null, exportsDir = null, ocr = null, vault = null, ocrLib = null, restorer = null;
@@ -141,10 +142,13 @@ function registerIpc() {
   const guardedW = (perm, fn) => guarded(perm, wl(fn)); // lệnh GHI: bị chặn trong lúc COMMIT khôi phục
   const guarded = (perm, fn) => async (e, ...a) => { const d = guard.deny(e, perm); return d ? { ok: false, error: d, problems: [d] } : fn(e, ...a); };
   const syncGuard = (e, perm) => guard.deny(e, perm) || "";
+  // LU-D07: bỏ qua riêng kiểm tra giấy phép hết hạn, giữ hàng rào Setup, thư mục dữ liệu và tác vụ nền. Chỉ dùng cho hai kênh đặt lại mật khẩu.
+  const recoveryBusy = () => setupLockError() || dataDirectoryError() || (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ" : "");
   const syncWriteBusy = () => (licenseWriteBlocked() || (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" : ""));
   const inRecovery = () => { try { const ld = storage.load(); return !ld || !ld.ok || !!(storage.needsRecovery && storage.needsRecovery()); } catch (err) { return true; } };
   // V9: phiên do TIẾN TRÌNH CHÍNH tạo sau khi tự kiểm mật khẩu với tài khoản trên đĩa; renderer không gửi được danh sách quyền
-  ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = guard.login(e, name, pw); });
+  ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = expiredRecovery ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị, chưa được đăng nhập." } : guard.login(e, name, pw); });
+  ipcMain.on("license-expired-recovery", (e) => { e.returnValue = guard.trusted(e) && expiredRecovery; });
   ipcMain.on("auth-configure-access", (e, request, baseSig) => {
     const fail = error => ({ ok: false, error });
     try {
@@ -174,16 +178,16 @@ function registerIpc() {
   });
   // Quên mật khẩu quản trị bằng phản hồi cấp phép HAK: kênh IPC riêng (main/license/reset-ipc.js), không qua store-save và không nằm trong danh sách lệnh có quyền.
   require("./main/license/reset-ipc").register({ ipcMain, guard, reset: () => licenseRuntime.reset, storage: () => storage, accessMode: () => readAccessFromDisk().mode,
-    busy: () => syncWriteBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
+    busy: () => recoveryBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
   ipcMain.on("license-info", (e) => { try { e.returnValue = require("./main/license/info").info({ service: licenseRuntime.service, machine: licenseRuntime.machine, displayName: licenseRuntime.displayName }); } catch (err) { e.returnValue = { ok: false }; } });
   const o04Company = require("./main/license/recovery-o04-company");
   o04Company.register({ ipcMain, guard, recovery: o04Company.createForApp({ app, machine: licenseRuntime.machine }),
-    context: activeCompany, store: storage, busy: syncWriteBusy, invalidateUsers: () => { usersCache.sig = null; } });
+    context: activeCompany, store: storage, busy: recoveryBusy, invalidateUsers: () => { usersCache.sig = null; } });
   // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): kênh riêng, cần quyền system.admin (main/license/update-ipc.js)
   require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow(), store: () => licenseRuntime.store });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
   // V10.1: main tự xác minh mã khôi phục Admin, cấp phiên khôi phục ngắn hạn (1 tài khoản, 1 lần ghi) — policy chỉ chấp nhận đặt lại Admin khi có phiên này
-  ipcMain.on("auth-recover", (e, code, name) => { try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
+  ipcMain.on("auth-recover", (e, code, name) => { if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không dùng mã khôi phục cũ." }; return; } try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
   ipcMain.on("auth-state", (e) => { const c = guard.trusted(e) ? guard.current(e) : null; e.returnValue = c ? { ok: true, user: c.user, role: c.role, perms: c.perms } : { ok: false }; });
   // Gia hạn phiên hiện có khi người dùng thao tác; deny vẫn kiểm nguồn, hạn phiên và thu hồi quyền.
   ipcMain.on("auth-activity", (e) => { const error = guard.deny(e); e.returnValue = error ? { ok: false, error } : { ok: true }; });
@@ -1270,7 +1274,8 @@ app.whenReady().then(() => {
   }
 
   licenseRuntime.ensure().then((gate) => {
-    if (!gate.ok) { app.quit(); return; }
+    if (!gate.ok && gate.recoveryOnly) expiredRecovery = true; // LU-D07
+    else if (!gate.ok) { app.quit(); return; }
     const dataError = dataDirectoryError();
     if (dataError) { dialog.showErrorBox("Lỗi hồ sơ công ty", dataError); app.exit(1); return; }
     boot();
