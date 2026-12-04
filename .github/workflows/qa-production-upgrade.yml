@@ -8,7 +8,9 @@ permissions:
   contents: read
   issues: write
 concurrency:
-  group: qa-production-upgrade
+  # Mỗi commit một nhóm: lượt preflight (không cần chủ sở hữu) không bị xếp sau lượt khác đang chờ phản hồi niêm phong 150 phút.
+  # Lượt đầy đủ (ownerGate=true) chỉ do Agent trưởng bật bằng đúng một commit, nên không có hai lượt hỏi chủ sở hữu cùng lúc.
+  group: qa-production-upgrade-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   upgrade:
