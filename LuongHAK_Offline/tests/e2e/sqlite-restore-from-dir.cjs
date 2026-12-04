@@ -84,6 +84,6 @@ const breakStore = (D) => { const f = path.join(D, "data.sqlite"); fs.truncateSy
   });
   ok("TC-68: nhật ký không hợp lệ chặn lưu toàn phần và delta", /Nhật ký khôi phục không hợp lệ/.test(blocked.full) && /Nhật ký khôi phục không hợp lệ/.test(blocked.delta));
   ok("TC-68: giữ nguyên SQLite, nhật ký và staging", blocked.unchanged && fs.readFileSync(journal, "utf8") === "{" && fs.readFileSync(evidence, "utf8") === "staging evidence");
-  await app.close();
+  app.process().kill(); // Hồ sơ bị khóa ghi không đi qua luồng tự lưu khi đóng.
   const pass = results.filter(Boolean).length; console.log("SQLite-restore-from-dir E2E: " + pass + "/" + results.length + " đạt"); process.exit(pass === results.length ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });
