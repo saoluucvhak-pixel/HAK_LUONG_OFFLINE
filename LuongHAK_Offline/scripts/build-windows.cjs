@@ -77,9 +77,18 @@ async function main(args) {
 
   const makePackage = NsisTarget.prototype.buildAppPackage;
   const makeInstaller = NsisTarget.prototype.computeScriptAndSignUninstaller;
-  NsisTarget.prototype.buildAppPackage = async function (root, ...options) {
+  NsisTarget.prototype.buildAppPackage = async function (root, arch, elevate, fileNameSuffix) {
+    // NSIS normally injects this binary after archiving. Include the signed
+    // bytes in the payload manifest by staging it before the archive is built.
+    const elevateSource = elevate && await elevate.resolve(this);
+    if (elevateSource) {
+      const target = path.join(root, "resources", "elevate.exe");
+      await fs.copyFile(elevateSource, target);
+      const { signAndEditExecutable, signExecutable } = this.packager.platformSpecificBuildOptions;
+      if (signAndEditExecutable !== false && signExecutable !== false) await this.packager.signIf(target);
+    }
     this.hakPayloadSha256 = await makeManifest(root);
-    return makePackage.call(this, root, ...options);
+    return makePackage.call(this, root, arch, null, fileNameSuffix);
   };
   NsisTarget.prototype.computeScriptAndSignUninstaller = async function (...options) {
     const result = await makeInstaller.apply(this, options);
