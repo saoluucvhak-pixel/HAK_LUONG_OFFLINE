@@ -36,3 +36,14 @@ Ghi **Đạt / Không đạt / Không áp dụng** và ghi chú (chụp màn hì
 **Người thử ký:** ____________   **Người duyệt (chủ):** ____________
 
 Lỗi phát hiện: ghi số bước, bản cài, ảnh chụp, và trích đoạn log liên quan nếu có. Che tên, mã nhân viên, số tài khoản và đường dẫn cá nhân trước khi gửi.
+
+## Phụ lục Setup 2.1.43, checkpoint fea96c5
+
+Ứng viên QA trong PR nháp #237. Ghi riêng kết quả từ Windows Runner và từ máy Windows thử dùng giấy phép thật. Stable công bố gần nhất là 2.1.38. Bản 2.1.41 là prerelease. [CI tích hợp](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233788486) · [Windows GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233793517) · [Windows stress](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233913711)
+
+| Hạng mục | Bằng chứng hiện có | Cần để chốt |
+|---|---|---|
+| Stage và khôi phục tự động | Windows kiểm journal qua staging, trước/sau đổi tên thư mục, hoàn nguyên metadata và commit. | Xác nhận ngắt và thử lại bằng bộ cài đầy đủ. [Fixture](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233560262/job/144706635924) |
+| Setup và app chạy đồng thời | Với bộ dựng kiểm thử trước, Setup từ chối khi stable đang ghi SQLite, giữ tiến trình và tệp chương trình. | Kiểm hai thứ tự, hai Setup, hai APP, WAL và kiểm tra đúng EXE tích hợp. [Chẩn đoán APP mở trước](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233135695) |
+| Ổ dữ liệu ngoài | Windows VHD kiểm chọn vị trí qua giao diện, tháo/gắn lại và giữ đúng dữ liệu. | Luồng máy vật lý chỉ cần khi có yêu cầu ngoài phạm vi VHD hoặc cấu hình ổ khác. [TC-18](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894) |
+| TC-56 và cài nâng cấp production | Đã xác định bản trước từ Releases. Máy thử còn hoạt động theo xác nhận chủ sở hữu. | Đối chiếu yêu cầu HAK4 đang chờ, nhận phản hồi hợp lệ qua quy trình cấp phép hiện hành, sau đó so trước/sau giấy phép, tài khoản, kỳ chốt, chứng từ, nhân sự, thuế, BHXH và backup. |

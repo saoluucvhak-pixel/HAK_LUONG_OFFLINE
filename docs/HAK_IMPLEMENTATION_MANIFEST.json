@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
+    "headSha": "fea96c51ef4ac749d9a7899d05f718b8386c6e30",
     "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
     "targetVersion": "2.1.43"
@@ -307,6 +307,16 @@
         "sha": "a9db98e006fba3685de8ae181af416058b77267c",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894",
         "status": "TC-18 source-run Electron Windows VHD PASS; data path product change at 3b6ab21"
+      },
+      {
+        "sha": "fea96c51ef4ac749d9a7899d05f718b8386c6e30",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233788486",
+        "status": "Integrated verify run; version gate, consolidation and inherited-quality verified; see run for final result"
+      },
+      {
+        "sha": "718f59b3972d3532e1fa9e27fd7f923dd92a1de7",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233560262/job/144706635924",
+        "status": "Windows helper journal fixture PASS; not a full Setup interruption test"
       }
     ],
     "artifacts": [
@@ -323,7 +333,7 @@
     "blockers": [
       "Automatic Windows rollback after interrupted extraction and Setup/APP fence",
       "External dataDir identity and Windows detach/reattach",
-      "RC2 Company Admin E2E and recovery-journal coverage in QA",
+      "Exact integrated installer and independent final acceptance",
       "Live TC-56 and production predecessor upgrade",
       "Final independent acceptance and release authorization"
     ],
@@ -374,7 +384,7 @@
     "G1": "DONE",
     "G2": "PARTIAL",
     "G3": "PARTIAL",
-    "G4": "PASS_CHECKPOINT_822",
+    "G4": "VERIFY_IN_PROGRESS_ON_INTEGRATED_SHA",
     "G5": "BLOCKED_TECHNICAL_AND_RELEASE_APPROVAL"
   }
 }
