@@ -100,9 +100,9 @@ function Await-SetupMarker($p) {
   throw 'Setup never showed a wizard with its guard present'
 }
 
-function Probe-StartupAfterSetup {
+function Probe-StartupAfterSetup([string]$label = 'after-setup') {
   $before = Hash $database
-  $output = Join-Path $OutDir 'sqlite-selftest-after-setup.json'
+  $output = Join-Path $OutDir "sqlite-selftest-$label.json"
   $saved = $env:HAK_SQLITE_SELFTEST
   try {
     $env:HAK_SQLITE_SELFTEST = $output
@@ -111,7 +111,7 @@ function Probe-StartupAfterSetup {
     $env:HAK_SQLITE_SELFTEST = $saved
   }
   try {
-    Check ($proc.WaitForExit(15000) -and $proc.ExitCode -eq 0) 'Installed candidate did not recover startup after Setup released the fence'
+    Check ($proc.WaitForExit(15000) -and $proc.ExitCode -eq 0) 'Installed app did not recover startup after Setup released the fence'
     $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
     Check ($result.ok -and $result.packaged) 'Packaged app did not reach its clean SQLite self-test after releasing the fence'
     Check ((Hash $database) -eq $before) 'SQLite profile changed during the separate packaged self-test'
@@ -121,9 +121,9 @@ function Probe-StartupAfterSetup {
   }
 }
 
-function Probe-Abort([string]$mode) {
-  $beforeAsar = Hash $asar
-  $beforeDb = Hash $database
+function Probe-Abort([string]$mode, [string]$expectedAsar, [string]$expectedDb) {
+  $beforeAsar = if ($expectedAsar) { $expectedAsar } else { Hash $asar }
+  $beforeDb = if ($expectedDb) { $expectedDb } else { Hash $database }
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$installDir" -PassThru
   try {
     Await-SetupMarker $p
@@ -429,12 +429,13 @@ if ($Transactional) {
       Check ((Hash (Join-Path $interrupted.backup 'resources\app.asar')) -eq $beforeProgram) 'Previous app payload not preserved in cutover backup'
       Check ((Hash $database) -eq $beforeDb) 'Cutover changed the SQLite profile'
       Check (-not (Setup-MutexPresent)) 'Setup mutex survived the killed process'
-      Probe-Abort 'cancel' | Out-Host
+      Probe-Abort 'cancel' $beforeProgram $beforeDb | Out-Host
       Check ((Hash $asar) -eq $beforeProgram -and (Hash $database) -eq $beforeDb) 'Restarted Setup failed to restore previous payload and SQLite'
       Check ((Setup-Registration) -eq $beforeRegistration) 'Restarted Setup failed to restore shortcuts and uninstall registration'
       Check ((-not (Test-Path -LiteralPath $journal)) -and (-not (Test-Path -LiteralPath $interrupted.stage)) -and
         (-not (Test-Path -LiteralPath $interrupted.backup))) 'Automatic rollback did not clear its interrupted journal and temporary directories'
-      'Interrupted cutover recovered prior program, SQLite, shortcuts and uninstall metadata on the next Setup start'
+      Probe-StartupAfterSetup 'after-automatic-rollback' | Out-Host
+      'Interrupted cutover recovered a runnable prior program, SQLite, shortcuts and uninstall metadata on the next Setup start'
     } finally {
       if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(3000) }
     }
