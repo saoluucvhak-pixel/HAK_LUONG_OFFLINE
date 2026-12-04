@@ -30,6 +30,22 @@ test("U-DUR-01 (kịch bản 1) kill -9 NGAY SAU commit SQLite, trước mọi p
   const s2 = createSqliteStorage(dir, opts); assert.equal(JSON.parse(s2.load().text).nhanvien.filter((x) => x["Mã NV"] === "SAU-COMMIT").length, 1); s2.close();
 });
 
+test("U-DUR-07 (TC-64) kill -9 GIỮA giao dịch, sau khi đã ghi mọi bảng nhưng TRƯỚC COMMIT: all-or-nothing — không có dòng nào của giao dịch dở, kỳ lương đã chốt/tài khoản/nhật ký nguyên vẹn, integrity_check ok, ghi tiếp được", () => {
+  const { baseline } = require("../fixtures/production-baseline.js");
+  const dir = tmp(), d = JSON.parse(JSON.stringify(baseline())); d.nguoidung = [{ id: "ADMIN", tenDangNhap: "admin", vaiTro: "admin", hash: "h", salt: "s", iter: 1 }]; d.auditlog = [{ luc: "2026-10-02T00:00:00.000Z", nguoi: "ketoan", thaoTac: "Chốt kỳ lương", chiTiet: "2026-09" }]; seed(dir, d);
+  const s0 = createSqliteStorage(dir, opts), before = JSON.parse(s0.load().text); s0.close();
+  const r = run("precommit-die", dir); assert.ok(killed(r), "tiến trình con phải chết đột ngột. " + r.stdout + r.stderr.slice(0, 200)); assert.match(r.stdout, /BEFORE-COMMIT/); assert.doesNotMatch(r.stdout, /SAVED|ERROR/);
+  const s = createSqliteStorage(dir, opts), ld = s.load(); assert.equal(ld.ok, true, JSON.stringify(ld).slice(0, 200));
+  const got = JSON.parse(ld.text);
+  assert.equal(got.nhanvien.filter((x) => x["Mã NV"] === "TRUOC-COMMIT").length, 0, "giao dịch dở không được để lại nhân viên");
+  assert.ok(!got.tiencom.some((x) => x["Số suất cơm"] === 9) && !got.psluong.some((x) => x["Số chứng từ"] === "PS-CHET") && !got.auditlog.some((x) => x.thaoTac === "GHI-DANG-DO"), "không có nửa giao dịch ở bất kỳ bảng nào");
+  Object.keys(before).forEach((t) => assert.deepEqual(got[t], before[t], "bảng đổi sau crash trước COMMIT: " + t));
+  got.kyluong.forEach((k) => assert.equal(CLS.verify(k), "ok")); assert.equal(got.kyluong.length, 2, "kỳ lương đã chốt không mất");
+  const db = store.open(path.join(dir, "data.sqlite"), { readonly: true }); try { assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok"); } finally { db.close(); }
+  got.nhanvien.push({ "Mã NV": "GHI-TIEP", "Họ và tên": "Ghi tiếp sau phục hồi" }); assert.equal(s.save(JSON.stringify(got)), true); s.close();
+  const s2 = createSqliteStorage(dir, opts); assert.equal(JSON.parse(s2.load().text).nhanvien.filter((x) => x["Mã NV"] === "GHI-TIEP").length, 1); s2.close();
+});
+
 test("U-DUR-02 (kịch bản 2) kill -9 giữa chốt kỳ liên tục (6 lần, thời điểm kill khác nhau): kỳ chốt trọn (checksum ok + nhật ký + trạng thái đủ cặp) hoặc chưa chốt; kỳ chốt trước đó không đổi một byte", { timeout: 240000 }, async () => {
   const dir = tmp(), d = base(); const pre = CLS.buildSnapshot(d, "2026-09", { bangluong: [{ "Mã NV": "NV001", "Họ và tên": "A", "Thực lĩnh": 100, "Tổng thu nhập": 100 }], bhxh: [], tncn: [], canhbao: [] }, []); CLS.close(d, pre); seed(dir, d);
   const preJson = JSON.stringify(pre); let start = 1;

@@ -11,10 +11,20 @@ if (process.env.HAK_SIM_CKPT === "1") { // MÔ PHỎNG phương án C (issue #91
   const store = require("../../main/sqlite-store.js"), realTx = store.tx;
   store.tx = (db, fn) => { const r = realTx(db, fn); db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); return r; };
 }
+if (mode === "precommit-die") { // TC-64: giao dịch ĐÃ ghi xong mọi bảng nhưng bị kill -9 TRƯỚC lệnh COMMIT (chết giữa giao dịch)
+  const store = require("../../main/sqlite-store.js"), realTx = store.tx;
+  store.tx = (db, fn) => realTx(db, () => { const r = fn(); console.log("BEFORE-COMMIT"); process.kill(process.pid, "SIGKILL"); return r; });
+}
 const s = createSqliteStorage(dir, { exportDelayMs: 60000, exportSync: false });
 const ld = s.load(); if (!ld.ok) { console.log("ERROR " + ld.error); process.exit(3); }
 const d = ld.text ? JSON.parse(ld.text) : {};
-if (mode === "commit-die") {
+if (mode === "precommit-die") {
+  d.nhanvien = (d.nhanvien || []).concat([{ "Mã NV": "TRUOC-COMMIT", "Họ và tên": "Ghi rồi chết trước COMMIT" }]);
+  d.tiencom = (d.tiencom || []).concat([{ "Ngày": "2026-10-20", "Mã NV": "A", "Số suất cơm": 9 }]);
+  d.psluong = (d.psluong || []).concat([{ "Ngày hạch toán": "2026-10-20", "Số chứng từ": "PS-CHET", "Mã NV": "A", "Thưởng": 999999 }]);
+  d.auditlog = (d.auditlog || []).concat([{ luc: "2026-10-20T00:00:00.000Z", nguoi: "kiem-thu", thaoTac: "GHI-DANG-DO", chiTiet: "không được tồn tại" }]);
+  console.log("SAVING"); const r = s.save(JSON.stringify(d)); console.log("ERROR " + r); process.exit(3);
+} else if (mode === "commit-die") {
   d.nhanvien = (d.nhanvien || []).concat([{ "Mã NV": "SAU-COMMIT", "Họ và tên": "Lưu rồi chết" }]);
   console.log("SAVING");
   const r = s.save(JSON.stringify(d));
