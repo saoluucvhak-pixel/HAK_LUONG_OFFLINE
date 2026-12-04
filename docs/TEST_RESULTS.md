@@ -343,3 +343,9 @@ Nhận xét: "Dựng DS lương" tăng theo bình phương (PERF-01) — xử l�
 - Candidate `ae463321ba535057ec2f6e85d51cb263e53e5b88` polls fresh visible windows of installed processes and requires both activation and HAK identity within the existing bounded wait.
 - [GUI #42](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259) completed SUCCESS on this candidate. GUI regression closed for QA scope only.
 - [CI #855](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261) four groups PASS, two Electron groups pending at this checkpoint. G4/G5 not closed; production recovery scope and approved exceptions unchanged.
+
+
+### Production harness — mở rộng fixture (chưa chạy)
+- `e402fda`: giữ chấm công và sản lượng; fail nếu baseline rỗng.
+- `4ecf54d`: thêm chứng từ thưởng và tạm ứng, yêu cầu cả bốn bảng có dữ liệu. So sánh snapshot hiện hữu kiểm tra bảo toàn các bảng qua upgrade/repair/rollback.
+- Chưa có bằng chứng chạy production mới; kỳ lương chốt, tiền cơm và reset hợp lệ trước/sau nâng cấp còn mở. Không nâng TC-56/RC-59 lên PASS. Candidate app không thay đổi.
