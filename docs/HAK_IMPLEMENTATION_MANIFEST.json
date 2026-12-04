@@ -1,16 +1,18 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "ACCEPTANCE_IN_PROGRESS",
+  "status": "ACCEPTANCE_READY_FOR_KCS_AND_OWNER_REVIEW",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "fea96c51ef4ac749d9a7899d05f718b8386c6e30",
+    "headSha": "b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8",
     "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
-    "targetVersion": "2.1.43"
+    "targetVersion": "2.1.43",
+    "candidateBranch": "qa/luong-2.1.43-acceptance",
+    "docsBranch": "feat/ux01-v33-acceptance"
   },
   "permissions": {
     "commit": true,
@@ -126,7 +128,18 @@
       ".github/workflows/luong-hak-v10-4-setup.yml",
       ".github/workflows/luong-hak-setup-gui-probe.yml"
     ],
-    "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required"
+    "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required",
+    "candidate": {
+      "sha": "b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8",
+      "ci": {
+        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305283701",
+        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305313737",
+        "versionGate": "success"
+      },
+      "artifactId": 15827068080,
+      "exeSha256": "d72a9dedbb020378458160115039b61956f18595c5134962133c93ceb318161a",
+      "note": "Mốc kiểm định trên nhánh QA. EXE ban hành phải được dựng lại trên main và được chủ sở hữu duyệt SHA, run, artifact, checksum."
+    }
   },
   "business": {
     "invariants": [
@@ -287,6 +300,18 @@
         "scope": "FSC RC2 QA; LC-33 in Chrome and Edge on Windows",
         "status": "2/2 jobs PASS; includes legacy ledger and CSV projection",
         "run": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47271331261"
+      },
+      {
+        "sha": "b3ee256",
+        "scope": "Windows suite on exact EXE; TC-08 repair; RC2 incl. expired license; packaged Windows recovery; production activation and upgrade from activated 2.1.41",
+        "status": "21 PASS 0 FAIL; 1 PASS; 9 PASS; 4 PASS; production run 22 of 23 steps PASS (read-backup test bug stopped repair/rollback)",
+        "runs": [
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145554",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145561",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145506",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305313737",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145482"
+        ]
       }
     ],
     "ciRuns": [
@@ -425,9 +450,23 @@
   "gateStatus": {
     "G0": "DONE",
     "G1": "DONE",
-    "G2": "PARTIAL",
-    "G3": "PARTIAL",
-    "G4": "VERIFY_IN_PROGRESS_ON_INTEGRATED_SHA",
-    "G5": "BLOCKED_TECHNICAL_AND_RELEASE_APPROVAL"
-  }
+    "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
+    "G3": "PARTIAL_REPAIR_ROLLBACK_ON_PRODUCTION_ACTIVATED_NOT_RUN",
+    "G4": "DONE_ON_b3ee256_CI_849_VERSION_GATE_PASS",
+    "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
+  },
+  "approvedExceptions": [
+    {
+      "id": "TC-50",
+      "scope": "Recovery Install Admin production dựa HAKR1/HAKRA1",
+      "basis": "LU-D03, LU-D07; Issue #234 comments 7403524905, 7403705777",
+      "status": "DEFERRED"
+    },
+    {
+      "id": "LC-26",
+      "scope": "batch P2",
+      "basis": "LU-D08",
+      "status": "DEFERRED"
+    }
+  ]
 }

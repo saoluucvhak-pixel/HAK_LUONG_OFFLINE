@@ -67,3 +67,11 @@ Lệnh chung trong nhật ký CI là `node --test "tests/unit/*.test.js" "tests/
 
 - Bản dựng Windows kiểm định riêng từ `c69258f` cài/gỡ EXE policy production, hiển thị đúng HAK V4 và từ chối chữ ký thử. Bản QA nâng cấp từ stable 2.1.38 đạt 36/36, gồm TC-49. Nhánh từ prerelease 2.1.41 đạt 35/35. Dữ liệu là fixture và phần mở nghiệp vụ dùng khóa thử. [Windows E2E](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272081100/job/144836838272)
 - Electron trên `0ab1631` đạt 300/300, gồm chốt lại và bảo toàn kỳ đã chốt theo LU-D02, ma trận quyền 7 vai trò tại Main, IPC và giao diện theo LU-D06. Luồng RC2 Company Admin và Install Admin cùng issuer FSC `52c713c` đạt lại với khóa thử. [Mã Lương](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/0ab16310d462b27a77922ce8a3a31251ef3d5db9) · [Hồ sơ FSC](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/125#issuecomment-7402122365)
+
+## Cập nhật 04/12/2026 — candidate `b3ee256`
+
+- **CI:** [#848](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305283701) 7/7 job; [#849](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305313737) (`verify`) 7/7 và cổng phiên bản đạt. Unit/integration/regression 1.775/1.775 trên cùng cây mã. EXE `d72a9ded…161a`, artifact `15827068080`.
+- **Ma trận:** 194 PASS, 2 DEFERRED (TC-50, LC-26: ngoại lệ chủ sở hữu duyệt), 2 PARTIAL (TC-64, RC-59), 7 N/A trên 205 tiêu chí.
+- **LU-D07 / Recovery khi hết hạn:** chế độ chỉ đặt lại mật khẩu; không đăng nhập, không phiên cục bộ, không đọc/ghi/khôi phục dữ liệu; kiểm bằng E2E nguồn, kho hỏng, chế độ direct, Company Admin RC2 và bản đóng gói Windows (QA).
+- **Production:** kích hoạt bằng HAKA4 thật và nâng cấp từ bản đã kích hoạt lên EXE cuối đạt ([run 47309145482](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145482)): giấy phép giữ nguyên byte, dữ liệu, tài khoản (cả hash) và nhật ký cũ giữ nguyên, SQLite `integrity_check` ok.
+- **Giới hạn còn lại:** Repair/rollback khi đã kích hoạt production chưa chạy; Recovery trước/sau nâng cấp trên bản production chưa kiểm (RC-59); ca ngắt giữa giao dịch SQLite (TC-64); siêu dữ liệu sao lưu còn đọc được trước đăng nhập khi hết hạn và kho hỏng; kênh nhận HAKSEAL1 chưa lọc tác giả bình luận (QA, không ảnh hưởng bản phát hành).

@@ -1,0 +1,19 @@
+{
+  "status": "CANDIDATE_NOT_FOR_RELEASE",
+  "version": "2.1.43",
+  "commit": "b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8",
+  "branch": "qa/luong-2.1.43-acceptance",
+  "ciRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305313737",
+  "ciRunId": 47305313737,
+  "ciRunNumber": 849,
+  "artifactId": 15827068080,
+  "artifactName": "HAK-LUONG-V10.4-Windows-Setup-849",
+  "installer": "TinhLuongHAK-V10.4-Setup-2.1.43.exe",
+  "installerSha256": "d72a9dedbb020378458160115039b61956f18595c5134962133c93ceb318161a",
+  "versionGate": "success",
+  "productId": "com.hakgroup.luongoffline",
+  "appId": "com.hakgroup.luongoffline",
+  "publicKey": "HAK production (không đổi)",
+  "hakr1Production": "OFF",
+  "note": "BUILD_INFO chính thức phải tạo từ bản dựng trên main sau khi được duyệt."
+}
