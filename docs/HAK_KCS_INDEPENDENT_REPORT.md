@@ -33,7 +33,7 @@
 2. **Tranh chấp khóa Recovery `o04.lock` bảo vệ PID còn sống (`main/license/recovery-o04.js`):**
    - `isPidAlive(pid)` kiểm tra PID đang giữ `o04.lock`: không thu hồi khóa nếu tiến trình sở hữu vẫn sống, kể cả khi quá `30` giây (`LOCK_STALE_MS`); chỉ thu hồi khi PID đã chết hoặc PID không hợp lệ quá `30` giây.
 3. **`installationId` nguyên tử & fail-closed khi hỏng (`main/license/recovery-o04.js`):**
-   - `getInstallationId()` dùng cờ `wx` (exclusive create) chống race condition khi hai tiến trình cùng khởi tạo và từ chối fail-closed nếu file `installation-id` hiện có bị hỏng (`!/`[A-Za-z0-9_-]{16,64}$/`).
+   - `getInstallationId()` dùng cờ `wx` (exclusive create) chống race condition khi hai tiến trình cùng khởi tạo và từ chối fail-closed nếu file `installation-id` hiện có bị hỏng (`!/^[A-Za-z0-9_-]{16,64}$/`).
 4. **Recovery Journal, Clock Monotonic & Replay (`tests/unit/recovery-o04.test.js`):**
    - Bổ sung kiểm thử fault injection & tranh chấp khóa (`3/3 PASS` trong `recovery-o04.test.js`), xác nhận không mất dữ liệu, không phát lại phản hồi, không đổi mật khẩu sai phạm vi.
 
