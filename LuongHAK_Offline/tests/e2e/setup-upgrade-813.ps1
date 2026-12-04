@@ -339,6 +339,54 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
   'Pinned candidate uninstalled and reinstalled; SQLite unchanged'
 }
 
+Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
+  $before = Hash $database
+  $installed = Setup-Registration | ConvertFrom-Json
+  Check ($installed.registry.Count -gt 0) 'Expected an uninstall registration before GUI removal'
+  $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
+  Check ($null -ne $uninstaller) 'Installed GUI uninstaller is absent'
+  # Use the runner's installed NSIS executable without its temporary self-copy so
+  # the Win32 GUI probe can follow the same PID through the uninstall wizard.
+  $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList "_?=$installDir" -PassThru
+  $sawRemove = $false
+  $deadline = (Get-Date).AddMinutes(2)
+  try {
+    while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+      $button = Controls $p.Id | Where-Object {
+        $_.Cls -eq 'Button' -and $_.On -and $_.Id -eq 1
+      } | Select-Object -First 1
+      if ($button) {
+        if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove)' -and -not $sawRemove) {
+          $sawRemove = $true
+          Dump $p.Id 'TC-30-gui-uninstall-controls'
+          Shot 'TC-30-gui-uninstall-confirm'
+        }
+        if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove|Next|Tiếp|Finish|Hoàn|Close|Đóng)') {
+          Click $button
+        }
+      }
+      Start-Sleep -Milliseconds 500
+    }
+    if (-not $p.HasExited) {
+      Dump $p.Id 'TC-30-gui-uninstall-timeout-controls'
+      Shot 'TC-30-gui-uninstall-timeout'
+    }
+    Check ($p.HasExited -and $p.ExitCode -eq 0 -and $sawRemove) 'GUI removal did not complete through the visible Uninstall button'
+  } finally {
+    if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(3000) }
+  }
+  Check (-not (Test-Path -LiteralPath $appExe)) 'GUI removal left the application executable'
+  $removed = Setup-Registration | ConvertFrom-Json
+  Check ($removed.registry.Count -eq 0) 'GUI removal left an uninstall registration'
+  Check ((Hash $database) -eq $before) 'GUI removal changed SQLite'
+  # A direct _?= probe can leave the executable that Windows was running.
+  Remove-Item -LiteralPath $uninstaller.FullName -Force -ErrorAction SilentlyContinue
+  Run-Setup 'TC-30-gui-reinstall-after-removal' $installDir '' 'new' | Out-Host
+  Check ((InstalledVersion) -match $candidateVersionPattern) "GUI reinstall did not restore candidate $CandidateVersion"
+  Check ((Hash $database) -eq $before) 'GUI reinstall changed SQLite before production activation'
+  'Used the visible Uninstall button and fresh-install wizard; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
+}
+
 if ($VerifyLaunchBlocked) {
   Case 'TC-64-Installed-candidate-start-during-Setup' { Probe-Abort 'launch-app' }
   Case 'TC-64-Candidate-starts-after-Setup-fence-released' { Probe-StartupAfterSetup }
