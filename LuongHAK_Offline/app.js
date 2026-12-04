@@ -8337,7 +8337,7 @@
       // Chưa đăng nhập: không hiện menu, không hiện dữ liệu nào
       $("#nav").innerHTML = ""; var t0 = $("#top"); t0.innerHTML = ""; t0.appendChild(h("h2", { text: C.accessMode.mode(db) === "setup" ? "Thiết lập ban đầu" : "Đăng nhập" }));
       var m0 = $("#main"); m0.innerHTML = "";
-      m0.appendChild(C.accessMode.mode(db) === "setup" ? setupAdminScreen() : st.authView === "recover" ? recoverAdminScreen() : st.authView === "hak-reset" && st.hakResetReq ? hakResetScreen() : st.authView === "o04-company" ? companyRecoveryQaScreen() : loginScreen());
+      m0.appendChild(C.accessMode.mode(db) === "setup" && !(window.hakExpiredRecovery && window.hakExpiredRecovery.active()) ? setupAdminScreen() : st.authView === "recover" ? recoverAdminScreen() : st.authView === "hak-reset" && st.hakResetReq ? hakResetScreen() : st.authView === "o04-company" ? companyRecoveryQaScreen() : loginScreen());
       sideFoot(""); return;
     }
     if (!readOnly && can("input.edit")) C.inputReview.initialize(db);

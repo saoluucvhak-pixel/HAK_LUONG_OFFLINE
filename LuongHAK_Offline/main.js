@@ -86,7 +86,7 @@ function readAccessFromDisk() {
 const guard = createGuard(__dirname, {
   lockoutFile: path.join(activeDataDir, "lockout.json"),
   readUsers: () => readAccessFromDisk().users, readRecovery: () => readAccessFromDisk().recovery,
-  localUser: () => readAccessFromDisk().mode === "direct" ? accessMode.LOCAL_USER : null,
+  localUser: () => (!expiredRecovery && readAccessFromDisk().mode === "direct") ? accessMode.LOCAL_USER : null, // hết hạn: không còn phiên cục bộ (LU-D07)
   rolePerms: (role) => (PERMCORE.ROLES[role] ? PERMCORE.ROLES[role].perms.slice() : []),
   verify: (pw, u) => passwordKdf.verifyPassword(pw, u)
 });
@@ -201,7 +201,7 @@ function registerIpc() {
         const doc = JSON.parse(ld.text);
         const mode = accessMode.mode(doc);
         const sess = guard.trusted(e) ? guard.current(e) : null;
-        if (mode !== "direct" && mode !== "setup") {
+        if ((mode !== "direct" && mode !== "setup") || expiredRecovery) {
           const filtered = readIsolation.filterDocForSession(doc, sess);
           e.returnValue = Object.assign({}, ld, { text: JSON.stringify(filtered) });
           return;
@@ -341,6 +341,8 @@ function registerIpc() {
 
   ipcMain.on("store-save", (e, text, baseSig, opts) => {
     try {
+      const licenseError = licenseWriteBlocked();
+      if (licenseError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: licenseError, licenseBlocked: true } : licenseError; return; }
       const dataError = dataDirectoryError();
       if (dataError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: dataError } : dataError; return; }
       if (typeof text === "object" && text !== null && (text.table || text.tables || text.action || text.mutations)) {
@@ -379,6 +381,8 @@ function registerIpc() {
     } catch (err) { e.returnValue = (opts && opts.structured) ? { ok: false, error: "Lỗi kiểm tra quyền ghi: " + String(err && err.message || err) } : "Lỗi kiểm tra quyền ghi: " + String(err && err.message || err); }
   });
   ipcMain.on("store-save-delta", (e, payload, baseSig) => {
+    const licenseError = licenseWriteBlocked();
+    if (licenseError) { e.returnValue = { ok: false, error: licenseError, licenseBlocked: true }; return; }
     e.returnValue = handleDeltaSave(payload, baseSig, e, { structured: true });
   });
   // store-info / store-has-data-file: màn khởi động & màn khôi phục cần đọc trước khi đăng nhập
@@ -393,6 +397,7 @@ function registerIpc() {
   ipcMain.on("store-snapshot-status", (e) => { try { e.returnValue = storage.snapshotStatus ? storage.snapshotStatus() : null; } catch (err) { e.returnValue = { lastError: String(err && err.message || err), history: [] }; } }); // quy trình sao lưu SQLite: bản chụp mới nhất, lịch sử, lỗi gần nhất
   ipcMain.on("store-snapshot-info", (e) => { try { e.returnValue = storage.snapshotInfo ? storage.snapshotInfo() : { exists: false, ok: false, error: "Chế độ lưu này không có bản chụp SQLite." }; } catch (err) { e.returnValue = { exists: false, ok: false, error: String(err.message || err) }; } });
   ipcMain.on("store-restore-snapshot", (e) => {
+    if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
       if (yearBusy || fbJob || (restorer && restorer.busy())) { e.returnValue = { ok: false, error: "Đang có thao tác dữ liệu khác; vui lòng chờ" }; return; }
       if (!storage.restoreFromSnapshot || !storage.needsRecovery()) { e.returnValue = { ok: false, error: "Chỉ khôi phục từ bản chụp khi kho dữ liệu không mở được." }; return; }
@@ -401,6 +406,7 @@ function registerIpc() {
   });
   // 002b: khôi phục từ bản chụp SQLite nằm TRONG gói Full Backup — cùng điều kiện như store-restore-snapshot (chỉ khi kho không mở được, màn hình khôi phục chưa đăng nhập). Gói mã hóa (.hakenc) chưa hỗ trợ ở đây.
   ipcMain.on("store-restore-package-snapshot", (e) => {
+    if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
       if (yearBusy || fbJob || (restorer && restorer.busy())) { e.returnValue = { ok: false, error: "Đang có thao tác dữ liệu khác; vui lòng chờ" }; return; }
       if (!storage.restoreFromPackage || !storage.needsRecovery()) { e.returnValue = { ok: false, error: "Chỉ khôi phục từ bản chụp khi kho dữ liệu không mở được." }; return; }
@@ -416,13 +422,14 @@ function registerIpc() {
   ipcMain.on("store-inspect-candidate", (e, id) => { try { e.returnValue = storage.inspectCandidate ? storage.inspectCandidate(String(id)) : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
   ipcMain.on("store-find-best-candidate", (e) => { try { e.returnValue = storage.findBestCandidate ? storage.findBestCandidate() : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
   ipcMain.on("store-restore-candidate", (e, id) => {
+    if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
       if (yearBusy || fbJob || (restorer && restorer.busy())) { e.returnValue = { ok: false, error: "Đang có thao tác dữ liệu khác; vui lòng chờ" }; return; }
       if (!storage.restoreCandidate || !storage.needsRecovery()) { e.returnValue = { ok: false, error: "Chỉ khôi phục từ bản chụp khi kho dữ liệu không mở được." }; return; }
       const r = storage.restoreCandidate("(màn hình khôi phục, chưa đăng nhập)", String(id)); wpol = null; e.returnValue = r;
     } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; }
   });
-  ipcMain.on("store-quarantine", (e) => { if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.quarantineCorrupt(); } catch (err) { e.returnValue = null; } });
+  ipcMain.on("store-quarantine", (e) => { if (expiredRecovery) { e.returnValue = null; return; } if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.quarantineCorrupt(); } catch (err) { e.returnValue = null; } });
   // Xuất PDF báo cáo: giao diện gửi HTML (đã escape) + TÊN file; đường dẫn lưu do tiến trình chính quyết (thư mục xuất, không ghi đè)
   ipcMain.handle("report-pdf", guarded("export", async (e, payload) => {
     try {
