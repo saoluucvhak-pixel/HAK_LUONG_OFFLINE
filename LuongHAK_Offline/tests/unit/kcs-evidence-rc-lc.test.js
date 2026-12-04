@@ -7,6 +7,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { createO04Recovery, canon, kidOfPublicKey, PURPOSE, DOMAIN_RESPONSE } = require("../../main/license/recovery-o04");
 const protocol = require("../../main/license/protocol");
+const vm = require("node:vm");
+const { TextEncoder, TextDecoder } = require("node:util");
 
 function keypair() { const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519"); return { rawPub: publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64url"), privateKey }; }
 function sign(privateKey, rawPub, wire, now) {
@@ -59,4 +61,20 @@ test("LC-41 xác minh offline thuần: mô-đun cấp phép không có đường
   protocol.verifyResponse(b.resp, issuerX, b.session); assert.ok(protocol.openSetup(b.file, issuerX, b.session, mB, { product: "com.hakgroup.luongoffline" }));
   // máy A không biết gì về máy B: vẫn mở/xác minh được, không có thu hồi từ xa
   assert.ok(protocol.openSetup(a.file, issuerX, a.session, mA, { product: "com.hakgroup.luongoffline" }));
+});
+
+function loadRc1() {
+  const html = fs.readFileSync(path.resolve(__dirname, "../fixtures/hak-capphep/HAK_LICENSE_CENTER_V2.0_RC1.html"), "utf8"), m = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(m, "RC1 HTML phải có <script>");
+  const els = new Map(), el = (id) => ({ id, value: "", textContent: "", hidden: false, disabled: false, open: false, innerHTML: "", classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, removeEventListener() {}, appendChild() {}, replaceChildren() {}, querySelector() { return null; }, querySelectorAll() { return []; }, reset() {}, click() {}, focus() {}, setAttribute() {} });
+  const mem = new Map(), sb = { console, Math, Date, JSON, Object, Array, String, Number, Boolean, Error, Uint8Array, TextEncoder, TextDecoder, Promise, Set, Map, atob: globalThis.atob, btoa: globalThis.btoa, crypto: globalThis.crypto,
+    Option: class { constructor(t, v) { this.text = t; this.value = v; } }, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, Blob: class { constructor(p) { this.parts = p; } },
+    navigator: { locks: { request: async (_n, fn) => fn() }, clipboard: { writeText: async () => {} } }, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) },
+    document: { getElementById: (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id); }, createElement: () => el("dyn"), querySelector: () => null, querySelectorAll: () => [] } };
+  sb.window = sb; sb.self = sb; const ctx = vm.createContext(sb); vm.runInContext(m[1], ctx, { filename: "RC1.html" }); return ctx;
+}
+test("LC-04 sản phẩm ngoài danh mục: License Center RC1 thật từ chối yêu cầu HAK4 của Product ID lạ (không lập được phản hồi), vẫn nhận Product ID của Lương", () => {
+  const rc1 = loadRc1(), wire = (product) => "HAK4." + Buffer.from(JSON.stringify({ product, machine: protocol.encode(crypto.randomBytes(16)), nonce: protocol.encode(crypto.randomBytes(16)), key: protocol.encode(crypto.randomBytes(32)) }), "utf8").toString("base64url");
+  assert.throws(() => rc1.parseRequest(wire("com.other.app")), /không nằm trong danh mục/);
+  assert.equal(rc1.parseRequest(wire("com.hakgroup.luongoffline")).product, "com.hakgroup.luongoffline");
 });
