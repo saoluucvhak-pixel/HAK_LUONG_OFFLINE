@@ -187,6 +187,17 @@ async function addEmployee(w, id) {
   ok("Stable: dữ liệu giả lập, đăng nhập được, baseline lập xong", Object.keys(S0).length > 3 && integrity(dir) === "ok", Object.keys(S0).join(","));
   fs.mkdirSync(path.join(OUT, "backup"), { recursive: true }); fs.copyFileSync(path.join(dir, "data.sqlite"), path.join(OUT, "backup", "baseline.sqlite"));
 
+  // ROUTE direct (không cần chủ sở hữu): nâng cấp THẲNG stable 2.1.38 -> EXE candidate/main, không qua 2.1.41; dữ liệu phải nguyên vẹn
+  if (arg("--route") === "direct") {
+    r = install(CAND); ok("Direct: nâng cấp đè stable 2.1.38 → EXE (im lặng)", r.status === 0, "exit " + r.status);
+    h = await launch(); await h.w.waitForSelector("#wire", { timeout: 60000 });
+    ok("Direct: EXE chưa kích hoạt đòi kích hoạt HAK4, không mở dữ liệu nghiệp vụ", /license\.html$/.test(h.w.url()), h.w.url());
+    await h.app.close().catch(() => {}); killAll(); await sleep(2500);
+    const cd = compare(S0, snapshot(dir)); ok("Direct: dữ liệu 2.1.38 giữ nguyên qua nâng cấp thẳng (mọi bảng có nội dung, kỳ chốt nguyên byte)", cd.length === 0 && integrity(dir) === "ok", cd.join("; "));
+    const kd = snapshot(dir).kyluong.map((x) => JSON.parse(x)); ok("Direct: kỳ lương đã chốt 08 và 09/2026 còn checksum hợp lệ", kd.length === 2 && kd.every((k) => CLS.verify(k) === "ok"));
+    return finish();
+  }
+
   // 2. Nâng cấp cơ học 2.1.38 -> 2.1.41 (bản có HAK4, chưa kích hoạt): dữ liệu giữ nguyên; app hiện mã HAK4 trên chính máy này
   r = install(PREV41); ok("Nâng cấp đè stable → 2.1.41 (bản có cổng HAK4) im lặng", r.status === 0, "exit " + r.status);
   h = await launch(); await h.w.waitForSelector("#wire", { timeout: 60000 });

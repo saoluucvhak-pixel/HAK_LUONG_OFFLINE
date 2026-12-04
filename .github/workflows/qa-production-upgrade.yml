@@ -14,6 +14,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upgrade:
+    name: upgrade (${{ matrix.route }})
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [direct, chain]
     runs-on: windows-latest
     timeout-minutes: 200
     steps:
@@ -81,12 +86,12 @@ jobs:
           HAK_WAIT_MINUTES: '150'
           HAK_RESPONSE_ISSUE: '234'
           HAK_OWNER_GATE: ${{ steps.candidate.outputs.gate }}
-        run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
+        run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --route ${{ matrix.route }} --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
       - name: Upload results (no data, no license material)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: production-upgrade-results
+          name: production-upgrade-results-${{ matrix.route }}
           path: |
             production-upgrade-out/results.json
             production-upgrade-out/baseline.json
