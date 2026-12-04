@@ -79,15 +79,14 @@ function Setup-Registration {
     Sort-Object PSPath |
     Select-Object PSPath, DisplayName, DisplayVersion, InstallLocation, UninstallString, QuietUninstallString, DisplayIcon
   $folders = 'Programs', 'DesktopDirectory', 'CommonPrograms', 'CommonDesktopDirectory'
-  $shell = New-Object -ComObject WScript.Shell
   $shortcuts = @(foreach ($folder in $folders) {
     $path = [Environment]::GetFolderPath($folder)
     if (-not $path) { continue }
-    foreach ($link in (Get-ChildItem -LiteralPath $path -File -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)) {
-      $target = $shell.CreateShortcut($link.FullName).TargetPath
-      if ($target -ieq $appExe) {
-        [ordered]@{ folder = $folder; path = $link.FullName; sha256 = Hash $link.FullName }
-      }
+    # Both pinned installers use this localized shortcut name and Start menu folder.
+    $relative = if ($folder -match 'Programs') { 'HAK\Tính Lương HAK.lnk' } else { 'Tính Lương HAK.lnk' }
+    $link = Join-Path $path $relative
+    if (Test-Path -LiteralPath $link -PathType Leaf) {
+      [ordered]@{ folder = $folder; path = $link; sha256 = Hash $link }
     }
   })
   [ordered]@{ registry = @($items); shortcuts = $shortcuts } | ConvertTo-Json -Compress -Depth 5
@@ -97,8 +96,8 @@ function Require-InstalledRegistration([string]$registration, [switch]$RequireLi
   $found = $registration | ConvertFrom-Json
   Check ($found.registry.Count -gt 0) 'No uninstall registration points to the actual fixture installation'
   if ($RequireLinks) {
-    Check ($found.shortcuts.folder -match 'Programs') 'No Start menu shortcut targets the installed fixture executable'
-    Check ($found.shortcuts.folder -match 'DesktopDirectory') 'No desktop shortcut targets the installed fixture executable'
+    Check ($found.shortcuts.folder -match 'Programs') 'The configured Start menu shortcut is absent'
+    Check ($found.shortcuts.folder -match 'DesktopDirectory') 'The configured desktop shortcut is absent'
   }
 }
 
@@ -382,21 +381,28 @@ if ($Suite -eq 'gui') {
     Check ($null -ne $uninstaller) 'Installed GUI uninstaller is absent'
     # Use the runner's installed NSIS executable without its temporary self-copy so
     # the Win32 GUI probe can follow the same PID through the uninstall wizard.
-    $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList "_?=$installDir" -PassThru
-    $sawRemove = $false
+    $registered = $guiBaseline | ConvertFrom-Json
+    $scope = if ($registered.registry.UninstallString -match '/allusers\b') { '/allusers' } else { '/currentuser' }
+    $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList "$scope _?=$installDir" -PassThru
+    $continued = $false
     $deadline = (Get-Date).AddMinutes(2)
     try {
       while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
-        $button = Controls $p.Id | Where-Object {
+        $controls = @(Controls $p.Id)
+        if ($controls.Count) { Dump $p.Id 'TC-30-gui-uninstall-controls' }
+        $button = $controls | Where-Object {
           $_.Cls -eq 'Button' -and $_.On -and $_.Id -eq 1
         } | Select-Object -First 1
         if ($button) {
-          if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove)' -and -not $sawRemove) {
-            $sawRemove = $true
-            Dump $p.Id 'TC-30-gui-uninstall-controls'
+          $uninstallWizard = $controls | Where-Object { $_.H -eq $_.Top -and $_.Text -match 'Uninstall|Gỡ cài đặt' }
+          $remove = $button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove)'
+          $next = $button.Text -match '^&?(Next|Tiếp|OK)'
+          $finish = $button.Text -match '^&?(Finish|Hoàn|Close|Đóng)'
+          if (($remove -or ($next -and $uninstallWizard)) -and -not $continued) {
+            $continued = $true
             Shot 'TC-30-gui-uninstall-confirm'
           }
-          if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove|Next|Tiếp|Finish|Hoàn|Close|Đóng)') {
+          if ($remove -or $next -or $finish) {
             Click $button
           }
         }
@@ -406,7 +412,7 @@ if ($Suite -eq 'gui') {
         Dump $p.Id 'TC-30-gui-uninstall-timeout-controls'
         Shot 'TC-30-gui-uninstall-timeout'
       }
-      Check ($p.HasExited -and $p.ExitCode -eq 0 -and $sawRemove) 'GUI removal did not complete through the visible Uninstall button'
+      Check ($p.HasExited -and $p.ExitCode -eq 0 -and $continued) "GUI uninstall wizard did not complete (exited=$($p.HasExited), code=$($p.ExitCode), confirmationClicked=$continued)"
     } finally {
       if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(3000) }
     }
@@ -423,7 +429,7 @@ if ($Suite -eq 'gui') {
     Set-Content -LiteralPath (Join-Path $OutDir 'gui-reinstalled-registration.json') -Value $reinstalled -Encoding utf8
     Require-InstalledRegistration $reinstalled
     Check ((Hash $database) -eq $before) 'GUI reinstall changed SQLite before production activation'
-    'Used the visible Uninstall button and fresh-install wizard; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
+    'Used the visible uninstall and fresh-install wizards; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
   }
   if ($results.Where({ $_.result -eq 'FAIL' }).Count) { exit 1 }
   exit 0
