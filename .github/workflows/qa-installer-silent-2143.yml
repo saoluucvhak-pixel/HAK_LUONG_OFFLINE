@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
+      - name: Exercise the Windows journal and path alias regression
+        run: pwsh -NoProfile -File tests/e2e/setup-transaction-journal.ps1
       - name: Build QA-policy installer in isolation from the release directory
         shell: pwsh
         env:
@@ -32,6 +34,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' -File | Select-Object -First 1).FullName
           $target = node -e "const fs = require('node:fs'), path = require('node:path'); console.log(path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'hak-inst-')), 'A').replace(/ /g, ''))"
+          Write-Host "Isolated test directory: $target"
           $diag = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
           $env:HAK_DIAG_SETUP = $setup
           $env:HAK_DIAG_TARGET = $target
