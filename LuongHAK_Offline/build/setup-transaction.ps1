@@ -65,14 +65,23 @@ function Confirm-Paths($state) {
   [void](Safe-DirectoryPath $state.backup)
 }
 
+function Get-Sha256([string]$file) {
+  $algorithm = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($file)
+    try { return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+    finally { $stream.Dispose() }
+  } finally { $algorithm.Dispose() }
+}
+
 function Get-Payload([string]$rootDir, [string]$expectedHash, [string]$expectedUninstallerHash, [switch]$VerifyFiles) {
   $manifest = Join-Path $rootDir 'hak-payload.json'
-  if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ine $expectedHash) { throw 'Payload manifest SHA256 mismatch' }
+  if ((Get-Sha256 $manifest) -ine $expectedHash) { throw 'Payload manifest SHA256 mismatch' }
   $content = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
   $keys = @($content.files.PSObject.Properties.Name)
   if ($content.version -ne 1 -or $Executable -notin $keys -or 'resources/app.asar' -notin $keys -or
       -not [IO.File]::Exists((Join-Path $rootDir $Uninstaller))) { throw 'Required installer payload is incomplete' }
-  if ($VerifyFiles -and (Get-FileHash -LiteralPath (Join-Path $rootDir $Uninstaller) -Algorithm SHA256).Hash -ine $expectedUninstallerHash) {
+  if ($VerifyFiles -and (Get-Sha256 (Join-Path $rootDir $Uninstaller)) -ine $expectedUninstallerHash) {
     throw 'Packaged uninstaller SHA256 mismatch'
   }
   $allow = @('hak-payload.json', 'uninstallerIcon.ico', $Uninstaller)
@@ -83,7 +92,7 @@ function Get-Payload([string]$rootDir, [string]$expectedHash, [string]$expectedU
     }
     if ($VerifyFiles) {
       $file = Join-Path $rootDir $key
-      if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $entry.Value) { throw "Payload SHA256 mismatch: $key" }
+      if ((Get-Sha256 $file) -ine $entry.Value) { throw "Payload SHA256 mismatch: $key" }
     }
     $allow += $key
   }
