@@ -275,6 +275,18 @@
         "sha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
         "scope": "Local unit/integration/regression and focused Electron",
         "status": "1774/1774 and TC-18 + RC-57 Company Admin PASS"
+      },
+      {
+        "sha": "1b6a62312781f8d022fe5425b62afa9dd8b577dd",
+        "scope": "Windows Stress diagnostic rebuild",
+        "status": "16/16 PASS, including duplicate APP and automatic journal rollback; exact release installer still required",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47270941199"
+      },
+      {
+        "sha": "3bd30d558e8429e2788750bc434703b40c52e64f",
+        "scope": "FSC RC2 QA; LC-33 in Chrome and Edge on Windows",
+        "status": "2/2 jobs PASS; includes legacy ledger and CSV projection",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47271331261"
       }
     ],
     "ciRuns": [
