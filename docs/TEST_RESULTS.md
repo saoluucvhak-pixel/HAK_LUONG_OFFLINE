@@ -364,3 +364,9 @@ Downloaded artifact 15837563155 and independently hashed ZIP (142409798 bytes) a
 ### Harness production và TC-64 bổ sung — 04/12/2026
 - Unit mới: `meal-cc-vs-tiencom-multi.test.js` (nhiều NV, nhiều kỳ, NV không có suất cơm, công CC ≠ chứng từ Suất cơm), `production-baseline-fixture.test.js`, `U-DUR-07` (kill -9 sau khi ghi mọi bảng nhưng trước COMMIT: không còn dòng nào của giao dịch dở, 2 kỳ chốt và checksum nguyên, `integrity_check` ok, ghi tiếp được). `npm test`: 1741 pass, 0 fail trước khi thêm U-DUR-07; U-DUR-07 và `sqlite-durability` 12/12 pass. Linux, dữ liệu giả lập.
 - Windows (đúng pin `ae46332`): preflight production `47332611041` PASS; TC-08 `47332226079` PASS; upgrade gates `47332226102` PASS; RC2 recovery `47332226051` PASS. Đây là bằng chứng QA/preflight, không thay thế phản hồi production cho TC-56/RC-59.
+
+
+### Production Recovery và nâng cấp — run 47335029505 (04/12/2026)
+- [Run](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505) trên `88c9f7e`, EXE candidate `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282` (artifact 15837563155), Windows runner, ba phản hồi production niêm phong HAKSEAL1: **106 PASS, 0 FAIL, ALL PASS**.
+- Chuỗi: cài stable 2.1.38 và dữ liệu đầy đủ → 2.1.41 → kích hoạt production → Recovery hợp lệ (6 ca từ chối, đặt lại, phát lại bị từ chối, mật khẩu cũ/mới, tài khoản khác, giấy phép nguyên byte) → nâng cấp lên candidate → Recovery hợp lệ lần hai → Repair → rollback 2.1.41 → cài lại candidate. `integrity_check` ok; kỳ chốt 08 và 09/2026, Suất cơm, công CC, thưởng, tạm ứng, hồ sơ nhân sự giữ nguyên byte.
+- Chưa có trong lượt này: hết hạn giấy phép trên bản production (dựa vào các e2e QA LU-D07 đã có), chờ KCS độc lập xác nhận.

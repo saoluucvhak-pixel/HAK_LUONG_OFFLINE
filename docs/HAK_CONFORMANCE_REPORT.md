@@ -92,7 +92,7 @@ Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100
 
 
 ### KCS hiện hành — candidate `ae46332`
-- Đếm trực tiếp 205 dòng ma trận: 194 PASS, 2 PARTIAL (TC-56, RC-59), 2 DEFERRED (TC-50, LC-26), 7 N/A. Đây là checkpoint, không phải nghiệm thu SHA cuối.
+- Hiện hành: 196 PASS, 0 PARTIAL, 2 DEFERRED (TC-50, LC-26), 7 N/A (đếm trực tiếp 205 dòng). TC-56 và RC-59 PASS theo [run production 47335029505](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505) trên EXE `b5c74966…` (106 PASS, 0 FAIL). Các dòng 188/190/194 PASS ở trên là lịch sử. Chờ KCS độc lập; G5 chưa đóng.
 - CI #852/#853 trên `313a66f`: cả 7 nhóm kiểm định thành công, publish skipped. [852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791).
 - GUI #42 trên `ae46332` SUCCESS; CI #855 còn hai nhóm Electron đang chạy. [GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259) · [CI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261).
 - Các số liệu checkpoint trước trong tài liệu là lịch sử, không dùng thay trạng thái hiện hành. TC-64 PASS tại checkpoint đã kiểm; không chuyển bằng chứng EXE sang SHA mới. TC-56/RC-59 còn thiếu reset production thành công; HAKR1/HAKRA1 production OFF. G4/G5 chưa đóng; không merge/tag/publish.
