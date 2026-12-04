@@ -171,7 +171,7 @@ function Restore-Registry($base, [string]$key, $snapshot) {
     foreach ($value in $snapshot.values) {
       $kind = [Microsoft.Win32.RegistryValueKind]$value.kind
       $data = switch ($kind) {
-        Binary { ,([byte[]]$value.value) }
+        { $_ -in @('Binary', 'None') } { ,([byte[]]$value.value) }
         MultiString { ,([string[]]$value.value) }
         DWord { [int]$value.value }
         QWord { [long]$value.value }
@@ -181,6 +181,41 @@ function Restore-Registry($base, [string]$key, $snapshot) {
     }
     $sub.Flush()
   } finally { $sub.Dispose() }
+}
+
+function Confirm-RegistrySnapshot($snapshot) {
+  if ($snapshot -isnot [pscustomobject] -or $snapshot.present -isnot [bool] -or $snapshot.values -isnot [array] -or
+      (-not $snapshot.present -and $snapshot.values.Count -ne 0)) { throw 'Invalid Setup registry snapshot' }
+  $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($entry in $snapshot.values) {
+    if ($entry -isnot [pscustomobject] -or $entry.name -isnot [string] -or $entry.name.Contains([char]0) -or
+        -not $names.Add($entry.name) -or $entry.kind -isnot [string]) { throw 'Invalid Setup registry value' }
+    $value = $entry.value
+    switch -CaseSensitive ($entry.kind) {
+      { $_ -cin @('String', 'ExpandString') } {
+        if ($value -isnot [string] -or $value.Contains([char]0)) { throw 'Invalid Setup registry string' }
+      }
+      { $_ -cin @('Binary', 'None') } {
+        if ($value -isnot [array]) { throw 'Invalid Setup registry bytes' }
+        foreach ($byte in $value) {
+          if (($byte -isnot [int] -and $byte -isnot [long]) -or $byte -lt 0 -or $byte -gt 255) { throw 'Invalid Setup registry byte' }
+        }
+      }
+      'MultiString' {
+        if ($value -isnot [array]) { throw 'Invalid Setup registry string list' }
+        foreach ($part in $value) {
+          if ($part -isnot [string] -or $part.Contains([char]0)) { throw 'Invalid Setup registry string list entry' }
+        }
+      }
+      'DWord' {
+        if (($value -isnot [int] -and $value -isnot [long]) -or $value -lt [int]::MinValue -or $value -gt [int]::MaxValue) { throw 'Invalid Setup registry DWord' }
+      }
+      'QWord' {
+        if ($value -isnot [int] -and $value -isnot [long]) { throw 'Invalid Setup registry QWord' }
+      }
+      default { throw 'Invalid Setup registry value kind' }
+    }
+  }
 }
 
 function Confirm-Link([string]$file, [string]$mode) {
@@ -193,6 +228,35 @@ function Confirm-Link([string]$file, [string]$mode) {
   }
   if (-not $accepted -or [IO.Path]::GetExtension($full) -ine '.lnk') { throw 'Unrecognized Setup shortcut location' }
   return $full
+}
+
+function Confirm-FileSnapshot($snapshot) {
+  if ($null -eq $snapshot) { return }
+  if ($snapshot -isnot [string] -or $snapshot.Length -gt 1398104 -or
+      [Convert]::FromBase64String($snapshot).Length -gt 1MB) { throw 'Invalid Setup file snapshot' }
+}
+
+function Confirm-RecoveryMetadata($state) {
+  if ($state.installMode -cnotin @('CurrentUser', 'all') -or $state.oldExists -isnot [bool] -or $state.links -isnot [array]) {
+    throw 'Invalid Setup recovery metadata'
+  }
+  if ($state.phase -eq 'staging') {
+    if ($state.oldExists -or $state.links.Count -ne 0 -or $null -ne $state.pending -or
+        $null -ne $state.installMeta -or $null -ne $state.uninstallMeta) { throw 'Unexpected metadata in a staging journal' }
+    return
+  }
+  Confirm-RegistrySnapshot $state.installMeta
+  Confirm-RegistrySnapshot $state.uninstallMeta
+  if ($state.links.Count -gt 4) { throw 'Too many Setup shortcut snapshots' }
+  foreach ($link in $state.links) {
+    if ($link -isnot [pscustomobject] -or $link.path -isnot [string] -or -not $link.PSObject.Properties['snapshot']) {
+      throw 'Invalid Setup shortcut snapshot'
+    }
+    [void](Confirm-Link $link.path $state.installMode)
+    Confirm-FileSnapshot $link.snapshot
+  }
+  if (-not $state.PSObject.Properties['pending']) { throw 'Missing Setup activation snapshot' }
+  Confirm-FileSnapshot $state.pending
 }
 
 function Read-FileSnapshot([string]$file) {
@@ -282,7 +346,10 @@ $setupMutex = $null
 try {
   $setupMutex = [Threading.Mutex]::OpenExisting('Global\HAK_LuongOffline_Setup_Mutex')
   $state = Read-SetupJournal
-  if ($state) { Confirm-Paths $state }
+  if ($state) {
+    Confirm-Paths $state
+    Confirm-RecoveryMetadata $state
+  }
   if ($Action -eq 'Recover') {
     if ($state) { Rollback $state }
     exit 0
