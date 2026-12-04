@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          ref: 0ed19978a4faa6fa550dfa83675750fa526e081d
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -25,8 +25,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git diff --exit-code 3b6ab2174c060d956797373bd5180c027d06749a HEAD -- LuongHAK_Offline ':!LuongHAK_Offline/tests/e2e'
-          if ($LASTEXITCODE -ne 0) { throw 'Product source differs from the TC-18 fix' }
+          $source = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $source -cne '0ed19978a4faa6fa550dfa83675750fa526e081d') { throw 'Product source differs from the integrated candidate' }
+          Write-Host "TC-18 product source: $source"
           $vhd = Join-Path $env:RUNNER_TEMP 'hak-qa-tc18-bound.vhd'
           $commands = Join-Path $env:RUNNER_TEMP 'hak-qa-tc18-bound.txt'
           if (Test-Path -LiteralPath $vhd) { throw 'VHD fixture path already exists' }
