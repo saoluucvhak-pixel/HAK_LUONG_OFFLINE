@@ -106,11 +106,11 @@ async function addEmployee(w, id) {
   let r = install(STABLE); ok("Cài bản production liền trước (stable 2.1.38) im lặng", r.status === 0, "exit " + r.status);
   let h = await launch(); const dir = await dataDir(h.app);
   await h.w.waitForSelector("#main > *", { timeout: 60000 }); await h.app.close().catch(() => {}); killAll(); await sleep(2000);
-  const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
+  const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.psluong = [{"Ngày hạch toán":"2026-09-28","Mã NV":"A","Thưởng":"100000","Thu nhập khác":"0","Trừ khác":"0"}]; d.ungluong = [{"Ngày hạch toán":"2026-09-15","Mã NV":"A","Tạm ứng":"200000"}]; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
   createStorage(dir).save(JSON.stringify(d));
   h = await launch(); await login(h.w); await h.app.close().catch(() => {}); killAll(); await sleep(2500);
   const S0 = snapshot(dir);
-  for (const t of ["sanluong", "chamcong"]) { if (!(S0[t] || []).length) throw new Error("Missing nonempty production baseline: " + t); ok("Baseline nghiệp vụ có dữ liệu: " + t, true); }
+  for (const t of ["sanluong", "chamcong", "psluong", "ungluong"]) { if (!(S0[t] || []).length) throw new Error("Missing nonempty production baseline: " + t); ok("Baseline nghiệp vụ có dữ liệu: " + t, true); }
   ok("Stable: dữ liệu giả lập, đăng nhập được, baseline lập xong", Object.keys(S0).length > 3 && integrity(dir) === "ok", Object.keys(S0).join(","));
   fs.mkdirSync(path.join(OUT, "backup"), { recursive: true }); fs.copyFileSync(path.join(dir, "data.sqlite"), path.join(OUT, "backup", "baseline.sqlite"));
 
