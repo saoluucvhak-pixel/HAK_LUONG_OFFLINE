@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "SUCCESSOR_VERIFY_PENDING_KCS_AND_PRODUCTION_RECOVERY",
+  "status": "SUCCESSOR_GUI_FAILED_VERIFY_PENDING_KCS_AND_PRODUCTION_RECOVERY",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
@@ -534,7 +534,7 @@
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
     "G3": "CHECKPOINT_PRODUCTION_UPGRADE_REPAIR_ROLLBACK_PASS_RECOVERY_SCOPE_OPEN",
-    "G4": "PENDING_313a66f_VERIFY_AND_GUI",
+    "G4": "GUI_40_FAIL_313a66f_E2E_PENDING",
     "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
   },
   "approvedExceptions": [
