@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "GUI_42_AND_SIX_CI_GROUPS_PASS_INSTALLER_AND_PRODUCTION_RECOVERY_PENDING",
+  "status": "GUI_42_AND_CI_855_PASS_PRODUCTION_RECOVERY_PENDING",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
@@ -534,7 +534,7 @@
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
     "G3": "CHECKPOINT_PRODUCTION_UPGRADE_REPAIR_ROLLBACK_PASS_RECOVERY_SCOPE_OPEN",
-    "G4": "GUI_42_PASS_ae46332_CI_855_SIX_PASS_INSTALLER_PENDING",
+    "G4": "CI_855_AND_GUI_42_PASS_ARTIFACT_SHA_VERIFICATION_PENDING",
     "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
   },
   "approvedExceptions": [
@@ -556,7 +556,7 @@
     "guiRun": 47324629259,
     "guiStatus": "SUCCESS",
     "ciRun": 47324629261,
-    "ciStatus": "SIX_GROUPS_PASS_INSTALLER_IN_PROGRESS",
+    "ciStatus": "SEVEN_GROUPS_PASS_PUBLISH_SKIPPED",
     "matrix": {
       "PASS": 194,
       "PARTIAL": 2,
