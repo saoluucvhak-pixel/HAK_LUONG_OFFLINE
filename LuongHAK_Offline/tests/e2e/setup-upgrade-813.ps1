@@ -269,8 +269,8 @@ Case 'TC-64-Duplicate-launch-on-stable-baseline' {
   $overlapResult = Get-Content -LiteralPath (Join-Path $OutDir 'simultaneous-write.json') -Raw | ConvertFrom-Json
   $duplicate = $overlapResult.duplicateApp
   Check ($duplicate.code -eq 0 -and $duplicate.stableMainUnaffected -and $duplicate.singleWindowSet) 'Duplicate stable launch did not preserve one app process and window set'
-  Check $duplicate.sqliteUnchanged 'Stable predecessor SQLite data_version changed during duplicate start; this is separate from the candidate fence'
-  'A second stable launch exited without opening another window or changing SQLite'
+  Check $duplicate.sqliteUnchanged 'Stable predecessor SQLite business records or audit changed during duplicate start'
+  "A second stable launch exited without opening another window or changing SQLite rows; data_version unchanged=$($duplicate.dataVersionUnchanged)"
 }
 
 Case 'TC-30-Cancel-GUI-before-install' { Probe-Abort 'cancel' }

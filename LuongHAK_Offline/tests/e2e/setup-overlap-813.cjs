@@ -39,6 +39,21 @@ function processExit(proc, timeoutMs) {
 
 async function secondApp(app, db, identity) {
   const changeCounter = () => db.prepare("PRAGMA data_version").get().data_version;
+  // Capture actual SQLite records rather than treating unrelated data_version
+  // notifications on the historical release as evidence of a business mutation.
+  const digest = () => {
+    db.exec("BEGIN");
+    try {
+      const rows = [
+        db.prepare("SELECT * FROM records ORDER BY tbl, id").all(),
+        db.prepare("SELECT * FROM top_value ORDER BY pos").all(),
+        db.prepare("SELECT * FROM audit ORDER BY seq").all()
+      ];
+      return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+    } finally {
+      db.exec("ROLLBACK");
+    }
+  };
   // The initial login can schedule an audit save after the home tab first appears.
   // Establish a quiet profile before attributing a SQLite write to a second launch.
   let quietSince = Date.now();
@@ -54,6 +69,7 @@ async function secondApp(app, db, identity) {
     assert.ok(Date.now() < settleDeadline, "The stable app never settled after login");
   }
   const versionBefore = changeCounter();
+  const dataBefore = digest();
   const windowsBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
   const child = cp.spawn(identity.exe, [], {
     windowsHide: true, env: { ...process.env, HAK_USER_DATA: data, HAK_NO_SHELL: "1" }
@@ -64,7 +80,8 @@ async function secondApp(app, db, identity) {
       pid: child.pid, code: outcome.code, signal: outcome.signal, error: outcome.error,
       stableMainUnaffected: await app.evaluate(() => process.pid) === identity.pid,
       singleWindowSet: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === windowsBefore,
-      sqliteUnchanged: changeCounter() === versionBefore
+      sqliteUnchanged: digest() === dataBefore,
+      dataVersionUnchanged: changeCounter() === versionBefore
     };
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
