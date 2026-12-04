@@ -1,21 +1,25 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "PARTIAL",
+  "status": "CI_855_GUI_42_PRODUCTION_106_PASS_KCS_PASS_READY_FOR_OWNER_RELEASE_APPROVAL",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
-    "baseSha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
-    "workBranch": null,
-    "headSha": null,
-    "pullRequest": null,
+    "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
+    "workBranch": "feat/ux01-v33-acceptance",
+    "headSha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
-    "targetVersion": null
+    "targetVersion": "2.1.43",
+    "candidateBranch": "qa/luong-2.1.43-acceptance",
+    "docsBranch": "feat/ux01-v33-acceptance",
+    "sourceVersionNote": "2.1.41 là prerelease production dùng để kích hoạt thật trước khi nâng cấp lên 2.1.43; stable 2.1.38 không có cổng HAK4.",
+    "headShaNote": "SHA mã nguồn candidate (nhánh qa/luong-2.1.43-acceptance). Khác với SHA harness 88c9f7ec7b34fe476b40edf09da786b0c38df8f2 và SHA commit tài liệu (nhánh feat/ux01-v33-acceptance)."
   },
   "permissions": {
-    "commit": false,
-    "push": false,
-    "pullRequest": false,
+    "commit": true,
+    "push": true,
+    "pullRequest": true,
     "merge": false,
     "release": false,
     "tag": false,
@@ -26,14 +30,15 @@
     "appName": "TinhLuongHAK V10.4",
     "productId": "com.hakgroup.luongoffline",
     "appId": "vn.hak.luong",
-    "userData": null,
-    "databaseIdStrategy": null
+    "userData": "Electron app.getPath('userData') cho hồ sơ mặc định; từng công ty có profileDir hoặc dataDir riêng (v33/company-data-dir.js, dấu hak-company-data.json, khóa company_binding)",
+    "databaseIdStrategy": "crypto.randomUUID() cấp khi đăng ký công ty trong v33/company-registry.js; công ty legacy dùng 'legacy-root'; MST không được trùng kể cả công ty đã tombstone",
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "runtime": {
     "stack": "Electron + HTML/JS + node:sqlite / JSON legacy",
     "versions": {
       "electron": "45.3.2",
-      "package": "2.1.41",
+      "package": "2.1.43",
       "business": "V10.4"
     },
     "platforms": [
@@ -43,12 +48,19 @@
     "nativeHelpers": []
   },
   "storage": {
-    "dataRoots": [],
+    "dataRoots": [
+      "userData/data.sqlite (+ data.json xuất legacy, backups/)",
+      "profileDir hoặc dataDir riêng của từng công ty trong companies.json",
+      "thư mục tài liệu/OCR/xuất do main/storage-paths.js quy định (documents, ocr_library, exports, backups)"
+    ],
     "dbEngine": "node:sqlite; JSON legacy",
-    "schemaVersions": [],
-    "registry": null,
+    "schemaVersions": [
+      "dữ liệu nghiệp vụ schemaVersion tối đa 5 (core/schema.js SUPPORTED_SCHEMA=5)",
+      "SQLite user_version tối đa 2 (main/sqlite-store.js SCHEMA_VERSION=2); file mới hơn bị từ chối mở"
+    ],
+    "registry": "companies.json atomic + companies.json.lkg (v33/company-registry.js); hỏng không có LKG hợp lệ thì dừng, không tự tạo lại",
     "accountStore": "nguoidung / baomat in current DB, main/access-mode.js",
-    "audit": null,
+    "audit": "bảng auditlog trong dữ liệu công ty (main/write-policy.js: chỉ thêm, trước đăng nhập chỉ nguoidung/baomat/auditlog); nhật ký phục hồi O04 tách khỏi kho dữ liệu",
     "backup": [
       "main/fullbackup.js",
       "main/backup-crypt.js",
@@ -58,23 +70,25 @@
     "cacheTempDrafts": [
       "documents",
       "ocr_library",
-      "exports: defaults in main/storage-paths.js; actual paths unverified"
+      "exports (main/storage-paths.js: resolve/validate/copyVerified/move)",
+      "bản nháp nhập liệu trong _inputReviews, không nạp trước đăng nhập (v33/read-isolation.js)"
     ],
     "browserStorage": [],
     "integrationTokenStores": [],
-    "canonicalPathPolicy": "main/storage-paths.js; full conformance unverified",
-    "lockPolicy": "app.requestSingleInstanceLock(); per-profile lock unverified"
+    "canonicalPathPolicy": "main/storage-paths.js: realpath, kiểm tra thư mục đích, copyVerified trước khi chuyển; thư mục dữ liệu công ty qua v33/company-data-dir.js",
+    "lockPolicy": "app.requestSingleInstanceLock() (main.js) + khóa phiên ghi data.sqlite.lock theo PID/thời gian trong từng thư mục dữ liệu (main/sqlite-storage.js) + setup-running.lock chặn app khi Setup chạy (v33/setup-fence.js)",
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "license": {
     "protocol": "HAK4/HAKA4/.haksetup V4",
-    "issuerPublicFingerprint": null,
+    "issuerPublicFingerprint": "khóa công khai production Ed25519 aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E (main/license/policy.json, qa=false, trùng main); SHA-256 của 32 byte khóa = d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a",
     "bindingPolicy": "machine/request nonce; verify current binding before migration",
-    "clockPolicy": null,
+    "clockPolicy": "main/license/service.js: ghi mốc chạy gần nhất; đồng hồ lùi quá 86.400 giây hoặc thiếu tệp đồng hồ thì chặn (reason 'clock')",
     "capabilities": {
       "activation": "present, baseline CI evidence",
-      "renewal": "present, full journal not verified",
-      "recoveryCompany": "legacy reset present; signed purpose/scope/account not established",
-      "recoveryInstall": null
+      "renewal": "present; journal IN_PROGRESS/COMMITTED trong main/license/runtime.js, kiểm thử TC-07",
+      "recoveryCompany": "HAK V4 production: reset mật khẩu admin bằng HAKA4+.haksetup (main/license/reset.js, một lần dùng, đối chiếu MST), kiểm thử production run 47335029505",
+      "recoveryInstall": "N/A trên production: HAKR1/HAKRA1 (main/license/recovery-o04*.js) chỉ bật khi app chưa đóng gói và dùng khóa QA (recovery-o04-company.js); TC-50 DEFERRED theo LU-D03"
     },
     "lockedFields": [
       "TenCty",
@@ -82,11 +96,12 @@
       "MST",
       "SDT (target policy; verify mapping and legacy payload)"
     ],
-    "expiryPolicy": null,
-    "goldenFixtures": []
+    "expiryPolicy": "hết hạn: main chỉ mở các kênh đặt lại mật khẩu (EXPIRED_ON/EXPIRED_HANDLE trong main.js), store-load chỉ trả bootstrap rỗng, nghiệp vụ khóa, không gia hạn qua reset (LU-D07)",
+    "goldenFixtures": [],
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "auth": {
-    "installAdmin": null,
+    "installAdmin": "v33/company-registry.js setupInstallAdmin (độc lập với Company Admin, last-admin); phiên Install Admin TTL 15 phút (main.js INSTALL_ADMIN_TTL_MS); Recovery Install Admin production deferred (TC-50)",
     "roles": [
       "admin",
       "nhansu",
@@ -96,22 +111,25 @@
       "pheduyet",
       "xembaocao"
     ],
-    "kdf": "PBKDF2-SHA256 210000 (core/permissions.js; main/access-mode.js)",
-    "lockout": "in-memory Map main/ipc-guard.js; durable lockout gap",
-    "stepUp": null,
+    "kdf": "scrypt N=16384 r=8 p=1 cho mật khẩu mới, tương thích PBKDF2-SHA256 210000 cũ và di trú khi đăng nhập (v33/password-kdf.js, LU-D04)",
+    "lockout": "5 lần sai khóa tạm; trạng thái ghi bền vào tệp lockout (main/ipc-guard.js lockoutFile, ghi atomic) và core/permissions.js; sống sót khởi động lại",
+    "stepUp": "main/ipc-guard.js stepUp(e, pw) ghi stepUpAt; thao tác cấu hình chế độ truy cập đòi xác thực lại (main/access-mode.js reauthenticate)",
     "endpointPermissions": [
       "main/ipc-guard.js",
       "main/write-policy.js",
       "main.js store-load: read isolation audit required"
-    ]
+    ],
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "migration": {
     "supportedSources": [
-      "JSON legacy -> SQLite (existing CI test; supported versions to verify)"
+      "JSON legacy -> SQLite (CI)",
+      "stable 2.1.38 -> 2.1.41 -> 2.1.43 (production run 47335029505)"
     ],
     "previousProductionInstaller": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.41",
-    "journal": null,
-    "rollback": null
+    "journal": "Setup: setup-transaction/journal.json và build/setup-transaction.ps1 (build/installer.nsh); restore: restore-journal.json + staging (main/restore.js); license renewal journal",
+    "rollback": "Setup giữ bản cũ và mã thoát khác 0 khi lỗi/thiếu dung lượng; rollback cài đè 2.1.41 kiểm trong production run 47335029505; hướng dẫn HUONG_DAN_NANG_CAP_VA_ROLLBACK_2_1_43.md",
+    "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
   "build": {
     "commands": {
@@ -126,7 +144,45 @@
       ".github/workflows/luong-hak-v10-4-setup.yml",
       ".github/workflows/luong-hak-setup-gui-probe.yml"
     ],
-    "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required"
+    "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required",
+    "candidate": {
+      "sha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+      "ci": {
+        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
+        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
+        "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259",
+        "versionGate": "CI #855: 7 nhóm success, publish-release skipped (chưa được phép phát hành)",
+        "ciNumber": 855,
+        "guiNumber": 42,
+        "event": "pull_request",
+        "builtFrom": "merge-ref của PR #237 (b8a594ea…, không còn truy lại); chênh lệch so với ae46332 chỉ ở docs/"
+      },
+      "artifactId": 15837563155,
+      "exeSha256": "b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282",
+      "zipSha256": "60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6",
+      "artifactName": "HAK-LUONG-V10.4-Windows-Setup-855",
+      "exeName": "TinhLuongHAK-V10.4-Setup-2.1.43.exe",
+      "independentHashVerification": {
+        "by": "KCS (tải artifact và tính lại độc lập)",
+        "date": "2026-12-04",
+        "zipBytes": 142409798,
+        "exeBytes": 142409800,
+        "match": true
+      }
+    },
+    "verifiedCheckpoint": {
+      "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+      "ci": {
+        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767",
+        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+        "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865",
+        "versionGate": "success"
+      },
+      "artifactId": 15831447998,
+      "exeSha256": "5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e",
+      "note": "Checkpoint xác minh byte từ CI #850; chờ bản sửa bootstrap hết hạn và ứng viên kế tiếp. EXE ban hành phải được dựng trên main và được chủ sở hữu duyệt SHA, run, artifact, checksum.",
+      "zipSha256": "46a12367329c6ff2c037eadf9bf5addd87bc21a046afe028bbd7fa065eaa24ad"
+    }
   },
   "business": {
     "invariants": [
@@ -270,7 +326,37 @@
   "evidence": {
     "baseline": [],
     "requirements": [],
-    "tests": [],
+    "tests": [
+      {
+        "sha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
+        "scope": "Local unit/integration/regression and focused Electron",
+        "status": "1774/1774 and TC-18 + RC-57 Company Admin PASS"
+      },
+      {
+        "sha": "1b6a62312781f8d022fe5425b62afa9dd8b577dd",
+        "scope": "Windows Stress diagnostic rebuild",
+        "status": "16/16 PASS, including duplicate APP and automatic journal rollback; exact release installer still required",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47270941199"
+      },
+      {
+        "sha": "3bd30d558e8429e2788750bc434703b40c52e64f",
+        "scope": "FSC RC2 QA; LC-33 in Chrome and Edge on Windows",
+        "status": "2/2 jobs PASS; includes legacy ledger and CSV projection",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47271331261"
+      },
+      {
+        "sha": "b3ee256",
+        "scope": "Windows suite on exact EXE; TC-08 repair; RC2 incl. expired license; packaged Windows recovery; production activation and upgrade from activated 2.1.41",
+        "status": "21 PASS 0 FAIL; 1 PASS; 9 PASS; 4 PASS; production run 22 of 23 steps PASS (read-backup test bug stopped repair/rollback)",
+        "runs": [
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145554",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145561",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145506",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305313737",
+          "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47309145482"
+        ]
+      }
+    ],
     "ciRuns": [
       {
         "sha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
@@ -281,26 +367,184 @@
         "sha": "0e8d3e6cf62abcd67d89841665445db1440ca2b7",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46407403997",
         "status": "success; PR #233 draft"
+      },
+      {
+        "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964",
+        "status": "CI #822 success; seven jobs and release-version gate pass; publish skipped"
+      },
+      {
+        "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47075865468",
+        "status": "Windows stress against artifact 15688300673; partial failure, see acceptance report"
+      },
+      {
+        "sha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47232633003",
+        "status": "Integrated 2.1.43 verify run requested; see exact run for results"
+      },
+      {
+        "sha": "a9db98e006fba3685de8ae181af416058b77267c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894",
+        "status": "TC-18 source-run Electron Windows VHD PASS; data path product change at 3b6ab21"
+      },
+      {
+        "sha": "fea96c51ef4ac749d9a7899d05f718b8386c6e30",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233788486",
+        "status": "Integrated verify run; version gate, consolidation and inherited-quality verified; see run for final result"
+      },
+      {
+        "sha": "718f59b3972d3532e1fa9e27fd7f923dd92a1de7",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47233560262/job/144706635924",
+        "status": "Windows helper journal fixture PASS; not a full Setup interruption test"
+      },
+      {
+        "sha": "0ed19978a4faa6fa550dfa83675750fa526e081d",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47234204072",
+        "status": "Version gate and six jobs pass; Windows silent fresh installation fails exit 1117. Publish skipped."
+      },
+      {
+        "sha": "0ed19978a4faa6fa550dfa83675750fa526e081d",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47234300009",
+        "status": "Separately built EXE; Windows staging interruption and automatic post-cutover rollback verified, with SQLite, APP/Setup fence, full disk, repair and uninstall coverage. Duplicate candidate launch failed."
+      },
+      {
+        "sha": "c54ea381fcd75574047aa41f68d57cca53cd281a",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271248259",
+        "status": "Integrated singleton and predecessor coverage; verify run requested. See exact run for results."
+      },
+      {
+        "sha": "c69258f35193d8f9442566300d80814fb5769616",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271987055",
+        "status": "Full verify requested after Windows path-alias repair, exact production-EXE smoke and two QA predecessor lanes"
+      },
+      {
+        "sha": "080178bfa11055c1f35bd2f42d2f6d96845a5a33",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272510762",
+        "status": "Full verify after stricter NSIS E2E exit validation and the approved main-run release artifact gate"
+      },
+      {
+        "sha": "9292578bd6c4c7500cf7593aea770652f7199255",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47274061995",
+        "status": "Full verify requested after RC-34 Install Admin password confirmation fix in RC2 QA"
+      },
+      {
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+        "status": "7/7 and version gate passed; production-policy EXE and QA predecessor lanes passed; publish skipped"
+      },
+      {
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767",
+        "status": "7/7 passed; publish skipped"
+      },
+      {
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865",
+        "status": "Setup GUI #39 passed"
       }
     ],
-    "artifacts": []
+    "artifacts": [
+      {
+        "id": 15688300673,
+        "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964",
+        "zipSha256": "a3fe53e2420d8dc06f269e04d48702ab4546f7a2c7dcba7acddf200263d06891",
+        "exeSha256": "30e2819b01c500aff9fe233986e783626bfcc52e38203a256077deb26e2b5930"
+      },
+      {
+        "id": 15831447998,
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+        "zipSha256": "46a12367329c6ff2c037eadf9bf5addd87bc21a046afe028bbd7fa065eaa24ad",
+        "exeSha256": "5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e"
+      }
+    ],
+    "harnessNote": "Harness 773bcf9e041a051dbf99ccdb190c38a49526ed5f checks exact CI #850 EXE when applicable. QA-only Repair and RC2 runs bind to candidate source and use test keys.",
+    "checkpointVerification": {
+      "windowsUpgradeGates": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069",
+      "qaRepair": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051",
+      "qaRecovery": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724012",
+      "lc40Independent": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313587755",
+      "production": {
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128",
+        "status": "SUCCESS_ACTIVATION_UPGRADE_REPAIR_ROLLBACK_SCOPE",
+        "scope": [
+          "TC-56",
+          "TC-66",
+          "LU-24",
+          "RC-59"
+        ],
+        "artifactId": 15833947556,
+        "artifactDigest": "b90b72ef4a5ef8d95fd0d9a764e04739f101b09c3d25887189ed54f0ffb015db",
+        "assertionsPassed": 40,
+        "limits": [
+          "Recovery request and invalid response only",
+          "Fixture did not include seeded closed payroll or documents",
+          "Checkpoint ea2e0e8. Successor build requires its own release dossier."
+        ]
+      }
+    },
+    "currentVerification": {
+      "sha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+      "verify": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
+      "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261",
+      "setupGui": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259",
+      "production": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505",
+      "productionArtifactId": 15841524248,
+      "productionHarnessSha": "88c9f7ec7b34fe476b40edf09da786b0c38df8f2",
+      "status": "PASS"
+    }
   },
   "progress": {
     "blockers": [
-      "Read authorization gap requires negative tests",
-      "Recovery signed purpose/scope/account and issuer compatibility unverified",
-      "Payroll-close permission conflict LU-D02",
-      "G0–G4 not independently accepted; production upgrade evidence missing"
+      "Owner approval for merge, tag and release (G5); không có blocker kỹ thuật KCS",
+      "Official BUILD_INFO/SHA256SUMS are bound to an approved main build"
     ],
     "decisions": [
-      "Keep Electron and native business roles",
-      "Proposed target V10.5 / 2.2.0; pending owner approval",
-      "PR #233 exists; do not overwrite or merge without authorization"
+      {
+        "id": "LU-D02",
+        "status": "APPROVED",
+        "scope": "Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành.",
+        "verification": "Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt.",
+        "approvedOn": "2026-12-03",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      },
+      {
+        "id": "LU-D06",
+        "status": "APPROVED",
+        "scope": "Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành.",
+        "verification": "Hồi quy ma trận quyền tại Electron Main, IPC và giao diện.",
+        "approvedOn": "2026-12-03",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      },
+      {
+        "id": "LU-D03",
+        "status": "POLICY_APPROVED",
+        "scope": "Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt.",
+        "verification": "E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng.",
+        "approvedOn": "2026-12-03",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432"
+      },
+      {
+        "id": "LU-D07",
+        "status": "APPROVED",
+        "scope": "Cho phép đặt lại mật khẩu hợp lệ theo cơ chế được hỗ trợ khi giấy phép hết hạn; nghiệp vụ vẫn khóa; không bật HAKR1 production.",
+        "approvedOn": "2026-12-04",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905"
+      },
+      {
+        "id": "LU-D08",
+        "status": "APPROVED",
+        "scope": "Chưa triển khai cấp phép hàng loạt trong 2.1.43; ghi DEFERRED.",
+        "approvedOn": "2026-12-04",
+        "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905"
+      }
     ],
-    "nextAction": "Verify latest remote state and run baseline in isolated fixture; map TC/LC/LU; implement context and read/write authorization first."
+    "nextAction": "Close the distinct open technical and production checks, update evidence by exact SHA/artifact, then submit the dossier for owner acceptance. No merge, tag or publication is authorized in this work."
   },
-  "notes": "Remote static audit only, 2026-12-01. null = unverified, not N/A. All permissions false; no independent tests claimed. Existing PR #233 head 0e8d3e6cf62abcd67d89841665445db1440ca2b7. No private key or real license.",
-  "trackingBranch": "feat/v33-conformance-and-hardening",
+  "notes": "Evidence entries bind to their own source SHAs. The earlier #822 EXE is excluded from release acceptance after the Windows failures. Production and publication require separate authorization.",
+  "trackingBranch": "feat/ux01-v33-acceptance",
   "baselineCommitSha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
   "pr233ReferenceSha": "0e8d3e6cf62abcd67d89841665445db1440ca2b7",
   "standardsCommitSha": "67a4fa47989eb2df1df35b02dc249d0b39cbec89",
@@ -316,9 +560,95 @@
   "gateStatus": {
     "G0": "DONE",
     "G1": "DONE",
-    "G2": "DONE",
-    "G3": "DONE_CI_WINDOWS",
-    "G4": "DONE",
-    "G5": "READY"
+    "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
+    "G3": "PASS_PRODUCTION_RUN_47335029505_106_PASS_0_FAIL",
+    "G4": "PASS_CI_855_GUI_42_INSTALLER_SHA256_INDEPENDENTLY_VERIFIED",
+    "G5": "KCS_PASS_READY_FOR_OWNER_RELEASE_APPROVAL"
+  },
+  "approvedExceptions": [
+    {
+      "id": "TC-50",
+      "scope": "Recovery Install Admin production dựa HAKR1/HAKRA1",
+      "basis": "LU-D03, LU-D07; Issue #234 comments 7403524905, 7403705777",
+      "status": "DEFERRED"
+    },
+    {
+      "id": "LC-26",
+      "scope": "batch P2",
+      "basis": "LU-D08",
+      "status": "DEFERRED"
+    }
+  ],
+  "currentKcsCheckpoint": {
+    "candidateSha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+    "guiRun": 47324629259,
+    "guiStatus": "SUCCESS",
+    "ciRun": 47324629261,
+    "ciStatus": "SEVEN_GROUPS_PASS_PUBLISH_SKIPPED",
+    "matrix": {
+      "PASS": 196,
+      "PARTIAL": 0,
+      "DEFERRED": 2,
+      "NA": 7
+    },
+    "openCriteria": [],
+    "approvedExceptions": [
+      "TC-50",
+      "LC-26"
+    ],
+    "productionRecoveryEnabled": false,
+    "installer": {
+      "artifactId": 15837563155,
+      "testedExeSha256": "b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282",
+      "artifactZipSha256": "60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6",
+      "source": "CI 855 Windows installer job log and artifact metadata",
+      "independentDownloadVerified": true,
+      "verification": {
+        "method": "Downloaded artifact ZIP; independently computed SHA256 of ZIP and decompressed EXE bytes",
+        "zipBytes": 142409798,
+        "exeBytes": 142409800,
+        "exeName": "TinhLuongHAK-V10.4-Setup-2.1.43.exe",
+        "zipMatch": true,
+        "exeMatch": true
+      }
+    },
+    "productionRecoveryRun": {
+      "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505",
+      "status": "ALL_PASS_106_0_FAIL",
+      "candidateSha": "ae463321ba535057ec2f6e85d51cb263e53e5b88",
+      "exeSha256": "b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282",
+      "harnessCommit": "88c9f7e",
+      "scope": [
+        "TC-56",
+        "RC-59"
+      ],
+      "pendingIndependentKcs": true
+    }
+  },
+  "kcs": {
+    "verdict": "KCS_PASS — READY_FOR_OWNER_RELEASE_APPROVAL",
+    "report": "docs/KCS_FINAL_ACCEPTANCE_REPORT.md",
+    "matrix": {
+      "PASS": 196,
+      "PARTIAL": 0,
+      "FAIL": 0,
+      "DEFERRED": 2,
+      "NA": 7,
+      "total": 205
+    },
+    "independenceNote": "KCS do Agent KCS tái kiểm từ nguồn; cùng dòng Agent kỹ thuật đã viết harness — không thay thế KCS người nếu chủ sở hữu yêu cầu."
+  },
+  "integration": {
+    "branch": "integration/luong-2.1.43",
+    "composition": "feat/ux01-v33-acceptance + qa/luong-2.1.43-acceptance (ae46332, PR #237) + permanent tests",
+    "ciRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47340918059",
+    "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47340922338",
+    "status": "CI_GREEN_WAITING_OWNER_MERGE_APPROVAL",
+    "notMerged": [
+      "PR #236 (superseded by candidate release gate)",
+      "PR #233 (QA harness, stays out of main)"
+    ],
+    "integrationBuildExeSha256": "25d52f8d8db64fc154592227d5ecc9205dcac75d148d9b2c1f88311aeafe1f13",
+    "integrationBuildNote": "Không phải bản phát hành; mã ứng dụng giống candidate nhưng EXE không tái lập bit-by-bit"
   }
 }

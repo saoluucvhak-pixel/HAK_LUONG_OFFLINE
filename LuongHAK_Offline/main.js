@@ -1,4 +1,12 @@
 const { app, BrowserWindow, Menu, ipcMain, shell, dialog, clipboard, safeStorage } = require("electron");
+
+// Chọn đúng hồ sơ trước khi khóa. Tiến trình thứ hai dừng trước khi đọc hay mở kho công ty.
+if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
 const path = require("path");
 const os = require("os");
 const { createStorage } = require("./main/storage");
@@ -26,13 +34,38 @@ const payGate = require("./main/payroll-gate");
 const passwordKdf = require("./v33/password-kdf");
 const readIsolation = require("./v33/read-isolation");
 const { createCompanyRegistry } = require("./v33/company-registry");
+const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
-// Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
-if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
+const { setupLockError } = require("./v33/setup-fence");
+const startupSetupError = setupLockError({ verifyMutex: true });
 const companyRegistry = createCompanyRegistry(app.getPath("userData"));
 const requestedCompanyId = ((process.argv.find((a) => a.startsWith("--company-id=")) || "").slice("--company-id=".length) || process.env.HAK_COMPANY_ID || "").trim();
-const activeCompany = companyRegistry.resolveActiveContext(requestedCompanyId);
-const activeDataDir = activeCompany.profileDir || app.getPath("userData");
+const activeCompany = startupSetupError ? {} : companyRegistry.resolveActiveContext(requestedCompanyId);
+const activeDataDir = activeCompany.dataDir || activeCompany.profileDir || app.getPath("userData");
+let mountedData = activeCompany.ok && !activeCompany.isLegacySingleCompany ? companyData.inspect(activeCompany) : null;
+let activeDataError = "";
+function dataDirectoryError() {
+  if (!mountedData || activeDataError) return activeDataError;
+  const current = companyData.inspect(activeCompany);
+  if (!mountedData.ok || !current.ok || mountedData.dev !== current.dev || mountedData.ino !== current.ino
+      || mountedData.dbDev !== current.dbDev || mountedData.dbIno !== current.dbIno) {
+    activeDataError = current.error || mountedData.error || "Thư mục dữ liệu đã đổi trong phiên này. Hãy đóng và mở lại hồ sơ.";
+  }
+  return activeDataError;
+}
+
+function assertDataAvailable() {
+  const error = dataDirectoryError();
+  if (error) throw new Error(error);
+}
+
+function adoptRestoredDataFile() {
+  const current = companyData.inspect(activeCompany, true);
+  if (!current.ok || current.dev !== mountedData.dev || current.ino !== mountedData.ino) {
+    throw new Error(current.error || "Thư mục dữ liệu đã đổi trong khi khôi phục.");
+  }
+  mountedData = current;
+}
 // Danh sách tài khoản ĐỌC TỪ ĐĨA tại tiến trình chính (cache theo mtime+size) — renderer không quyết định quyền
 const accessMode = require("./core/access-mode");
 const configureAccess = require("./main/access-mode").configure;
@@ -40,7 +73,7 @@ let usersCache = { sig: null, mode: "", users: [], recovery: null };
 function readAccessFromDisk() {
   const unavailable = { mode: "", users: [], recovery: null };
   try {
-    if (!storage) return unavailable;
+    if (!storage || dataDirectoryError()) return unavailable;
     const sig = storage.sig ? storage.sig() : fileSig(storage.dataFile)();
     if (sig === usersCache.sig) return usersCache;
     const ld = storage.load();
@@ -53,7 +86,7 @@ function readAccessFromDisk() {
 const guard = createGuard(__dirname, {
   lockoutFile: path.join(activeDataDir, "lockout.json"),
   readUsers: () => readAccessFromDisk().users, readRecovery: () => readAccessFromDisk().recovery,
-  localUser: () => readAccessFromDisk().mode === "direct" ? accessMode.LOCAL_USER : null,
+  localUser: () => (!expiredRecovery && readAccessFromDisk().mode === "direct") ? accessMode.LOCAL_USER : null, // hết hạn: không còn phiên cục bộ (LU-D07)
   rolePerms: (role) => (PERMCORE.ROLES[role] ? PERMCORE.ROLES[role].perms.slice() : []),
   verify: (pw, u) => passwordKdf.verifyPassword(pw, u)
 });
@@ -61,6 +94,7 @@ const guard = createGuard(__dirname, {
 // Dữ liệu: %APPDATA%\Tinh Luong HAK\data.json — sao lưu trong thư mục backups (xem main/storage.js).
 // Gỡ cài đặt KHÔNG xóa thư mục này (electron-builder: deleteAppDataOnUninstall mặc định false).
 let yearBusy = false;
+let expiredRecovery = false; // LU-D07: giấy phép hết hạn, app chỉ cho đặt lại mật khẩu quản trị
 let fbJob = null; // Full Backup đang chạy (worker)
 let shadow = null; // bản sao bóng SQLite (chỉ nghiệm thu, mặc định tắt)
 let storage = null, exportsDir = null, ocr = null, vault = null, ocrLib = null, restorer = null;
@@ -76,26 +110,48 @@ function shellDo(kind, f) { lastShell = { kind, name: path.basename(f) }; if (NO
 // Windows: gom cửa sổ / thông báo / ghim thanh tác vụ đúng với shortcut của bộ cài (cùng appId)
 if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
 
-// Chỉ cho chạy 1 cửa sổ app: 2 bản cùng ghi 1 file dữ liệu sẽ ghi đè lẫn nhau.
-if (!app.requestSingleInstanceLock()) { app.quit(); }
-
 let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
+
 function registerIpc() {
   // Mọi lệnh đồng bộ (ipcMain.on) chỉ nhận từ đúng trang index.html của app; nguồn lạ nhận null/false, không chạm dữ liệu
+  // LU-D07: khi giấy phép hết hạn, tầng tin cậy (main) chỉ mở danh sách kênh tối thiểu cho việc đặt lại mật khẩu; mọi kênh khác bị từ chối TRƯỚC khi vào handler (không dựa vào giao diện).
+  const EXPIRED_ON = new Set(["auth-login", "auth-recover", "auth-state", "auth-logout", "auth-activity", "license-expired-recovery", "store-load", "app-quit"]);
+  const EXPIRED_HANDLE = new Set(["hak-reset:request", "hak-reset:apply", "o04-company:status", "o04-company:request", "o04-company:apply"]);
   const _on = ipcMain.on.bind(ipcMain);
-  ipcMain.on = (ch, fn) => _on(ch, (e, ...a) => { if (!guard.trusted(e)) { e.returnValue = null; return; } return fn(e, ...a); });
+  ipcMain.on = (ch, fn) => _on(ch, (e, ...a) => { if (!guard.trusted(e) || (expiredRecovery && !EXPIRED_ON.has(ch))) { e.returnValue = null; return; } return fn(e, ...a); });
   // Mọi lệnh bất đồng bộ (ipcMain.handle) cũng phải đúng nguồn (lớp dưới guarded: thêm đăng nhập + quyền)
   const _handle = ipcMain.handle.bind(ipcMain);
-  ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
+  ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (expiredRecovery && !EXPIRED_HANDLE.has(ch) ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị." } : yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
+  // Kiểm tra giấy phép giữa phiên & hàng rào Setup<->App cho mọi thao tác ghi/xuất/chốt/sao lưu (§17, TC-64)
+  let _licCache = { at: 0, res: { ok: true } };
+  const licenseWriteBlocked = () => {
+    const setupError = setupLockError();
+    if (setupError) return setupError;
+    const dataError = dataDirectoryError();
+    if (dataError) return dataError;
+    if (!licenseRuntime || !licenseRuntime.service) return "";
+    const now = Date.now();
+    if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {
+      _licCache = { at: now, res: licenseRuntime.service.status() };
+    }
+    return _licCache.res.ok ? "" : (_licCache.res.message || "Giấy phép không còn hiệu lực — vui lòng gia hạn trước khi ghi hoặc xuất dữ liệu.");
+  };
   // Lệnh nhạy cảm: kiểm nguồn + đăng nhập + quyền trước khi chạy
-  const wl = (fn) => async (e, ...a) => (yearBusy ? {ok:false,error:"Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất"} : fbJob ? { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" } : restorer && restorer.busy() ? { ok: false, error: "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" } : fn(e, ...a)); // khóa ghi trong lúc COMMIT khôi phục
+  const wl = (fn) => async (e, ...a) => {
+    const licErr = licenseWriteBlocked();
+    if (licErr) return { ok: false, error: licErr, licenseBlocked: true };
+    return (yearBusy ? {ok:false,error:"Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất"} : fbJob ? { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" } : restorer && restorer.busy() ? { ok: false, error: "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" } : fn(e, ...a)); // khóa ghi trong lúc COMMIT khôi phục
+  };
   const guardedW = (perm, fn) => guarded(perm, wl(fn)); // lệnh GHI: bị chặn trong lúc COMMIT khôi phục
   const guarded = (perm, fn) => async (e, ...a) => { const d = guard.deny(e, perm); return d ? { ok: false, error: d, problems: [d] } : fn(e, ...a); };
   const syncGuard = (e, perm) => guard.deny(e, perm) || "";
-  const syncWriteBusy = () => (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" : "");
+  // LU-D07: bỏ qua riêng kiểm tra giấy phép hết hạn, giữ hàng rào Setup, thư mục dữ liệu và tác vụ nền. Chỉ dùng cho hai kênh đặt lại mật khẩu.
+  const recoveryBusy = () => setupLockError() || dataDirectoryError() || (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ" : "");
+  const syncWriteBusy = () => (licenseWriteBlocked() || (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" : ""));
   const inRecovery = () => { try { const ld = storage.load(); return !ld || !ld.ok || !!(storage.needsRecovery && storage.needsRecovery()); } catch (err) { return true; } };
   // V9: phiên do TIẾN TRÌNH CHÍNH tạo sau khi tự kiểm mật khẩu với tài khoản trên đĩa; renderer không gửi được danh sách quyền
-  ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = guard.login(e, name, pw); });
+  ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = expiredRecovery ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị, chưa được đăng nhập." } : guard.login(e, name, pw); });
+  ipcMain.on("license-expired-recovery", (e) => { e.returnValue = guard.trusted(e) && expiredRecovery; });
   ipcMain.on("auth-configure-access", (e, request, baseSig) => {
     const fail = error => ({ ok: false, error });
     try {
@@ -125,17 +181,35 @@ function registerIpc() {
   });
   // Quên mật khẩu quản trị bằng phản hồi cấp phép HAK: kênh IPC riêng (main/license/reset-ipc.js), không qua store-save và không nằm trong danh sách lệnh có quyền.
   require("./main/license/reset-ipc").register({ ipcMain, guard, reset: () => licenseRuntime.reset, storage: () => storage, accessMode: () => readAccessFromDisk().mode,
-    busy: () => syncWriteBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
+    busy: () => recoveryBusy(), sig: () => sigNow(), usersChanged: () => { usersCache.sig = null; } });
   ipcMain.on("license-info", (e) => { try { e.returnValue = require("./main/license/info").info({ service: licenseRuntime.service, machine: licenseRuntime.machine, displayName: licenseRuntime.displayName }); } catch (err) { e.returnValue = { ok: false }; } });
+  const o04Company = require("./main/license/recovery-o04-company");
+  o04Company.register({ ipcMain, guard, recovery: o04Company.createForApp({ app, machine: licenseRuntime.machine }),
+    context: activeCompany, store: storage, busy: recoveryBusy, invalidateUsers: () => { usersCache.sig = null; } });
   // Cập nhật giấy phép trong app (HAK đổi thông tin công ty / gia hạn): kênh riêng, cần quyền system.admin (main/license/update-ipc.js)
-  require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow() });
+  require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow(), store: () => licenseRuntime.store });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
   // V10.1: main tự xác minh mã khôi phục Admin, cấp phiên khôi phục ngắn hạn (1 tài khoản, 1 lần ghi) — policy chỉ chấp nhận đặt lại Admin khi có phiên này
-  ipcMain.on("auth-recover", (e, code, name) => { try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
+  ipcMain.on("auth-recover", (e, code, name) => { if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không dùng mã khôi phục cũ." }; return; } try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
   ipcMain.on("auth-state", (e) => { const c = guard.trusted(e) ? guard.current(e) : null; e.returnValue = c ? { ok: true, user: c.user, role: c.role, perms: c.perms } : { ok: false }; });
   // Gia hạn phiên hiện có khi người dùng thao tác; deny vẫn kiểm nguồn, hạn phiên và thu hồi quyền.
   ipcMain.on("auth-activity", (e) => { const error = guard.deny(e); e.returnValue = error ? { ok: false, error } : { ok: true }; });
   ipcMain.on("store-load", (e) => {
+    if (expiredRecovery) {
+      const unavailable = { ok: false, error: "Giấy phép đã hết hạn: không xử lý kho dữ liệu ở chế độ đặt lại mật khẩu." };
+      try {
+        const ld = storage.load();
+        if (!ld || !ld.ok) { e.returnValue = unavailable; return; }
+        const doc = ld.text ? JSON.parse(ld.text) : {};
+        if (!doc || typeof doc !== "object" || Array.isArray(doc)) { e.returnValue = unavailable; return; }
+        // Luồng đặt lại dùng IPC riêng. Giao diện chỉ cần cấu trúc rỗng hợp lệ để khởi tạo.
+        const bootstrap = { _preAuthBootstrap: true };
+        if (Number.isInteger(doc.schemaVersion)) bootstrap.schemaVersion = doc.schemaVersion;
+        if (doc.schemaVersion >= 5) bootstrap._inputReviews = [];
+        e.returnValue = { ok: true, text: JSON.stringify(bootstrap) };
+      } catch (err) { e.returnValue = unavailable; }
+      return;
+    }
     const ld = storage.load();
     if (ld && ld.ok && !ld.baseSig) {
       ld.baseSig = String(sigNow());
@@ -285,6 +359,10 @@ function registerIpc() {
 
   ipcMain.on("store-save", (e, text, baseSig, opts) => {
     try {
+      const licenseError = licenseWriteBlocked();
+      if (licenseError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: licenseError, licenseBlocked: true } : licenseError; return; }
+      const dataError = dataDirectoryError();
+      if (dataError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: dataError } : dataError; return; }
       if (typeof text === "object" && text !== null && (text.table || text.tables || text.action || text.mutations)) {
         e.returnValue = handleDeltaSave(text, baseSig, e, opts);
         return;
@@ -321,20 +399,23 @@ function registerIpc() {
     } catch (err) { e.returnValue = (opts && opts.structured) ? { ok: false, error: "Lỗi kiểm tra quyền ghi: " + String(err && err.message || err) } : "Lỗi kiểm tra quyền ghi: " + String(err && err.message || err); }
   });
   ipcMain.on("store-save-delta", (e, payload, baseSig) => {
+    const licenseError = licenseWriteBlocked();
+    if (licenseError) { e.returnValue = { ok: false, error: licenseError, licenseBlocked: true }; return; }
     e.returnValue = handleDeltaSave(payload, baseSig, e, { structured: true });
   });
   // store-info / store-has-data-file: màn khởi động & màn khôi phục cần đọc trước khi đăng nhập
   ipcMain.on("store-info", (e) => { e.returnValue = storage.info(); });
   ipcMain.on("store-backup", (e, tag) => { if (tag !== "truoc-nang-cap" && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.backup(tag); } catch (err) { e.returnValue = null; } });
   ipcMain.on("store-has-data-file", (e) => { try { e.returnValue = storage.hasDataFile(); } catch (err) { e.returnValue = false; } });
-  ipcMain.on("store-list", (e) => { if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.list(); } catch (err) { e.returnValue = []; } });
+  ipcMain.on("store-list", (e) => { if (expiredRecovery) { e.returnValue = []; return; } if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.list(); } catch (err) { e.returnValue = []; } });
   ipcMain.on("store-verify", (e) => { if (syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.verifyAll(); } catch (err) { e.returnValue = []; } });
-  ipcMain.on("store-read", (e, name) => { if (!inRecovery()) { const d = syncGuard(e, "backup.restore"); if (d) { e.returnValue = { ok: false, error: d }; return; } } try { e.returnValue = storage.readBackup(name); } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
+  ipcMain.on("store-read", (e, name) => { if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không đọc bản sao lưu ở chế độ đặt lại mật khẩu." }; return; } if (!inRecovery()) { const d = syncGuard(e, "backup.restore"); if (d) { e.returnValue = { ok: false, error: d }; return; } } try { e.returnValue = storage.readBackup(name); } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
   // Khôi phục từ bản chụp SQLite: CHỈ khi kho không mở được (màn hình khôi phục, chưa đăng nhập — cùng quy ước với khôi phục từ file khi dữ liệu hỏng); kho đang mở bình thường thì từ chối
   // store-snapshot-status / store-snapshot-info: màn khôi phục gọi trước khi đăng nhập
   ipcMain.on("store-snapshot-status", (e) => { try { e.returnValue = storage.snapshotStatus ? storage.snapshotStatus() : null; } catch (err) { e.returnValue = { lastError: String(err && err.message || err), history: [] }; } }); // quy trình sao lưu SQLite: bản chụp mới nhất, lịch sử, lỗi gần nhất
   ipcMain.on("store-snapshot-info", (e) => { try { e.returnValue = storage.snapshotInfo ? storage.snapshotInfo() : { exists: false, ok: false, error: "Chế độ lưu này không có bản chụp SQLite." }; } catch (err) { e.returnValue = { exists: false, ok: false, error: String(err.message || err) }; } });
   ipcMain.on("store-restore-snapshot", (e) => {
+    if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
       if (yearBusy || fbJob || (restorer && restorer.busy())) { e.returnValue = { ok: false, error: "Đang có thao tác dữ liệu khác; vui lòng chờ" }; return; }
       if (!storage.restoreFromSnapshot || !storage.needsRecovery()) { e.returnValue = { ok: false, error: "Chỉ khôi phục từ bản chụp khi kho dữ liệu không mở được." }; return; }
@@ -343,6 +424,7 @@ function registerIpc() {
   });
   // 002b: khôi phục từ bản chụp SQLite nằm TRONG gói Full Backup — cùng điều kiện như store-restore-snapshot (chỉ khi kho không mở được, màn hình khôi phục chưa đăng nhập). Gói mã hóa (.hakenc) chưa hỗ trợ ở đây.
   ipcMain.on("store-restore-package-snapshot", (e) => {
+    if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
       if (yearBusy || fbJob || (restorer && restorer.busy())) { e.returnValue = { ok: false, error: "Đang có thao tác dữ liệu khác; vui lòng chờ" }; return; }
       if (!storage.restoreFromPackage || !storage.needsRecovery()) { e.returnValue = { ok: false, error: "Chỉ khôi phục từ bản chụp khi kho dữ liệu không mở được." }; return; }
@@ -358,13 +440,14 @@ function registerIpc() {
   ipcMain.on("store-inspect-candidate", (e, id) => { try { e.returnValue = storage.inspectCandidate ? storage.inspectCandidate(String(id)) : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
   ipcMain.on("store-find-best-candidate", (e) => { try { e.returnValue = storage.findBestCandidate ? storage.findBestCandidate() : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
   ipcMain.on("store-restore-candidate", (e, id) => {
+    if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
       if (yearBusy || fbJob || (restorer && restorer.busy())) { e.returnValue = { ok: false, error: "Đang có thao tác dữ liệu khác; vui lòng chờ" }; return; }
       if (!storage.restoreCandidate || !storage.needsRecovery()) { e.returnValue = { ok: false, error: "Chỉ khôi phục từ bản chụp khi kho dữ liệu không mở được." }; return; }
       const r = storage.restoreCandidate("(màn hình khôi phục, chưa đăng nhập)", String(id)); wpol = null; e.returnValue = r;
     } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; }
   });
-  ipcMain.on("store-quarantine", (e) => { if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.quarantineCorrupt(); } catch (err) { e.returnValue = null; } });
+  ipcMain.on("store-quarantine", (e) => { if (expiredRecovery) { e.returnValue = null; return; } if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.quarantineCorrupt(); } catch (err) { e.returnValue = null; } });
   // Xuất PDF báo cáo: giao diện gửi HTML (đã escape) + TÊN file; đường dẫn lưu do tiến trình chính quyết (thư mục xuất, không ghi đè)
   ipcMain.handle("report-pdf", guarded("export", async (e, payload) => {
     try {
@@ -426,7 +509,7 @@ function registerIpc() {
   const fbResolve = (name) => { const d = storage.readSettings().backupDir; if (!d) return exportsDir.resolve(name) || ""; const f = path.join(d, path.basename(name)); return require("fs").existsSync(f) ? f : ""; };
   // Cài đặt lưu trữ: 4 thư mục (chứng từ gốc, thư viện mẫu OCR, sao lưu chính, sao lưu dự phòng). Chuyển = chép + kiểm SHA-256, KHÔNG xóa nguồn.
   const SP = require("./main/storage-paths");
-  const spCur = () => SP.resolve(app.getPath("userData"), storage.readSettings(), exportsDir.dir());
+  const spCur = () => SP.resolve(activeDataDir, storage.readSettings(), exportsDir.dir());
   /* @pure:isNestedOrSame */
   function isNestedOrSame(a, b, pathMod, platform) {
     const p = pathMod || path;
@@ -441,7 +524,7 @@ function registerIpc() {
   const checkDirConflict = (target, excludeKind) => {
     const t = String(target || "");
     if (!t || !path.isAbsolute(t)) return "cần đường dẫn đầy đủ";
-    const userDataDir = app.getPath("userData");
+    const userDataDir = activeDataDir;
     if (isNestedOrSame(t, userDataDir)) return "không được đặt trong hoặc chứa thư mục dữ liệu ứng dụng (userData)";
     const autoBackupDir = storage.info().backupDir;
     if (autoBackupDir && isNestedOrSame(t, autoBackupDir)) return "không được đặt trong hoặc chứa thư mục sao lưu tự động (backups)";
@@ -457,7 +540,7 @@ function registerIpc() {
     }
     return "";
   };
-  ipcMain.handle("paths-get", guarded("backup.restore", async () => ({ ok: true, paths: spCur(), defaults: SP.defaults(app.getPath("userData"), exportsDir.dir()), labels: SP.LABEL, custom: Object.fromEntries(SP.KINDS.map((k) => [k, !!storage.readSettings()[SP.KEY[k]]])) })));
+  ipcMain.handle("paths-get", guarded("backup.restore", async () => ({ ok: true, paths: spCur(), defaults: SP.defaults(activeDataDir, exportsDir.dir()), labels: SP.LABEL, custom: Object.fromEntries(SP.KINDS.map((k) => [k, !!storage.readSettings()[SP.KEY[k]]])) })));
   ipcMain.handle("paths-pick", guarded("backup.restore", async (e, kind) => {
     if (process.env.HAK_PICK_DIR) return { ok: true, dir: process.env.HAK_PICK_DIR };
     const labels = { json: "Sao lưu JSON", sqlite: "Sao lưu SQLite", ...SP.LABEL };
@@ -494,7 +577,7 @@ function registerIpc() {
       if (conflict) return { ok: false, error: conflict, state: "INVALID_TARGET" };
       const source = spCur()[k];
       let encryptedCopy;
-      const result = SP.move({ kind: k, dir: target, userData: app.getPath("userData"), settings: storage.readSettings(), exportsDir: exportsDir.dir(), writeSettings: storage.writeSettings,
+      const result = SP.move({ kind: k, dir: target, userData: activeDataDir, settings: storage.readSettings(), exportsDir: exportsDir.dir(), writeSettings: storage.writeSettings,
         verifyStore: (k, d) => { // mở thử kho ở thư mục MỚI trước khi đổi cấu hình
           if (k === "backup") {
             // Bộ chuyển thư mục chung xử lý ZIP. Chép thêm gói mã hóa trước khi lưu đường dẫn mới.
@@ -505,7 +588,7 @@ function registerIpc() {
           if (k === "ocrLib") { const v = require("./main/ocr-library").createStore(d, { spoolDir: path.join(require("os").tmpdir(), "hak-verify-spool") }).verify(); return v.ok ? "" : v.bad.length + " ảnh mẫu lỗi, " + v.corruptLines + " dòng nhật ký hỏng"; }
           return "";
         },
-        onApplied: (n) => { if (kind === "docs") vault = createVault(n.docs); else if (kind === "ocrLib") ocrLib = require("./main/ocr-library").createStore(n.ocrLib, { spoolDir: path.join(app.getPath("userData"), "ocr-spool") }); } });
+        onApplied: (n) => { if (kind === "docs") vault = createVault(n.docs); else if (kind === "ocrLib") ocrLib = require("./main/ocr-library").createStore(n.ocrLib, { spoolDir: path.join(activeDataDir, "ocr-spool") }); } });
       if (result.ok && encryptedCopy) {
         result.files += encryptedCopy.files;
         result.bytes += encryptedCopy.bytes;
@@ -514,7 +597,7 @@ function registerIpc() {
     } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
   }));
   // 012-A (issue #113): thư mục sao lưu JSON — khóa cài đặt MỚI `jsonDir` (chỉ thêm; cấu hình cũ vẫn đọc được). dùng lại validate/copy kiểm SHA-256 của main/storage-paths.js.
-  const jsonDirOf = () => { const s0 = storage.readSettings() || {}; return s0.jsonDir ? String(s0.jsonDir) : path.join(app.getPath("userData"), "json_backups"); };
+  const jsonDirOf = () => { const s0 = storage.readSettings() || {}; return s0.jsonDir ? String(s0.jsonDir) : path.join(activeDataDir, "json_backups"); };
   // v2.1.5: thư mục sao lưu SQLite chọn được — khóa cài đặt MỚI `sqliteDir` (chỉ thêm). Các bản chụp vẫn ghi trong thư mục dữ liệu (backups) TRƯỚC, rồi chép có kiểm SHA-256 sang thư mục này (xem main/sqlite-storage.js snapshotNow).
   const sqliteDirOf = () => { const s0 = storage.readSettings() || {}; return s0.sqliteDir ? String(s0.sqliteDir) : storage.info().backupDir; };
   const SNAP_NAME = /^(data-snapshot\.sqlite|snap_\d{8}-\d{6}-\d{3}_[a-z0-9-]+\.sqlite)$/i;
@@ -610,7 +693,7 @@ function checkStrongBackupPassword(pwd) {
       let sqliteSnapshot = null, sqliteSnapshotError = "", snapTmp = "";
       if (storage.snapshotForPackage) { try { snapTmp = path.join(app.getPath("userData"), "fb-snapshot-" + Date.now() + ".sqlite"); const sn = storage.snapshotForPackage(snapTmp); if (sn.ok) sqliteSnapshot = { file: snapTmp, rev: sn.rev, records: sn.records, schema: sn.schema }; else sqliteSnapshotError = sn.error || "không rõ lý do"; } catch (err) { sqliteSnapshotError = String(err && err.message || err); } }
       dropSnap = () => { if (snapTmp) for (const x of ["", "-wal", "-shm"]) { try { require("fs").rmSync(snapTmp + x, { force: true }); } catch (err) { /* bỏ qua */ } } };
-      fbJob = require("./main/fullbackup-worker").run({ dataText: ld.text, sqliteSnapshot, sqliteSnapshotError, yearArchiveDir:years.root, docsDir: sp.docs, ocrDir: sp.ocrLib, spoolDir: path.join(app.getPath("userData"), "ocr-spool"), destDir: fbDir(), appVersion: app.getVersion(), user: guard.userOf(e), allowPartial: !!(info && info.allowPartial === true),
+      fbJob = require("./main/fullbackup-worker").run({ dataText: ld.text, sqliteSnapshot, sqliteSnapshotError, yearArchiveDir:years.root, docsDir: sp.docs, ocrDir: sp.ocrLib, spoolDir: path.join(app.getPath("userData"), "ocr-spool"), destDir: fbDir(), appVersion: app.getVersion(), user: guard.userOf(e), allowPartial: !!(info && info.allowPartial === true), productId: "com.hakgroup.luongoffline", companyId: (activeCompany && activeCompany.companyId) || "", databaseId: (activeCompany && activeCompany.databaseId) || "",
         restoreConfig: { note: "đường dẫn thư mục là của máy gốc; khi khôi phục sang máy khác dùng thư mục mặc định hoặc chọn lại", customPaths: Object.keys(storage.readSettings()).filter((k) => /Dir$/.test(k)) } },
       (m) => { try { if (!sender.isDestroyed()) sender.send("fb-progress", m); } catch (x) { /* cửa sổ đã đóng */ } });
       const r = await fbJob.promise; fbJob = null; dropSnap();
@@ -660,7 +743,7 @@ function checkStrongBackupPassword(pwd) {
       if (name) { f = fbResolve(String(name)); if (!/\.zip(\.hakenc)?$/i.test(f)) return { ok: false, problems: ["Không tìm thấy gói trong thư mục xuất"] }; }
       else if (process.env.HAK_FB_PICK) f = process.env.HAK_FB_PICK;
       else { const r = dialog.showOpenDialogSync(BrowserWindow.fromWebContents(e.sender), { title: "Chọn gói Full Backup (.zip / .hakenc)", filters: [{ name: "Gói sao lưu", extensions: ["zip", "hakenc"] }], properties: ["openFile"] }); if (!r || !r[0]) return { ok: false, cancelled: true }; f = r[0]; }
-      return await withPlain(f, password, async (pf) => { const rep = fullBackup.inspect(pf, vault);
+      return await withPlain(f, password, async (pf) => { const rep = fullBackup.inspect(pf, vault, { expectedProductId: "com.hakgroup.luongoffline", expectedMst: (activeCompany && activeCompany.normalizedMst) || "" });
       return { ok: rep.ok, problems: rep.problems, label: path.basename(f), manifest: rep.manifest && { createdAt: rep.manifest.createdAt, createdBy: rep.manifest.createdBy, appVersion: rep.manifest.appVersion, warnings: rep.manifest.warnings }, docs: rep.docs, ocrSamples: rep.ocrSamples || 0, text: rep.ok ? rep.dataText : null, encrypted: pf !== f }; });
     } catch (err) { return { ok: false, problems: [String(err && err.message || err)] }; }
   }));
@@ -771,23 +854,350 @@ function checkStrongBackupPassword(pwd) {
   // Người thực hiện mặc định cho nhật ký thao tác: tài khoản Windows + tên máy (chưa có đăng nhập riêng — Phase phân quyền)
   ipcMain.on("app-user", (e) => { let u = ""; try { u = os.userInfo().username; } catch (err) { u = process.env.USERNAME || process.env.USER || ""; } e.returnValue = { user: u, host: os.hostname() }; });
   // Đa công ty & Install Admin (V3.3 §05, §06, §08, §12, LU-D01)
-  ipcMain.on("company-list", (e) => { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); });
+  registerCompanyIpc({ wl });
+}
+
+const installAdminSessions = new Map();
+const INSTALL_ADMIN_TTL_MS = 15 * 60 * 1000;
+function getInstallAdminSession(e) {
+  const id = e && e.sender ? e.sender.id : 0;
+  const s = installAdminSessions.get(id);
+  if (!s) return null;
+  if (Date.now() > s.expiresAt) { installAdminSessions.delete(id); return null; }
+  s.expiresAt = Date.now() + INSTALL_ADMIN_TTL_MS;
+  return s;
+}
+function requireInstallAdmin(e) {
+  const st = companyRegistry.installAdminStatus();
+  if (st.corrupt) return st.error;
+  if (!st.configured) return "Chưa thiết lập Quản trị bản cài (Install Admin)";
+  const s = getInstallAdminSession(e);
+  if (!s) return "Cần xác thực Quản trị bản cài (Install Admin) để thực hiện thao tác này";
+  return "";
+}
+function peekAccessModeForDir(profileDir) {
+  const fs2 = require("fs");
+  try {
+    const jsonPath = path.join(profileDir, "data.json");
+    if (fs2.existsSync(jsonPath)) {
+      const d = JSON.parse(fs2.readFileSync(jsonPath, "utf8"));
+      return accessMode.mode(d);
+    }
+    const dbPath = path.join(profileDir, "data.sqlite");
+    if (fs2.existsSync(dbPath)) {
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const row = db.prepare("SELECT value FROM kv WHERE key='data'").get();
+        if (row && row.value) return accessMode.mode(JSON.parse(row.value));
+      } finally { db.close(); }
+    }
+  } catch (e) { /* chưa có dữ liệu hoặc chưa thiết lập */ }
+  return "setup";
+}
+function registerCompanyIpc(opts) {
+  const wlFn = (opts && opts.wl) || ((fn) => fn);
+  const fs2 = require("fs");
+  const P = require("./main/license/protocol");
+
+  ipcMain.on("company-list", (e) => { try { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); } catch (err) { e.returnValue = []; } });
   ipcMain.on("company-current", (e) => { e.returnValue = activeCompany; });
-  ipcMain.on("company-install-admin-status", (e) => { e.returnValue = { configured: companyRegistry.hasInstallAdmin() }; });
+  ipcMain.on("company-install-admin-status", (e) => { e.returnValue = companyRegistry.installAdminStatus(); });
+  ipcMain.on("company-install-admin-session", (e) => {
+    const s = getInstallAdminSession(e);
+    e.returnValue = s ? { active: true, username: s.username } : { active: false };
+  });
   ipcMain.on("company-verify-install-admin", (e, u, p) => { e.returnValue = companyRegistry.verifyInstallAdmin(u, p); });
-  ipcMain.handle("company-setup-install-admin", guardedW("system.admin", async (_e, u, p) => companyRegistry.setupInstallAdmin(u, p)));
-  ipcMain.handle("company-create", guardedW("system.admin", async (_e, payload) => companyRegistry.registerCompany(payload || {})));
-  ipcMain.handle("company-switch", guardedW("system.admin", async (_e, targetId, opts) => {
+
+  ipcMain.handle("company-install-admin-setup", async (e, u, p) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const r = companyRegistry.setupInstallAdmin(u, p);
+    if (r && r.ok) {
+      installAdminSessions.set(e.sender.id, { username: r.username, expiresAt: Date.now() + INSTALL_ADMIN_TTL_MS });
+    }
+    return r;
+  });
+  ipcMain.handle("company-install-admin-login", async (e, u, p) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const r = companyRegistry.verifyInstallAdmin(u, p);
+    if (r && r.ok) {
+      installAdminSessions.set(e.sender.id, { username: r.username, expiresAt: Date.now() + INSTALL_ADMIN_TTL_MS });
+    }
+    return r;
+  });
+  ipcMain.handle("company-install-admin-logout", async (e) => {
+    if (e && e.sender) installAdminSessions.delete(e.sender.id);
+    return { ok: true };
+  });
+  ipcMain.handle("company-setup-install-admin", async (e, u, p) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    return companyRegistry.setupInstallAdmin(u, p);
+  });
+
+  ipcMain.handle("company-launcher-list", async (e) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      const list = companyRegistry.listCompanies({ includeTombstoned: true });
+      if (!list.length && !fs2.existsSync(path.join(app.getPath("userData"), "companies.json")) && (fs2.existsSync(path.join(app.getPath("userData"), "data.sqlite")) || fs2.existsSync(path.join(app.getPath("userData"), "data.json")))) {
+        list.push({ id: "default-legacy", name: "Công ty mặc định", mst: "", normalizedMst: "", status: "active", isLegacyRoot: true, profileDir: app.getPath("userData") });
+      }
+      const activeId = companyRegistry.getActiveCompanyId();
+      const enriched = list.map((co) => {
+        const lic = licenseRuntime ? licenseRuntime.inspectCompanyLicense(co.profileDir, !!co.isLegacyRoot) : { ok: false, reason: "unknown" };
+        const dataStatus = companyData.inspect(co);
+        const dirMissing = !dataStatus.ok;
+        const mode = dirMissing ? "unknown" : peekAccessModeForDir(dataStatus.dir);
+        return {
+          id: co.id,
+          name: co.name,
+          mst: co.mst,
+          normalizedMst: co.normalizedMst,
+          status: co.status,
+          tombstoneReason: co.tombstoneReason || "",
+          createdAt: co.createdAt || null,
+          lastOpenedAt: co.lastOpenedAt || null,
+          isLegacyRoot: !!co.isLegacyRoot,
+          isLastActive: co.id === activeId,
+          accessMode: mode,
+          dirMissing,
+          externalData: !!co.externalData,
+          previousLocation: !co.externalData && !!co.dataDir && co.dataDir !== co.profileDir,
+          license: lic
+        };
+      });
+      return { ok: true, activeCompanyId: activeId, companies: enriched, installAdmin: companyRegistry.installAdminStatus() };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  });
+
+  // Mở công ty từ Launcher — KHÔNG yêu cầu Install Admin
+  ipcMain.handle("company-open", wlFn(async (_e, targetId) => {
+    let r = companyRegistry.switchCompany(targetId);
+    if ((!r || !r.ok) && targetId === "default-legacy" && !fs2.existsSync(path.join(app.getPath("userData"), "companies.json"))) {
+      r = { ok: true, relaunchArgs: [] };
+    }
+    if (!r || !r.ok) return r;
+    if (storage && storage.close) storage.close();
+    if (typeof app.releaseSingleInstanceLock === "function") app.releaseSingleInstanceLock();
+    app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=") && a !== "--hak-launcher").concat(r.relaunchArgs || []) });
+    app.exit(0);
+    return r;
+  }));
+
+  // Đổi công ty từ bên trong app: ngừng nhận tác vụ, đợi tác vụ nền/OCR kết thúc, flush + backupOnClose, thu hồi session, quay về Launcher (§13)
+  let switchingCompany = false;
+  ipcMain.handle("company-switch-to-launcher", async (e) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    if (yearBusy) return { ok: false, error: "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất." };
+    if (fbJob) return { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong rồi thử lại." };
+    if (restorer && restorer.busy()) return { ok: false, error: "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại." };
+    if (switchingCompany) return { ok: false, error: "Đang chuyển công ty — vui lòng chờ." };
+    switchingCompany = true;
+    try {
+      if (ocr && ocr.terminate) await Promise.race([ocr.terminate().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      if (storage && storage.backupOnClose) storage.backupOnClose();
+      if (storage && storage.close) storage.close();
+      guard.logout(e);
+      if (e && e.sender) installAdminSessions.delete(e.sender.id);
+      if (typeof app.releaseSingleInstanceLock === "function") app.releaseSingleInstanceLock();
+      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=") && a !== "--hak-launcher").concat(["--hak-launcher"]) });
+      app.exit(0);
+      return { ok: true };
+    } catch (err) {
+      switchingCompany = false;
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  });
+
+  ipcMain.handle("company-pick-dir", async (e, title) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    if (process.env.HAK_PICK_DIR) return { ok: true, dir: process.env.HAK_PICK_DIR };
+    const res = await dialog.showOpenDialog({ title: title || "Chọn thư mục", properties: ["openDirectory", "createDirectory"] });
+    return res.canceled || !res.filePaths[0] ? { ok: false, cancelled: true } : { ok: true, dir: res.filePaths[0] };
+  });
+
+  ipcMain.handle("company-create-license-request", async (e, fresh) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    try { return { ok: true, ...licenseRuntime.requestNewCompany({ fresh: fresh !== false }) }; }
+    catch (err) { return { ok: false, error: "Không tạo được mã yêu cầu: " + String(err && err.message || err) }; }
+  });
+
+  ipcMain.handle("company-create-by-license", wlFn(async (e, response, fileBase64, opts) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    opts = opts || {};
+    try {
+      if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+      if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup do HAK cấp cho công ty mới.");
+      const verified = licenseRuntime.verifyNewCompany(response.replace(/\s+/g, ""), Buffer.from(fileBase64, "base64"));
+      let legacyInfo = null;
+      if (storage && activeCompany && activeCompany.isLegacySingleCompany) {
+        try {
+          const ld = storage.load();
+          const d0 = ld && ld.ok && ld.text ? JSON.parse(ld.text) : null;
+          const c0 = d0 && Array.isArray(d0.congty) && d0.congty[0] ? d0.congty[0] : null;
+          if (c0) legacyInfo = { name: c0["Tên công ty"] || "", mst: c0["Mã số thuế"] || "" };
+        } catch (err) { /* best effort */ }
+      }
+      const reg = companyRegistry.registerCompany({
+        name: verified.profile["Tên công ty"],
+        mst: verified.profile["Mã số thuế"],
+        dataDir: opts.dataDir || "",
+        backupDir: opts.backupDir || "",
+        accessMode: opts.accessMode || "account",
+        legacyInfo
+      });
+      if (!reg || !reg.ok) return reg;
+      verified.commitLicense(path.join(reg.company.profileDir, "license"));
+      companyRegistry.appendAdminAudit("CREATE_COMPANY", { id: reg.company.id, mst: reg.company.normalizedMst, name: reg.company.name });
+      return { ok: true, company: reg.company, expiresAt: verified.expiresAt };
+    } catch (err) {
+      return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không tạo được công ty từ giấy phép: " + String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-renew-request", async (e, companyId, fresh) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      const co = companyRegistry.listCompanies({ includeTombstoned: true }).find((c) => c.id === companyId);
+      if (!co) return { ok: false, error: "Không tìm thấy công ty" };
+      return { ok: true, ...licenseRuntime.requestRenewCompany(co.profileDir, !!co.isLegacyRoot, { fresh: fresh !== false }) };
+    } catch (err) {
+      return { ok: false, error: "Không tạo được mã yêu cầu gia hạn: " + String(err && err.message || err) };
+    }
+  });
+
+  ipcMain.handle("company-renew-apply", wlFn(async (e, companyId, response, fileBase64) => {
+    try {
+      const co = companyRegistry.listCompanies({ includeTombstoned: true }).find((c) => c.id === companyId);
+      if (!co) return { ok: false, error: "Không tìm thấy công ty" };
+      if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+      if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup gia hạn do HAK cấp.");
+      const res = licenseRuntime.renewCompanyLicense(co.profileDir, !!co.isLegacyRoot, co.mst, response.replace(/\s+/g, ""), Buffer.from(fileBase64, "base64"));
+      companyRegistry.appendAdminAudit("RENEW_COMPANY_LICENSE", { id: co.id, mst: co.normalizedMst, expiresAt: res.expiresAt });
+      return res;
+    } catch (err) {
+      return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không gia hạn được giấy phép: " + String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-attach-existing", wlFn(async (e, existingDir, response, fileBase64) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    try {
+      if (!existingDir || !fs2.existsSync(existingDir)) return { ok: false, error: "Thư mục dữ liệu không tồn tại" };
+      const hasSqlite = fs2.existsSync(path.join(existingDir, "data.sqlite"));
+      const hasJson = fs2.existsSync(path.join(existingDir, "data.json"));
+      if (!hasSqlite && !hasJson) return { ok: false, error: "Thư mục không chứa data.sqlite hoặc data.json" };
+      if (typeof response !== "string" || response.length > 512) throw new P.LicenseError("Dán mã phản hồi HAKA4 do HAK cấp.");
+      if (typeof fileBase64 !== "string" || !fileBase64 || fileBase64.length > 60000) throw new P.LicenseError("Chọn file .haksetup do HAK cấp.");
+      const verified = licenseRuntime.verifyNewCompany(response.replace(/\s+/g, ""), Buffer.from(fileBase64, "base64"));
+      const reg = companyRegistry.registerCompany({
+        name: verified.profile["Tên công ty"],
+        mst: verified.profile["Mã số thuế"],
+        profileDir: existingDir,
+        accessMode: peekAccessModeForDir(existingDir)
+      });
+      if (!reg || !reg.ok) return reg;
+      verified.commitLicense(path.join(reg.company.profileDir, "license"));
+      companyRegistry.appendAdminAudit("ATTACH_EXISTING_COMPANY", { id: reg.company.id, mst: reg.company.normalizedMst, dir: existingDir });
+      return { ok: true, company: reg.company };
+    } catch (err) {
+      return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không gắn được dữ liệu có sẵn: " + String(err && err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("company-create", wlFn(async (e, payload) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    return companyRegistry.registerCompany(payload || {});
+  }));
+
+  ipcMain.handle("company-switch", wlFn(async (_e, targetId, opts) => {
     const r = companyRegistry.switchCompany(targetId);
     if (r.ok && opts && opts.relaunch) {
       if (storage && storage.close) storage.close();
-      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=")).concat(r.relaunchArgs) });
+      if (typeof app.releaseSingleInstanceLock === "function") app.releaseSingleInstanceLock();
+      app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith("--company-id=") && a !== "--hak-launcher").concat(r.relaunchArgs) });
       app.exit(0);
     }
     return r;
   }));
-  ipcMain.handle("company-tombstone", guardedW("system.admin", async (_e, id, reason) => companyRegistry.tombstoneCompany(id, reason)));
-  ipcMain.handle("company-reattach", guardedW("system.admin", async (_e, id) => companyRegistry.reattachCompany(id)));
+
+  ipcMain.handle("company-tombstone", wlFn(async (e, id, reason, confirmMst) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    const r = companyRegistry.tombstoneCompany(id, reason, { confirmMst });
+    if (r && r.ok) companyRegistry.appendAdminAudit("TOMBSTONE_COMPANY", { id, reason });
+    return r;
+  }));
+
+  ipcMain.handle("company-reattach", wlFn(async (e, id) => {
+    const denied = requireInstallAdmin(e);
+    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
+    const r = companyRegistry.reattachCompany(id);
+    if (r && r.ok) companyRegistry.appendAdminAudit("REATTACH_COMPANY", { id });
+    return r;
+  }));
+
+  // O04 Recovery (HAKR1/HAKRA1): mặc định tắt trên production (policy.qa !== true); chỉ bật trong QA/dev khi cấu hình hợp lệ
+  const o04Recovery = require("./main/license/recovery-o04-company").createForApp({
+    app, machine: () => (licenseRuntime ? licenseRuntime.machine() : require("./main/license/machine").fingerprint())
+  });
+  ipcMain.handle("o04-status", async (e) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    return { ok: true, enabled: o04Recovery.isEnabled(), ...o04Recovery.limits() };
+  });
+  ipcMain.handle("o04-request", async (e, scope, mst) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      if (scope !== "INSTALL_ADMIN") return { ok: false, error: "Tạo yêu cầu Company Admin trên màn đăng nhập của công ty." };
+      const adm = companyRegistry.installAdminStatus();
+      const acc = (adm && adm.username) || "install-admin";
+      return {
+        ok: true,
+        request: o04Recovery.request({
+          scope,
+          accountId: acc,
+          companyId: (activeCompany && activeCompany.companyId) || "",
+          databaseId: (activeCompany && activeCompany.databaseId) || "",
+          mst: mst || (activeCompany && activeCompany.normalizedMst) || ""
+        })
+      };
+    } catch (err) { return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) }; }
+  });
+  ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword, confirmation) => {
+    if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
+    try {
+      if (!o04Recovery.isEnabled()) return { ok: false, code: "O04_DISABLED", error: "O04 HAKR1/HAKRA1 chưa bật trên bản phát hành này." };
+      const adm = companyRegistry.installAdminStatus();
+      if (adm.corrupt) return { ok: false, error: adm.error };
+      if (!adm.configured) return { ok: false, error: "Chưa thiết lập Install Admin" };
+      const targetUser = adm.username;
+      if (username && String(username).trim().toLowerCase() !== targetUser.toLowerCase()) {
+        return { ok: false, error: "Tên tài khoản Install Admin không khớp" };
+      }
+      if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 256 || !newPassword.trim()) {
+        return { ok: false, error: "Mật khẩu mới cần từ 8 đến 256 ký tự" };
+      }
+      if (newPassword !== confirmation) return { ok: false, error: "Hai lần nhập mật khẩu không khớp" };
+      const r = companyRegistry.recoverInstallAdmin({
+        username: targetUser, newPassword, authorizedBy: "O04_HAKRA1",
+        commit: (account, credential) => o04Recovery.commitPasswordReset(responseToken, {
+          expectedScope: "INSTALL_ADMIN", expectedAccountId: account
+        }, credential)
+      });
+      if (r && r.ok) installAdminSessions.clear();
+      return r;
+    } catch (err) {
+      return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) };
+    }
+  });
+
+  ipcMain.on("app-quit", () => { app.quit(); });
 }
 
 function createWindow() {
@@ -826,6 +1236,12 @@ app.on("second-instance", () => {
   if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
 });
 app.whenReady().then(() => {
+  const setupError = startupSetupError || setupLockError();
+  if (setupError) {
+    dialog.showErrorBox("Cài đặt Tính Lương HAK", setupError);
+    app.exit(32);
+    return;
+  }
   // Kiểm tra SQLite trong BẢN ĐÓNG GÓI (CI Windows): HAK_SQLITE_SELFTEST=<file kết quả> → chạy trọn vòng lưu/đóng/mở/đọc trên thư mục tạm, ghi JSON, thoát.
   if (process.env.HAK_SQLITE_SELFTEST) {
     const out = process.env.HAK_SQLITE_SELFTEST, fs = require("fs"), os = require("os");
@@ -845,11 +1261,48 @@ app.whenReady().then(() => {
   }
   // Cấp phép offline HAK v4: không mở dữ liệu, IPC hay cửa sổ làm việc khi chưa có giấy phép hợp lệ (kiểm tra lại chữ ký, mã app, mã máy, hạn dùng ở MỖI lần chạy).
   // Setup (NSIS) gọi `--hak-enroll-install` để bắt kích hoạt ngay khi cài; lối mở trực tiếp (shortcut, exe, electron .) vẫn đi qua cùng cổng này.
-  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage }); }
+  const regExists = require("fs").existsSync(path.join(app.getPath("userData"), "companies.json")) || require("fs").existsSync(path.join(app.getPath("userData"), "companies.json.lkg"));
+  const forceLauncher = process.argv.includes("--hak-launcher");
+  const showLauncher = !requestedCompanyId && !process.env.HAK_NO_LAUNCHER && (regExists || forceLauncher);
+  if ((!activeCompany.ok || dataDirectoryError()) && !showLauncher) {
+    dialog.showErrorBox("Lỗi hồ sơ công ty", activeCompany.error || dataDirectoryError() || "Ngữ cảnh công ty không hợp lệ");
+    app.exit(1);
+    return;
+  }
+  if (!showLauncher && activeCompany.externalData) {
+    const data = companyData.inspect(activeCompany, true);
+    if (!data.ok) {
+      dialog.showErrorBox("Lỗi định danh cơ sở dữ liệu", data.error);
+      app.exit(1);
+      return;
+    }
+  }
+  const activeCoLicDir = (activeCompany && activeCompany.profileDir && !activeCompany.isLegacySingleCompany)
+    ? path.join(activeCompany.profileDir, "license")
+    : "";
+  try { licenseRuntime = require("./main/license/runtime").create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, licenseDir: activeCoLicDir, companyDataDir: activeDataDir }); }
   catch (err) { dialog.showErrorBox("Cấp phép HAK", "Không khởi tạo được bộ kiểm tra giấy phép: " + String(err && err.message || err)); app.exit(1); return; }
   if (process.argv.includes("--hak-enroll-install")) { licenseRuntime.enrollInstall().then((code) => app.exit(code), () => app.exit(1)); return; }
+
+  // Launcher: nếu đã có sổ công ty hoặc người dùng chọn về Launcher mà không truyền --company-id, hiển thị màn hình chọn công ty
+  if (showLauncher) {
+    registerCompanyIpc({});
+    const lwin = new BrowserWindow({
+      width: 1200, height: 780, title: "Tính Lương HAK — Chọn công ty", icon: path.join(__dirname, "ui", "icon.png"), backgroundColor: "#f3f6fa",
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js") }
+    });
+    Menu.setApplicationMenu(null);
+    lwin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    lwin.webContents.on("will-navigate", (ev, url) => { if (!url.startsWith("file://")) ev.preventDefault(); });
+    lwin.loadFile(path.join(__dirname, "index.html"), { query: { mode: "launcher" } });
+    return;
+  }
+
   licenseRuntime.ensure().then((gate) => {
-    if (!gate.ok) { app.quit(); return; }
+    if (!gate.ok && gate.recoveryOnly) expiredRecovery = true; // LU-D07
+    else if (!gate.ok) { app.quit(); return; }
+    const dataError = dataDirectoryError();
+    if (dataError) { dialog.showErrorBox("Lỗi hồ sơ công ty", dataError); app.exit(1); return; }
     boot();
     if (gate.close) gate.close(); // đóng cửa sổ kích hoạt SAU khi cửa sổ làm việc đã mở (tránh window-all-closed)
   }, (err) => { dialog.showErrorBox("Cấp phép HAK", String(err && err.message || err)); app.exit(1); });
@@ -859,9 +1312,15 @@ function boot() {
   // Nếu runtime không có node:sqlite thì dùng data.json (không mở SQLite hỏng/thiếu một cách âm thầm trên dữ liệu đã chuyển: xem sqlite-storage.js).
   storage = (() => {
     const dir = activeDataDir;
-    if (process.env.HAK_STORAGE === "json") return createStorage(dir);
-    try { require("node:sqlite"); } catch (e) { return createStorage(dir); }
-    return require("./main/sqlite-storage").createSqliteStorage(dir);
+    const opts = { assertAvailable: assertDataAvailable, fs: companyData.guardedFileSystem(assertDataAvailable) };
+    if (!activeCompany.externalData) {
+      if (process.env.HAK_STORAGE === "json") return createStorage(dir, opts);
+      try { require("node:sqlite"); } catch (e) { return createStorage(dir, opts); }
+    } else {
+      opts.assertDatabase = (db) => companyData.assertDbBinding(activeCompany, db);
+      opts.onDatabaseReplaced = adoptRestoredDataFile;
+    }
+    return require("./main/sqlite-storage").createSqliteStorage(dir, opts);
   })();
   // Bản sao bóng SQLite (mặc định TẮT): bọc storage.save — điểm ghi data.json DUY NHẤT, gồm cả store-save của giao diện lẫn lưu trữ/khôi phục năm trong tiến trình chính. Mirror không bao giờ ném lỗi.
   if (process.env.HAK_SQLITE_SHADOW) { try { shadow = require("./main/sqlite-mirror").create(storage.dataFile, process.env.HAK_SQLITE_SHADOW); const saveJson = storage.save; storage.save = (text) => { const r = saveJson(text); if (r === true && shadow) shadow.mirror(text); return r; }; } catch (e) { shadow = null; } }
@@ -872,17 +1331,17 @@ function boot() {
   try { require("./main/storage-paths").markUsed(activeDataDir, storage.readSettings(), "", storage.writeSettings); } catch (e) { /* không chặn khởi động */ }
   try { const rc = restorer.recover(); if (rc.note) { const st0 = storage.readSettings(); st0.lastRestoreNote = rc.note; storage.writeSettings(st0); } } catch (e) { /* không chặn khởi động */ }
   exportsDir = createExports({ readSettings: storage.readSettings, writeSettings: storage.writeSettings, defaultDir: path.join(app.getPath("documents"), "Tinh Luong HAK", "File xuat"), fixedDir: process.env.HAK_DOWNLOAD_DIR || "" });
-  try { if (!storage.changedSinceBackup || storage.changedSinceBackup()) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }
+  try { if (!expiredRecovery && (!storage.changedSinceBackup || storage.changedSinceBackup())) storage.backup("startup"); } catch (e) { /* lần đầu chưa có dữ liệu */ }
   // Thông tin công ty lấy từ giấy phép HAK: mỗi lần mở app đồng bộ vào hồ sơ công ty (không chặn khởi động nếu lỗi)
   licenseRuntime.useStorage(() => storage); // đối chiếu mã số thuế khi cập nhật giấy phép đọc qua kho đang mở
   try { require("./main/license/company").sync({ service: licenseRuntime.service, storage, confirmedMst: licenseRuntime.store.takeMstConfirmed(), sig: () => (storage.sig ? storage.sig() : fileSig(storage.dataFile)()) }); } catch (e) { /* không chặn khởi động */ }
   registerIpc();
   createWindow();
   // Sao lưu định kỳ khi app đang mở (kiểm tra mỗi phút; chỉ sao lưu khi đến giờ VÀ dữ liệu đã đổi). HAK_SCHEDULE_TICK_MS: kiểm thử tự động
-  require("timers").setInterval(() => { if(!yearBusy)storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
+  require("timers").setInterval(() => { if (!expiredRecovery && !yearBusy && !dataDirectoryError()) storage.tickSchedule(); }, Number(process.env.HAK_SCHEDULE_TICK_MS) || 60000).unref();
 }
 app.on("before-quit", e => {if(yearBusy)e.preventDefault();});
 app.on("window-all-closed", () => app.quit());
 // Lịch sao lưu (α17): cửa sổ đã đóng (giao diện đã lưu lần cuối ở beforeunload) → sao lưu "khi-dong" nếu dữ liệu đã đổi.
 // will-quit chạy cả khi bấm ✕ lẫn khi app.quit() (tắt máy / cài bản mới).
-app.on("will-quit", () => { if (shadow) shadow.close(); if (storage && storage.backupOnClose) storage.backupOnClose(); if (storage && storage.close) storage.close(); if (ocr) ocr.terminate().catch(() => {}); });
+app.on("will-quit", () => { if (shadow) shadow.close(); if (storage && storage.backupOnClose && !expiredRecovery && !dataDirectoryError()) storage.backupOnClose(); if (storage && storage.close) storage.close(); if (ocr) ocr.terminate().catch(() => {}); });

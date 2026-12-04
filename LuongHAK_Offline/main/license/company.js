@@ -96,9 +96,8 @@ function sync(deps) {
     const loaded = deps.storage.load();
     if (!loaded || !loaded.ok || !loaded.text) return { ok: true, changed: [], profile: parsed.profile };
     const doc = JSON.parse(loaded.text), cur = (doc.congty || [])[0];
-    // MST giấy phép khác MST của dữ liệu hiện có: dữ liệu có thể thuộc công ty khác (ví dụ vừa khôi phục bản sao của công ty khác) → KHÔNG tự đè, chỉ báo.
-    // Ngoại lệ: người dùng đã xác nhận đổi công ty khi Cài mới (deps.confirmedMst khớp MST giấy phép).
-    if (cur && mstEqual(parsed.profile["Mã số thuế"], cur["Mã số thuế"]) === false && !(deps.confirmedMst && mstEqual(deps.confirmedMst, parsed.profile["Mã số thuế"]))) {
+    // MST giấy phép khác MST của dữ liệu hiện có: dữ liệu thuộc công ty khác → KHÔNG tự đè, chỉ báo.
+    if (cur && mstEqual(parsed.profile["Mã số thuế"], cur["Mã số thuế"]) === false) {
       return { ok: true, changed: [], profile: parsed.profile, mismatch: { license: parsed.profile["Mã số thuế"], data: cur["Mã số thuế"] } };
     }
     const r = apply(doc, parsed.profile);

@@ -1,8 +1,10 @@
   // ---------- Lưu trữ ----------
   // Bản cài (.exe): lưu ra file data.json trong thư mục dữ liệu của app (window.hakStore, xem preload.js).
   // Mở bằng trình duyệt: lưu trong localStorage.
-  var store = window.hakStore || null, fromLocal = false, loadError = null, readOnly = false;
+  var isLauncherMode = typeof window !== "undefined" && window.location && /[?&]mode=launcher(?:&|$)/.test(window.location.search || "");
+  var store = isLauncherMode ? null : (window.hakStore || null), fromLocal = false, loadError = null, readOnly = false;
   var db = (function () {
+    if (isLauncherMode) return {};
     if (store) {
       var res = store.load();
       if (res && res.ok === false) { loadError = res; readOnly = true; return {}; } // file hỏng: KHÔNG ghi đè, chuyển sang màn hình khôi phục

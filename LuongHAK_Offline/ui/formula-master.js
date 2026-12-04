@@ -491,12 +491,14 @@
       var t = h("table", { "data-ot-flist": "1" });
       t.appendChild(h("tr", {}, ["Phiên bản", "Tên công thức", "Biểu thức", "Trạng thái", "Hiệu lực từ", "Hiệu lực đến", "Người lập", "Người duyệt", "Cập nhật", "Thao tác"].map(function (x) { return h("th", { text: x }); })));
       list.forEach(function (r) {
-        var acts = h("td", { class: "t ot-act" });
-        acts.appendChild(btn("Xem công thức", "", function () { startDesigner(r, true); }));
-        acts.appendChild(btn("Kiểm tra", "", function () { M.chk = { id: r._id, items: OM.preActivation(db(), r, pctx(r)) }; draw(); }));
-        acts.appendChild(btn("Lịch sử", "", function () { M.tab = "ls"; M.lsFilter = r._id; draw(); }));
+        var acts = h("td", { class: "t ot-act", style: "white-space:normal;min-width:220px" });
+        var actWrap = h("div", { style: "display:flex;flex-wrap:wrap;gap:4px" });
+        actWrap.appendChild(btn("Xem công thức", "", function () { startDesigner(r, true); }));
+        actWrap.appendChild(btn("Kiểm tra", "", function () { M.chk = { id: r._id, items: OM.preActivation(db(), r, pctx(r)) }; draw(); }));
+        actWrap.appendChild(btn("Lịch sử", "", function () { M.tab = "ls"; M.lsFilter = r._id; draw(); }));
+        acts.appendChild(actWrap);
         t.appendChild(h("tr", { "data-ot-ver": (r["Mã công thức"] || "") + "#" + (r["Phiên bản"] || 1) }, [
-          h("td", { class: "t", html: "<b>v" + (r["Phiên bản"] || 1) + "</b>" }), h("td", { class: "t", text: r["Tên công thức"] || "" }), h("td", { class: "t", style: "font-family:monospace;max-width:340px;word-break:break-all", text: r["Biểu thức"] || "" }),
+          h("td", { class: "t", html: "<b>v" + (r["Phiên bản"] || 1) + "</b>" }), h("td", { class: "t", style: "white-space:normal;min-width:140px", text: r["Tên công thức"] || "" }), h("td", { class: "t", style: "font-family:monospace;white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:220px;max-width:340px", text: r["Biểu thức"] || "" }),
           h("td", {}, [tag(r["Trạng thái"] || "Nháp", r["Trạng thái"] === "Hiệu lực" ? "on" : r["Trạng thái"] === "Ngừng" ? "off" : "bad")]),
           h("td", { class: "t", text: fdate(r["Hiệu lực từ"]) }), h("td", { class: "t", text: fdate(r["Hiệu lực đến"]) }), h("td", { class: "t", text: r["Người lập"] || "" }), h("td", { class: "t", text: r["Người duyệt"] || "" }),
           h("td", { class: "t", text: A.fmtTime(r["Thời điểm ngừng"] || r["Thời điểm kích hoạt"] || r["Thời điểm duyệt"] || r["Ngày lập"]) }), acts]));

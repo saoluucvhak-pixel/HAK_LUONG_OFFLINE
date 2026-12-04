@@ -6,11 +6,14 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { _electron } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const { newIssuer, issue } = require("../helpers/license-issuer");
+const { newIssuer, fromPem, issue } = require("../helpers/license-issuer");
 const M = require("../../main/license/machine"), S = require("../../main/license/store"), { createService } = require("../../main/license/service");
 
 const appPath = path.resolve(__dirname, "../..");
-const issuer = newIssuer(), stranger = newIssuer();
+const exeIndex = process.argv.indexOf("--exe");
+const packagedExe = exeIndex === -1 ? "" : process.argv[exeIndex + 1];
+const issuer = packagedExe ? fromPem(fs.readFileSync(process.env.HAK_QA_ISSUER_PEM, "utf8")) : newIssuer();
+const stranger = newIssuer();
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), "hak-reset-" + n + "-"));
 const LIC = tmp("lic"), DATA = tmp("data"), CO = { TenCty: "Công ty TNHH HAK", MaCty: "HAKQN", MST: "4000123456" }, OLD = "MatKhauCu2026", NEWPW = "MatKhauMoi2026", OTHERPW = "KeToan2026ok";
 const ok = (n) => console.log("PASS " + n);
@@ -19,16 +22,37 @@ const account = (user, role, pw, extra) => { const salt = crypto.randomBytes(16)
 
 (async () => {
   // Giấy phép thử còn hạn cho máy này (app phải được kích hoạt mới tới màn đăng nhập)
-  const store = S.createStore(LIC, S.plainProtector), svc = createService({ publicKey: issuer.x, store, machine: () => M.fingerprint() });
-  const act = issue(issuer, svc.request({ fresh: true }).wire);
-  svc.activate(act.response, Buffer.from(act.file));
+  if (!packagedExe) {
+    const store = S.createStore(LIC, S.plainProtector), svc = createService({ publicKey: issuer.x, store, machine: () => M.fingerprint() });
+    const act = issue(issuer, svc.request({ fresh: true }).wire);
+    svc.activate(act.response, Buffer.from(act.file));
+  }
   const seeded = [account("admin", "admin", OLD, { khoa: true, phaiDoiMK: true }), account("ketoan", "ketoanluong", OTHERPW)];
   fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify({ schemaVersion: 2, nhanvien: [{ "Mã NV": "RESET-FIXTURE", "Họ và tên": "Nhân viên kiểm thử" }], auditlog: [], nguoidung: seeded, baomat: [], congty: [{ "Mã công ty": "HAKQN", "Tên công ty": "Công ty TNHH HAK", "Mã số thuế": "4000123456" }] }));
 
   const launch = async () => {
-    const app = await _electron.launch({ executablePath: process.env.ELECTRON_PATH || require("electron"), args: ["--no-sandbox", appPath],
-      env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain", HAK_NO_SHELL: "1" } });
-    const page = await app.firstWindow(); const dialogs = [];
+    const app = await _electron.launch({
+      executablePath: packagedExe || process.env.ELECTRON_PATH || require("electron"),
+      args: packagedExe ? [] : ["--no-sandbox", appPath],
+      env: { ...process.env, HAK_USER_DATA: DATA, HAK_LICENSE_DIR: LIC, HAK_NO_SHELL: "1",
+        ...(packagedExe ? {} : { HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain" }) }
+    });
+    let page = await app.firstWindow();
+    if (packagedExe) {
+      assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
+      if (/license\.html$/.test(page.url())) {
+        const request = page.locator("#wire");
+        await request.waitFor();
+        const activation = issue(issuer, await request.inputValue(), { config: CO });
+        await page.locator("#response").fill(activation.response);
+        await page.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(activation.file) });
+        await page.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file.");
+        const nextPage = app.waitForEvent("window", { timeout: 60000, predicate: (w) => w !== page });
+        await page.locator("#activate").click();
+        page = await nextPage;
+      }
+    }
+    const dialogs = [];
     page.on("dialog", (d) => { dialogs.push(d.message()); d.accept().catch(() => {}); });
     await page.waitForSelector("#main > *");
     return { app, page, dialogs };

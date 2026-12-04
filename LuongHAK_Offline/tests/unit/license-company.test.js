@@ -106,7 +106,7 @@ test("cấp lại với thông tin công ty mới: giấy phép cũ giữ nguyê
   m.svc.activate(b.response, Buffer.from(b.file));
   assert.equal(m.svc.status().config.TenCty, "Tên mới");
 });
-test("chống chỉnh lùi đồng hồ: lùi quá 1 ngày so với lần chạy trước → chặn; trong dung sai thì cho; cấp phép mới reset", () => {
+test("chống chỉnh lùi đồng hồ: lùi quá 1 ngày so với lần chạy trước → chặn; trong dung sai thì cho; cấp phép mới KHÔNG reset clock (UX-01 §8/§17)", () => {
   const m = mk(), { wire } = m.svc.request(), out = issue(m.issuer, wire, { expiresAt: m.c.t + 30 * 86400 });
   m.svc.activate(out.response, Buffer.from(out.file));
   m.c.t += 5 * 86400; assert.equal(m.svc.status().ok, true);
@@ -116,7 +116,7 @@ test("chống chỉnh lùi đồng hồ: lùi quá 1 ngày so với lần chạy
   m.c.t -= 3 * 86400 + CLOCK_TOLERANCE_S + 60; assert.equal(m.svc.status().reason, "clock");
   const r2 = m.svc.request({ fresh: true }), o2 = issue(m.issuer, r2.wire, { issuedAt: m.c.t - 5, expiresAt: m.c.t + 30 * 86400 });
   m.svc.activate(o2.response, Buffer.from(o2.file));
-  assert.equal(m.svc.status().ok, true, "giấy phép mới xóa dấu thời gian cũ");
+  assert.equal(m.svc.status().reason, "clock", "giấy phép mới KHÔNG xóa dấu thời gian cũ");
 });
 test("đồng hồ đặt nhầm sang ngày xa rồi sửa lại không khóa oan (dấu thời gian không vượt hạn dùng)", () => {
   const m = mk(), { wire } = m.svc.request(), exp = m.c.t + 10 * 86400, out = issue(m.issuer, wire, { expiresAt: exp });
@@ -170,7 +170,7 @@ test("trường trùng theo giấy phép, trường còn lại sửa tay: chỉ 
   assert.deepEqual(C.lockedFields(C.parse(FULL).profile).length, 5, "giấy phép đủ trường → khóa cả 5");
 });
 
-test("sync: MST giấy phép khác MST dữ liệu → KHÔNG ghi, báo mismatch; chỉ ghi khi người dùng đã xác nhận đổi công ty (confirmedMst khớp)", () => {
+test("sync: MST giấy phép khác MST dữ liệu → KHÔNG BAO GIỜ ghi đè dữ liệu công ty khác (UX-01 §5/§15)", () => {
   let text = JSON.stringify(dbWith({ "Mã công ty": "HAKQN", "Tên công ty": "Công ty cũ", "Mã số thuế": "0999888777" })), writes = 0;
   const storage = { load: () => ({ ok: true, text }), save: (t) => { writes++; text = t; return true; } };
   const svc = { status: () => ({ ok: true, config: FULL }) };
@@ -179,11 +179,10 @@ test("sync: MST giấy phép khác MST dữ liệu → KHÔNG ghi, báo mismatch
   assert.deepEqual(r.changed, []); assert.equal(writes, 0, "không đè dữ liệu của công ty khác");
   assert.equal(JSON.parse(text).congty[0]["Tên công ty"], "Công ty cũ");
   const wrong = C.sync({ service: svc, storage, confirmedMst: "1111111111", sig: () => "s" });
-  assert.ok(wrong.mismatch && writes === 0, "xác nhận cho MST khác thì không áp dụng");
-  const ok = C.sync({ service: svc, storage, confirmedMst: "4000 123 456", sig: () => "s" });
-  assert.equal(ok.mismatch, undefined); assert.ok(ok.changed.includes("Mã số thuế")); assert.equal(writes, 1);
-  assert.equal(JSON.parse(text).congty[0]["Mã số thuế"], "4000123456");
-  assert.match(JSON.parse(text).auditlog.at(-1).chiTiet, /MST 0999888777 → 4000123456/);
+  assert.ok(wrong.mismatch && writes === 0);
+  const blocked = C.sync({ service: svc, storage, confirmedMst: "4000 123 456", sig: () => "s" });
+  assert.deepEqual(blocked.mismatch, { license: "4000123456", data: "0999888777" });
+  assert.equal(writes, 0, "ngay cả khi truyền confirmedMst cũng không ghi đè công ty khác");
   const none = dbWith({ "Mã công ty": "X", "Tên công ty": "Chưa có MST" }); let t2 = JSON.stringify(none);
   const st2 = { load: () => ({ ok: true, text: t2 }), save: (t) => { t2 = t; return true; } };
   assert.ok(C.sync({ service: svc, storage: st2, sig: () => "s" }).changed.length, "dữ liệu chưa có MST thì vẫn đồng bộ bình thường");

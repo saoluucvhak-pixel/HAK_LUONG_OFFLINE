@@ -124,6 +124,9 @@ contextBridge.exposeInMainWorld("hakReset", {
   apply: (input) => ipcRenderer.invoke("hak-reset:apply", input)
 });
 
+// LU-D07: app mở ở chế độ chỉ đặt lại mật khẩu vì giấy phép hết hạn (không đăng nhập, không nghiệp vụ).
+contextBridge.exposeInMainWorld("hakExpiredRecovery", { active: () => ipcRenderer.sendSync("license-expired-recovery") === true });
+
 // Thông tin giấy phép (chỉ đọc) và cập nhật giấy phép khi HAK đổi thông tin công ty/gia hạn. Cập nhật: main tự xác minh, cần quyền quản trị.
 contextBridge.exposeInMainWorld("hakLicenseInfo", {
   get: () => ipcRenderer.sendSync("license-info"),
@@ -136,10 +139,33 @@ contextBridge.exposeInMainWorld("hakCompany", {
   list: () => ipcRenderer.sendSync("company-list"),
   current: () => ipcRenderer.sendSync("company-current"),
   installAdminStatus: () => ipcRenderer.sendSync("company-install-admin-status"),
+  installAdminSession: () => ipcRenderer.sendSync("company-install-admin-session"),
   verifyInstallAdmin: (u, p) => ipcRenderer.sendSync("company-verify-install-admin", u, p),
-  setupInstallAdmin: (u, p) => ipcRenderer.invoke("company-setup-install-admin", u, p),
+  setupInstallAdmin: (u, p) => ipcRenderer.invoke("company-install-admin-setup", u, p),
+  loginInstallAdmin: (u, p) => ipcRenderer.invoke("company-install-admin-login", u, p),
+  logoutInstallAdmin: () => ipcRenderer.invoke("company-install-admin-logout"),
+  launcherList: () => ipcRenderer.invoke("company-launcher-list"),
+  open: (targetId) => ipcRenderer.invoke("company-open", targetId),
+  switchToLauncher: () => ipcRenderer.invoke("company-switch-to-launcher"),
+  pickDir: (title) => ipcRenderer.invoke("company-pick-dir", title),
   create: (payload) => ipcRenderer.invoke("company-create", payload),
+  requestCreateLicense: (fresh) => ipcRenderer.invoke("company-create-license-request", fresh),
+  createByLicense: (response, fileBase64, opts) => ipcRenderer.invoke("company-create-by-license", response, fileBase64, opts),
+  requestRenew: (companyId, fresh) => ipcRenderer.invoke("company-renew-request", companyId, fresh),
+  applyRenew: (companyId, response, fileBase64) => ipcRenderer.invoke("company-renew-apply", companyId, response, fileBase64),
+  attachExisting: (existingDir, response, fileBase64) => ipcRenderer.invoke("company-attach-existing", existingDir, response, fileBase64),
   switch: (targetId, opts) => ipcRenderer.invoke("company-switch", targetId, opts),
-  tombstone: (id, reason) => ipcRenderer.invoke("company-tombstone", id, reason),
-  reattach: (id) => ipcRenderer.invoke("company-reattach", id)
+  tombstone: (id, reason, confirmMst) => ipcRenderer.invoke("company-tombstone", id, reason, confirmMst),
+  reattach: (id) => ipcRenderer.invoke("company-reattach", id),
+  quitApp: () => ipcRenderer.send("app-quit")
+});
+
+// O04 Recovery (HAKR1/HAKRA1 — tắt trên bản production khi policy qa=false)
+contextBridge.exposeInMainWorld("hakRecoveryO04", {
+  status: () => ipcRenderer.invoke("o04-status"),
+  request: (scope, mst) => ipcRenderer.invoke("o04-request", scope, mst),
+  resetInstallAdmin: (responseToken, username, newPassword, confirmation) => ipcRenderer.invoke("o04-reset-install-admin", responseToken, username, newPassword, confirmation),
+  companyStatus: () => ipcRenderer.invoke("o04-company:status"),
+  requestCompany: (username) => ipcRenderer.invoke("o04-company:request", username),
+  applyCompany: (payload) => ipcRenderer.invoke("o04-company:apply", payload)
 });

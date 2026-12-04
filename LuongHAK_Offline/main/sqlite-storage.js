@@ -17,6 +17,7 @@ const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.g
 function createSqliteStorage(dir, opts) {
   opts = opts || {};
   const now = opts.now || (() => new Date());
+  const assertAvailable = opts.assertAvailable || (() => {});
   const json = createStorage(dir, opts), dataFile = json.dataFile, dbFile = path.join(dir, "data.sqlite"), noteFile = path.join(dir, "hak-storage.txt");
   const exportSync = !!opts.exportSync || process.env.HAK_SQLITE_EXPORT_SYNC === "1"; // nghiệm thu: xuất data.json ngay mỗi lần lưu
   const delayMs = opts.exportDelayMs != null ? opts.exportDelayMs : 3000;
@@ -25,6 +26,7 @@ function createSqliteStorage(dir, opts) {
   let checkpointTimer = null;
   const checkpoint = (mode = "TRUNCATE") => {
     if (!db || !["PASSIVE", "FULL", "RESTART", "TRUNCATE"].includes(mode)) return false;
+    try { assertAvailable(); } catch (e) { return false; }
     const timeout = db.pragmas.busy_timeout;
     try {
       db.exec("PRAGMA busy_timeout = 0");
@@ -42,6 +44,7 @@ function createSqliteStorage(dir, opts) {
     if (opts.checkpoint === false || process.env.HAK_SQLITE_CHECKPOINT === "0") return;
     clearTimeout(checkpointTimer);
     checkpointTimer = null;
+    try { assertAvailable(); } catch (e) { return; }
     if (db && !checkpoint()) {
       checkpointTimer = setTimeout(autoCheckpoint, 1000);
       checkpointTimer.unref();
@@ -52,6 +55,7 @@ function createSqliteStorage(dir, opts) {
   const setMeta = (k, v) => db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(k, String(v));
   const fileSha = () => { try { return sha(fs.readFileSync(dataFile, "utf8")); } catch (e) { return ""; } };
   function atomicWrite(file, text) {
+    assertAvailable();
     const tmp = file + ".tmp"; let fd;
     try { fd = fs.openSync(tmp, "w"); fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { if (fd !== undefined) fs.closeSync(fd); }
     fs.renameSync(tmp, file);
@@ -112,11 +116,20 @@ function createSqliteStorage(dir, opts) {
     try { const o = JSON.parse(fs.readFileSync(lockFile, "utf8")); if (o && o.pid && o.pid !== process.pid && Math.abs((o.boot || 0) - bootTime()) < 30 && alive(o.pid)) { const err = new Error("Kho dữ liệu đang được tiến trình khác (PID " + o.pid + ") sử dụng. Đóng ứng dụng/công cụ đó rồi mở lại; không mở hai phiên ghi vào cùng một thư mục dữ liệu. Nếu chắc chắn không còn tiến trình nào dùng, xóa file data.sqlite.lock trong thư mục dữ liệu rồi mở lại."); err.lockedByOther = true; throw err; } } catch (e) { if (e && e.lockedByOther) throw e; } // cờ riêng, KHÔNG khớp chữ trên thông báo (đường dẫn có "PID" làm hỏng cách cũ)
     try { atomicWrite(lockFile, JSON.stringify({ pid: process.pid, boot: bootTime(), at: new Date().toISOString() })); } catch (e) { /* không ghi được khóa: vẫn chạy, SQLite tự khóa ghi */ }
   }
-  function releaseLock() { try { const o = JSON.parse(fs.readFileSync(lockFile, "utf8")); if (o && o.pid === process.pid) fs.rmSync(lockFile, { force: true }); } catch (e) { /* bỏ qua */ } }
+  function releaseLock() { try { assertAvailable(); const o = JSON.parse(fs.readFileSync(lockFile, "utf8")); if (o && o.pid === process.pid) fs.rmSync(lockFile, { force: true }); } catch (e) { /* bỏ qua */ } }
   function openDb() {
+    assertAvailable();
     if (db) return;
     acquireLock();
-    db = store.open(dbFile, { synchronous: "FULL" }); store.migrate(db); opened = true;
+    db = store.open(dbFile, { synchronous: "FULL" });
+    try {
+      if (opts.assertDatabase) opts.assertDatabase(db);
+      store.migrate(db);
+      opened = true;
+    } catch (err) {
+      try { store.close(db); } finally { db = null; releaseLock(); }
+      throw err;
+    }
   }
   /** Lần mở đầu của phiên: quyết định nguồn dữ liệu. Trả { ok:true, text|null } hoặc lỗi cho giao diện. */
   function init() {
@@ -150,6 +163,7 @@ function createSqliteStorage(dir, opts) {
         return { ok: true, text };
       }
       store.close(db); db = null; // kho dở dang (chưa chuyển xong): bỏ, chuyển lại từ data.json
+      if (opts.assertDatabase) return { ok: false, error: "Kho SQLite của công ty không được nhận diện là kho nguồn chính." };
       for (const f of [dbFile, dbFile + "-wal", dbFile + "-shm"]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* bỏ qua */ } }
     }
     const ld = json.load(); // cũng dọn .tmp sót lại; kiểm JSON hợp lệ
@@ -181,6 +195,7 @@ function createSqliteStorage(dir, opts) {
   }
 
   function load() {
+    try { assertAvailable(); } catch (e) { return { ok: false, error: e.message, backups: [] }; }
     if (cur && !conflict) return { ok: true, text: curText(), baseSig: "sqlite:" + rev, rev };
     if (conflict) return { ok: false, error: conflict, backups: json.list() };
     if (!opened || !cur) {
@@ -389,6 +404,7 @@ function createSqliteStorage(dir, opts) {
   let snapshotCatchup = 0;
   function snapshotNow(tag) {
     snapshotError = ""; if (!db) return null;
+    try { assertAvailable(); } catch (e) { return { ok: false, error: e.message }; }
     const latest = path.join(json.backupDir, "data-snapshot.sqlite"), r = store.snapshot(db, latest);
     if (!r.ok) { snapshotError = "Không tạo được bản chụp SQLite: " + r.error + " (bản sao lưu JSON vẫn có)."; return r; }
     const t = String(tag || "manual").replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "manual", name = "snap_" + snapStamp(now()) + "_" + t + ".sqlite";
@@ -449,6 +465,7 @@ function createSqliteStorage(dir, opts) {
   /** Kiểm một file bản chụp (đã chép ra `file`, mở đọc-ghi được): đúng kho HAK, schema không mới hơn app, integrity_check ok, foreign_key_check rỗng, số dòng records khớp dữ liệu dựng lại. */
   function checkSnapshotDb(t) {
     if (!store.isHakStore(t)) throw new Error("File không phải kho dữ liệu của HAK Lương.");
+    if (opts.assertDatabase) opts.assertDatabase(t);
     const ic = store.pragma(t, "integrity_check"); if (ic !== "ok") throw new Error("Bản chụp không đạt integrity_check (" + ic + ").");
     const fk = t.prepare("PRAGMA foreign_key_check").all(); if (fk.length) throw new Error("Bản chụp vi phạm khóa ngoại (" + fk.length + " dòng).");
     const m = t.prepare("SELECT value FROM meta WHERE key = 'primary'").get(); if (!m || m.value !== "1") throw new Error("Bản chụp chưa phải kho nguồn chính (primary).");
@@ -602,12 +619,20 @@ function createSqliteStorage(dir, opts) {
   const stamp = () => { const d = now(); return ymd(d) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()); };
   /** Hoàn tất (idempotent) việc thay data.sqlite bằng ứng viên đã kiểm; chạy lại được sau mọi lần bị ngắt. Marker xóa CUỐI CÙNG. */
   function finishRestore(m) {
+    assertAvailable();
     if (fs.existsSync(candFile)) {
       if (sha256File(candFile) !== m.candSha) throw new Error("ứng viên khôi phục không khớp mã kiểm (không thay data.sqlite).");
+      if (opts.assertDatabase) {
+        const { DatabaseSync } = store.driver();
+        const candidate = new DatabaseSync(candFile, { readOnly: true });
+        try { opts.assertDatabase(candidate); }
+        finally { candidate.close(); }
+      }
       if (db) { try { store.close(db); } catch (e) { /* đã đóng */ } db = null; }
       for (const x of ["-wal", "-shm"]) { try { fs.rmSync(dbFile + x, { force: true }); } catch (e) { /* bỏ qua */ } } // WAL cũ không được áp lên file mới (bản đầy đủ đã được cất trước đó)
       if (opts.testHook) opts.testHook("truoc-doi-ten"); // chỉ kiểm thử
       retry(() => fs.renameSync(candFile, dbFile));
+      if (opts.onDatabaseReplaced) opts.onDatabaseReplaced();
       if (opts.testHook) opts.testHook("sau-doi-ten"); // chỉ kiểm thử
       for (const x of ["-wal", "-shm"]) { try { fs.rmSync(candFile + x, { force: true }); } catch (e) { /* bỏ qua */ } }
     }
@@ -631,6 +656,7 @@ function createSqliteStorage(dir, opts) {
   const sha256File = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
   /** Khôi phục data.sqlite từ bản chụp. Chỉ dùng khi kho không mở được (giao diện chặn ở main). Không hủy dữ liệu hiện có: cất data.sqlite(+wal/shm)/data.json sang tên 'truoc-khoi-phuc-<ts>'. */
   function restoreFromSnapshot(actor, o) {
+    try { assertAvailable(); } catch (e) { return { ok: false, error: e.message }; }
     o = o || {}; const srcFile = o.file || snapFile;
     if (!needsRecovery()) return { ok: false, error: "Kho dữ liệu đang mở bình thường — không khôi phục từ bản chụp để tránh ghi đè dữ liệu tốt. Chỉ dùng khi data.sqlite hỏng hoặc mất." }; // tự bảo vệ ở lớp lưu trữ, không chỉ ở IPC
     clearTimeout(timer); timer = null;

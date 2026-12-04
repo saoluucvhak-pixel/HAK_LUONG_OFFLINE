@@ -1,0 +1,20 @@
+{
+  "status": "VERIFIED_HISTORICAL_CHECKPOINT_NOT_FOR_RELEASE",
+  "version": "2.1.43",
+  "commit": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+  "branch": "qa/luong-2.1.43-acceptance",
+  "ciRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+  "ciRunId": 47313517529,
+  "ciRunNumber": 850,
+  "artifactId": 15831447998,
+  "artifactName": "HAK-LUONG-V10.4-Windows-Setup-850",
+  "installer": "TinhLuongHAK-V10.4-Setup-2.1.43.exe",
+  "installerSha256": "5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e",
+  "versionGate": "success",
+  "productId": "com.hakgroup.luongoffline",
+  "appId": "vn.hak.luong",
+  "publicKey": "HAK production (không đổi)",
+  "hakr1Production": "OFF",
+  "note": "Sidecar khớp EXE đã xác minh của CI #850. Ứng viên kế tiếp 313a66fe064660f9df7457617ecab00e835f6bb5 đang kiểm định với EXE và SHA-256 riêng. BUILD_INFO chính thức phải đến từ bản dựng đã duyệt trên main.",
+  "artifactZipSha256": "46a12367329c6ff2c037eadf9bf5addd87bc21a046afe028bbd7fa065eaa24ad"
+}

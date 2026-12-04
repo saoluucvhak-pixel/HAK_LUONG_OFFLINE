@@ -14,7 +14,8 @@ const sampleDoc = {
   nhansu: [{ "Mã NV": "NV001", "Họ tên": "Nguyễn Văn A", "Số CCCD": "079000000001" }],
   ttluong: [{ maNV: "NV001", thucLinh: 15000000 }],
   kyluong: [{ ky: "2026-10", trangThai: "chot" }],
-  chamcong: [{ maNV: "NV001", ngay: 1, cong: 1 }]
+  chamcong: [{ maNV: "NV001", ngay: 1, cong: 1 }],
+  _inputReviews: [{ table: "chamcong", period: "2026-10", kind: "", rows: [{ "Kỳ": "2026-10", "Mã NV": "NV001", "01": "1" }] }]
 };
 
 test("read-isolation: pre-auth bootstrap strips all HR, payroll, input tables and password/recovery hashes", () => {
@@ -31,6 +32,9 @@ test("read-isolation: pre-auth bootstrap strips all HR, payroll, input tables an
   assert.equal(pre.ttluong, undefined);
   assert.equal(pre.kyluong, undefined);
   assert.equal(pre.chamcong, undefined);
+  assert.deepEqual(pre._inputReviews, []);
+  assert.equal(sampleDoc._inputReviews[0].rows.length, 1);
+  assert.equal(ri.filterDocForSession(sampleDoc, { user: "report", perms: ["payroll.view"] })._inputReviews, undefined);
 });
 
 test("read-isolation: nhansu role cannot read payroll tables, and full save preserves hidden payroll tables", () => {
@@ -38,6 +42,7 @@ test("read-isolation: nhansu role cannot read payroll tables, and full save pres
   const filtered = ri.filterDocForSession(sampleDoc, nhansuSess);
   assert.ok(Array.isArray(filtered.nhansu));
   assert.ok(Array.isArray(filtered.chamcong));
+  assert.deepEqual(filtered._inputReviews, sampleDoc._inputReviews);
   assert.equal(filtered.ttluong, undefined);
   assert.equal(filtered.kyluong, undefined);
   assert.equal(filtered.nguoidung[0].hash, undefined);

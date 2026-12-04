@@ -118,6 +118,12 @@ function createGuard(appDir, opts) {
     c.touch(); return "";
   }
   function revokeAll() { sessions.clear(); recov.clear(); }
+  function revokeUser(name) {
+    const key = norm(name);
+    for (const [id, session] of sessions) if (norm(session.user) === key) sessions.delete(id);
+    for (const [id, recovery] of recov) if (recovery.user === key) recov.delete(id);
+    if (fails.delete(key)) saveLockout();
+  }
   function stepUp(e, pw) {
     if (!trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     const c = current(e);
@@ -130,6 +136,6 @@ function createGuard(appDir, opts) {
     return { ok: true, user: c.user };
   }
   const userOf = (e) => { const c = current(e); return c ? c.user : ""; };
-  return { trustedUrl, trusted, login, logout, recover, recoveryFor, recoveryDone, current, deny, userOf, revokeAll, stepUp, perms: (e) => { const c = current(e); return c ? c.perms.slice() : []; } };
+  return { trustedUrl, trusted, login, logout, recover, recoveryFor, recoveryDone, current, deny, userOf, revokeAll, revokeUser, stepUp, perms: (e) => { const c = current(e); return c ? c.perms.slice() : []; } };
 }
 module.exports = { createGuard, KNOWN };

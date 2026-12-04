@@ -4,6 +4,8 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## [Unreleased]
+- **KCS Setup 2.1.43 (04/12/2026):** `KCS_PASS — READY_FOR_OWNER_RELEASE_APPROVAL` trên candidate `ae463321`; production 106/106 (TC-56, RC-59 PASS); ma trận 196 PASS, 2 DEFERRED, 7 N/A; EXE SHA256 `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282`. Chưa merge/tag/publish. Xem `docs/KCS_FINAL_ACCEPTANCE_REPORT.md`.
+- **Ứng viên Setup 2.1.43:** Main giới hạn IPC khi giấy phép hết hạn vào các thao tác đặt lại mật khẩu được phép, trả bootstrap Recovery trống, che dữ liệu duyệt trước xác thực và chặn đọc hoặc tạo bản sao lưu ngoài quyền. Thêm ca kết thúc tiến trình trước và sau COMMIT để kiểm tính toàn vẹn SQLite và dữ liệu kỳ lương đã chốt. [Bằng chứng kiểm thử](./TEST_RESULTS.md)
 - **Tuân thủ chuẩn V3.3 (G0–G2, giữ nguyên phiên bản `2.1.41`):**
   - **Lockout bền vững & `scrypt` KDF (`LU-D04`):** thêm `LuongHAK_Offline/main/password-kdf.js` (băm `scrypt` mặc định, giữ tương thích ngược PBKDF2-SHA256 210.000 vòng) và lưu trạng thái khóa tạm ra đĩa (`lockout.json` atomic) cùng `stepUp` / `revokeAll` trong `main/ipc-guard.js`.
   - **Cô lập dữ liệu đọc `store-load` (`TC-09`, `LU-05`):** thêm `LuongHAK_Offline/main/read-isolation.js` — trước đăng nhập chỉ trả metadata khởi tạo (`_preAuthBootstrap`), sau đăng nhập lọc bảng theo quyền và bảo toàn bảng/trường ẩn khi lưu toàn phần (`store-save`).
@@ -11,6 +13,9 @@
   - **Kiểm thử tương thích License Center V2.0 RC1:** thêm `tests/unit/rc1-license-compat.test.js` và `tests/unit/rc1-html-real.test.js` (chạy trực tiếp JS của `HAK_LICENSE_CENTER_V2.0_RC1.html` qua `node:vm` + WebCrypto với khóa giả lập), đồng bộ `normalizeMst` chuẩn 10 số / `10-3` số theo RC1.
   - **Kiểm thử E2E & Golden Conformance:** thêm `tests/e2e/multi-company-v33.cjs` (Electron `A→B→C→A` cho CI) và `tests/unit/g1-g2-conformance.test.js` (last-admin, 7 vai trò, golden `tinhBangLuong`, atomic `.bak`).
   - **Hồ sơ triển khai:** bổ sung `docs/HAK_PROGRESS.md`, `docs/HAK_CONFORMANCE_REPORT.md`, `docs/HAK_IMPLEMENTATION_MANIFEST.json`, `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí), `docs/HAK_SOURCE_TREE_INVENTORY.json`.
+
+## [2.1.43] — Ứng viên kiểm định 03/12/2026
+- Chuẩn bị nghiệm thu Setup Windows, kiểm tra phiên bản trên candidate và kiểm thử phục hồi Install Admin RC2 trong QA. Xem [hồ sơ phiên bản](releases/v2.1.43.md).
 
 ## [2.1.41] — 30/11/2026
 - **Cấp phép:** cảnh báo khi mã số thuế trong giấy phép khác thông tin công ty trong dữ liệu: Cài mới đòi ô xác nhận; mở app khi MST khác thì không tự đè thông tin công ty và hiện cảnh báo lệch MST; Hồ sơ công ty cảnh báo MST vừa đổi theo giấy phép. Chi tiết: `docs/releases/v2.1.41.md`.

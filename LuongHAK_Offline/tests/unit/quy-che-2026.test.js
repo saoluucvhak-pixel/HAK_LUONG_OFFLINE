@@ -48,12 +48,12 @@ test("U-QC-02 (C1) lương thời gian trả đủ công đi làm, không cắt 
   assert.equal(row(run(s, ex))["Lương thời gian"], 9000000); // cách cũ: tối đa công chuẩn
 });
 
-test("U-QC-03 (C3) công nhân sản phẩm: lương thời gian chỉ cho công lễ + phép", () => {
+test("U-QC-03 (C3) công nhân sản phẩm: lương thời gian chỉ cho công phép (công lễ tính bù sản lượng)", () => {
   const d = allDays(1); delete d[2]; [6, 13, 20, 27].forEach((x) => delete d[x]); // 25 công BT
   const s = [staff({ "Mã tiền lương 1": "SP", "Lương thỏa thuận": "200000" })];
   const ex = { chamcong: [cc("NV", "BT", d), cc("NV", "CL", { 2: 1 }), cc("NV", "PN", { 3: 1 })] };
   delete ex.chamcong[0]["03"];
-  assert.equal(row(run(s, ex, Q))["Lương thời gian"], 400000); // (1 lễ + 1 phép) × 200.000
+  assert.equal(row(run(s, ex, Q))["Lương thời gian"], 200000); // chỉ 1 phép × 200.000 (1 lễ chỉ tính bù SL)
   assert.equal(row(run(s, ex))["Lương thời gian"], 200000 * 26); // cách cũ
 });
 

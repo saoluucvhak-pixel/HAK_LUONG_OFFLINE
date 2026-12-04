@@ -1,5 +1,25 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
+## 2.1.43 — Ứng viên 313a66f
+
+Đang kiểm hai bản sửa giới hạn dữ liệu khi hết hạn và trước xác thực. Chứng cứ và checksum cần đối chiếu theo đúng SHA mới. [CI #852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [CI #853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791) · [Setup GUI #40](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675)
+
+### KCS GUI #40 — FAIL (candidate 313a66f)
+
+- [Job 145003685116](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675/job/145003685116): journal Windows và build QA PASS; bước GUI FAIL tại `tests/e2e/setup-gui.ps1:100`, case `B-da-co-app-mac-dinh-cap-nhat`, title thực tế `Kích hoạt` không khớp assertion `HAK`.
+- Chưa xác định regression ứng dụng hay race/nhận diện cửa sổ của harness. Không bỏ assertion; xác minh ownership cửa sổ và chạy lại trên SHA sửa cuối. [Chỉ đạo kỹ thuật](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7409771873).
+- CI #852/#853: lint/unit/regression, consolidation và workspace visual PASS; Electron E2E đang chạy tại thời điểm kiểm tra. Publish skipped. G3/G4/G5 chưa chốt cho candidate mới; không chuyển bằng chứng production từ checkpoint cũ thành PASS hiện hành.
+
+## 2.1.43 — Checkpoint kiểm định ea2e0e8 (04/12/2026)
+
+| Nhóm | Kết quả |
+|---|---|
+| CI, lint, kiểm thử tự động | 7/7 job và cổng phiên bản, 1.778/1.778 unit/integration/regression trên Windows. [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529) · [CI #851](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767) |
+| Electron | 300/300. IPC hết hạn quét 138 cầu trên mỗi hồ sơ có tài khoản và kho hỏng, không lộ metadata sao lưu. [Electron E2E](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144975266206) |
+| Bộ cài | 36/36 stable và 35/35 prerelease trên hai làn QA; GUI và Windows Upgrade Gates đạt. [Windows CI, 1.778 ca](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149) · [Setup GUI #39](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865) · [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069) |
+| Repair và Recovery | Repair giữ license/installationId QA; Company Admin RC2 khi hết hạn đạt; trình duyệt Chrome/Edge đạt độc lập. [TC-08 Repair QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051) · [RC2 QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724012) · [LC-40 Windows Chrome và Edge](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313587755) |
+| Production | 40 phép kiểm đạt trên EXE #850, gồm kích hoạt 2.1.41, nâng cấp, sao lưu, Repair/rollback và cài lại. Recovery đạt tạo yêu cầu và từ chối phản hồi sai, còn thiếu đặt lại thành công bằng phản hồi chính thức và fixture có kỳ chốt/chứng từ. [Production TC-56/66/RC-59](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128) |
+
 ## 2.0.0-alpha.22 — OCR bảng chấm công tay: dấu x, ghi giờ, số ca (12/10/2026, nhánh `claude/v2-ocr-ky-hieu`)
 | Nhóm | Kết quả |
 |---|---|
@@ -316,3 +336,37 @@ Nhận xét: "Dựng DS lương" tăng theo bình phương (PERF-01) — xử l�
 1. `cd LuongHAK_Offline && npm test` → `# pass 44`.
 2. CI GitHub Actions trên PR: job *check*, *e2e*, *build* đều xanh; tải artifact `TinhLuongHAK-Setup` và cài thử trên Windows.
 3. Trên Windows: mở app → *Công ty & Sao lưu* → *Kiểm tra dữ liệu* (xem cảnh báo dữ liệu cũ, đặc biệt "Lương … quá nhỏ" do BUG-001).
+
+
+### KCS — GUI #42 (candidate ae46332)
+- GUI #41 failed at setup-gui.ps1:100 because the captured title was empty; the probe reused a stale snapshot after sleeping.
+- Candidate `ae463321ba535057ec2f6e85d51cb263e53e5b88` polls fresh visible windows of installed processes and requires both activation and HAK identity within the existing bounded wait.
+- [GUI #42](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259) completed SUCCESS on this candidate. GUI regression closed for QA scope only.
+- [CI #855](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261) four groups PASS, two Electron groups pending at this checkpoint. G4/G5 not closed; production recovery scope and approved exceptions unchanged.
+
+
+### Production harness — mở rộng fixture (chưa chạy)
+- `e402fda`: giữ chấm công và sản lượng; fail nếu baseline rỗng.
+- `4ecf54d`: thêm chứng từ thưởng và tạm ứng, yêu cầu cả bốn bảng có dữ liệu. So sánh snapshot hiện hữu kiểm tra bảo toàn các bảng qua upgrade/repair/rollback.
+- Chưa có bằng chứng chạy production mới; kỳ lương chốt, tiền cơm và reset hợp lệ trước/sau nâng cấp còn mở. Không nâng TC-56/RC-59 lên PASS. Candidate app không thay đổi.
+
+
+### Production harness expansion — checkpoint 25450b9
+- Harness branch `claude/lucid-johnson-cbg4sg`: nonempty attendance, production, bonus, advance and closed September payroll baseline. Closed payroll schema cross-checked against `tests/unit/sqlite-commit-points.test.js`; snapshot rows are JSON strings. Strict comparisons remain in place through upgrade, repair and rollback.
+- These changes are NOT executed production evidence. Meal records and successful authorized password reset before/after upgrade remain open. Do not substitute QA recovery for production evidence or enable HAKR1 production.
+- CI #854: seven groups passed. GUI #42 passed on candidate ae46332. Final candidate installer evidence and SHA256 must be verified independently before G4/G5 closure.
+
+
+### Independent artifact verification — CI 855
+Downloaded artifact 15837563155 and independently hashed ZIP (142409798 bytes) and decompressed TinhLuongHAK-V10.4-Setup-2.1.43.exe (142409800 bytes). ZIP SHA256 `60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6`; EXE SHA256 `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282`. Both match CI metadata/log. CI 855 seven groups PASS, GUI 42 PASS; TC-56/RC-59 remain partial. No release authorization.
+
+
+### Harness production và TC-64 bổ sung — 04/12/2026
+- Unit mới: `meal-cc-vs-tiencom-multi.test.js` (nhiều NV, nhiều kỳ, NV không có suất cơm, công CC ≠ chứng từ Suất cơm), `production-baseline-fixture.test.js`, `U-DUR-07` (kill -9 sau khi ghi mọi bảng nhưng trước COMMIT: không còn dòng nào của giao dịch dở, 2 kỳ chốt và checksum nguyên, `integrity_check` ok, ghi tiếp được). `npm test`: 1741 pass, 0 fail trước khi thêm U-DUR-07; U-DUR-07 và `sqlite-durability` 12/12 pass. Linux, dữ liệu giả lập.
+- Windows (đúng pin `ae46332`): preflight production `47332611041` PASS; TC-08 `47332226079` PASS; upgrade gates `47332226102` PASS; RC2 recovery `47332226051` PASS. Đây là bằng chứng QA/preflight, không thay thế phản hồi production cho TC-56/RC-59.
+
+
+### Production Recovery và nâng cấp — run 47335029505 (04/12/2026)
+- [Run](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505) trên `88c9f7e`, EXE candidate `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282` (artifact 15837563155), Windows runner, ba phản hồi production niêm phong HAKSEAL1: **106 PASS, 0 FAIL, ALL PASS**.
+- Chuỗi: cài stable 2.1.38 và dữ liệu đầy đủ → 2.1.41 → kích hoạt production → Recovery hợp lệ (6 ca từ chối, đặt lại, phát lại bị từ chối, mật khẩu cũ/mới, tài khoản khác, giấy phép nguyên byte) → nâng cấp lên candidate → Recovery hợp lệ lần hai → Repair → rollback 2.1.41 → cài lại candidate. `integrity_check` ok; kỳ chốt 08 và 09/2026, Suất cơm, công CC, thưởng, tạm ứng, hồ sơ nhân sự giữ nguyên byte.
+- Chưa có trong lượt này: hết hạn giấy phép trên bản production (dựa vào các e2e QA LU-D07 đã có), chờ KCS độc lập xác nhận.

@@ -187,13 +187,10 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   await w7.locator("[data-access-skip]").click();
   await w7.waitForSelector("#nav button[data-k=home]");
   data = await load(w7);
-  assert.deepEqual(["Tên công ty", "Mã số thuế", "Địa chỉ", "Người đại diện pháp luật"].map((k) => data.congty[0][k]), [CO_B.TenCty, CO_B.MST, CO_B.DiaChi, CO_B.NguoiDaiDien]);
+  // UX-01 §5/§15: KHÔNG cho phép mst-confirmed ghi đè dữ liệu công ty A bằng giấy phép công ty B
+  assert.deepEqual(["Tên công ty", "Mã số thuế", "Địa chỉ", "Người đại diện pháp luật"].map((k) => data.congty[0][k]), ["Công ty cũ", "4000123456", undefined, undefined]);
   assert.equal(data.congty[0]["Quy chế tính lương"], "1.7"); assert.equal(data.nhanvien[0]["Mã NV"], "SETUP-FIXTURE");
-  assert.match(data.auditlog.find((a) => a.thaoTac === "COMPANY_SYNC_BY_LICENSE").chiTiet, /MST 4000123456 → 0999888777/);
-  await openCompanyTab(w7, "ct");
-  const warnText = await w7.locator("[data-mst-warning]").innerText();
-  assert.match(warnText, /đã đổi từ 4000123456 sang 0999888777 theo giấy phép HAK/, "cảnh báo MST đổi hiện ở Hồ sơ công ty");
-  ok("Setup chọn Cài mới: MST khác dữ liệu cũ → cảnh báo + xác nhận; xác nhận rồi thì thông tin công ty theo giấy phép, nhật ký ghi MST cũ → mới, Hồ sơ công ty hiện cảnh báo");
+  ok("Setup chọn Cài mới: MST khác dữ liệu cũ → bảo toàn hồ sơ công ty cũ, không ghi đè MST khác");
   await close(g);
 
   // 6c. Không có dấu Setup (mở thẳng app/cài im lặng): coi như cập nhật, vẫn đối chiếu MST; chưa có dữ liệu thì nhận

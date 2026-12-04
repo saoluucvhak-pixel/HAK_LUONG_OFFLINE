@@ -83,7 +83,8 @@ function create(o) {
     catch (e) { warnings.push("Không đưa bản chụp SQLite vào gói (" + (e.message || e) + "). Gói vẫn đầy đủ: khôi phục dùng data.json."); }
   } else if (o.sqliteSnapshotError) warnings.push("Không đưa bản chụp SQLite vào gói (" + o.sqliteSnapshotError + "). Gói vẫn đầy đủ: khôi phục dùng data.json.");
   const counts = {}; Object.keys(parsed).forEach((k) => { if (Array.isArray(parsed[k])) counts[k] = parsed[k].length; });
-  const manifest = { format: FORMAT, version: VERSION, status: partial ? ST.PARTIAL : ST.SUCCESS, complete: !partial, createdAt: now().toISOString(), appVersion: String(o.appVersion || ""), createdBy: String(o.user || ""), data: null, counts, digest: require("./data-digest").digest(parsed), documents: [], ocrLibrary: null, restoreConfig: o.restoreConfig || null, missing, warnings };
+  const mstFromData = String(o.mst || (((parsed.congty || [])[0] || {})["Mã số thuế"] || ""));
+  const manifest = { format: FORMAT, backupFormat: "manifest-v2", version: VERSION, productId: String(o.productId || "com.hakgroup.luongoffline"), companyId: String(o.companyId || ""), databaseId: String(o.databaseId || ""), mst: mstFromData, status: partial ? ST.PARTIAL : ST.SUCCESS, complete: !partial, createdAt: now().toISOString(), appVersion: String(o.appVersion || ""), createdBy: String(o.user || ""), data: null, counts, digest: require("./data-digest").digest(parsed), documents: [], ocrLibrary: null, restoreConfig: o.restoreConfig || null, missing, warnings };
   let w;
   const abortTmp = () => { try { if (w) w.abort(); } catch (e) { /* đã đóng */ } try { fs.unlinkSync(tmp); } catch (e) { /* chưa tạo */ } };
   try {
@@ -137,7 +138,7 @@ function create(o) {
 
 /** Kiểm tra gói KHÔNG ghi gì lên đĩa. @param vault (tuỳ chọn) để phân loại chứng từ new/same/conflict.
  *  → { ok, manifest, problems[], dataText, docs: [{id,name,size,state}] } */
-function inspect(file, vault) {
+function inspect(file, vault, opts) {
   const res = { ok: false, manifest: null, problems: [], dataText: null, docs: [], sqlite: null, warnings: [] };
   let zip; try { zip = Z.openZip(file); } catch (e) { res.problems.push(e.message); return res; }
   try {
@@ -145,6 +146,17 @@ function inspect(file, vault) {
     let m; try { m = JSON.parse(zip.readBuffer(me, 8 * 1048576).toString("utf8")); } catch (e) { res.problems.push("manifest.json hỏng: " + e.message); return res; }
     if (!m || m.format !== FORMAT) { res.problems.push("Không phải gói Full Backup của app (sai định dạng)"); return res; }
     if (m.version > VERSION) { res.problems.push("Gói do phiên bản MỚI HƠN tạo (v" + m.version + ") — hãy cập nhật app"); return res; }
+    const expectedProduct = (opts && opts.expectedProductId) || "com.hakgroup.luongoffline";
+    if (m.productId && m.productId !== expectedProduct) { res.problems.push("Gói sao lưu thuộc sản phẩm khác (" + m.productId + "), không thể khôi phục vào Tính Lương HAK"); }
+    if (opts && opts.expectedDatabaseId && m.databaseId && m.databaseId !== opts.expectedDatabaseId) {
+      res.problems.push("Gói sao lưu thuộc databaseId " + m.databaseId + ", khác kho dữ liệu đang mở (" + opts.expectedDatabaseId + ") — chặn khôi phục chéo");
+    }
+    if (opts && opts.expectedMst && m.mst) {
+      const norm = (v) => String(v || "").replace(/[\s.-]/g, "");
+      if (norm(m.mst) && norm(opts.expectedMst) && norm(m.mst) !== norm(opts.expectedMst)) {
+        res.problems.push("Gói sao lưu thuộc MST " + m.mst + ", khác công ty đang mở (" + opts.expectedMst + ") — chặn khôi phục chéo công ty");
+      }
+    }
     res.manifest = m; res.partial = m.complete === false;
     const de = zip.byName[(m.data || {}).path || ""];
     if (!de) res.problems.push("Thiếu data.json trong gói");

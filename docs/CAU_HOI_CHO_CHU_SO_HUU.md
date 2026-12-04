@@ -31,3 +31,21 @@ Không phải câu hỏi quy tắc lương. Mỗi mục có tài liệu và số
 | D3 | Gộp PR bằng chứng nghiệm thu (#77: test đối chiếu báo cáo, CI kiểm bộ cài thật, đo quy mô) khi CI xanh | Gộp khi CI xanh đúng commit | PR #77 |
 | D4 | Bật lại mã hóa dữ liệu trên đĩa và ký số bộ cài | Tạm dừng theo yêu cầu 15/11/2026; khi bật lại phải trình bày thiết kế trước (dữ liệu nay nằm trong SQLite) | `TODO_ROADMAP.md` |
 | D5 | Thử bộ cài trên máy Windows thật (cài mới, nâng cấp từ JSON/SQLite cũ, gỡ rồi cài lại giữ dữ liệu, in thử) | Cần chủ sở hữu; danh mục kiểm thủ công ở `SCREEN_ACCEPTANCE_MATRIX.md` | `ACCEPTANCE_SQLITE_RELEASE.md` §7 |
+
+## E. Sổ quyết định chủ sở hữu — Setup 2.1.43
+
+Ngày duyệt 03/12/2026. Phê duyệt nghiệm thu và ban hành được ghi riêng. [Issue #234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432)
+
+| Mục | Trạng thái | Quyết định | Bằng chứng kỹ thuật cần đối chiếu |
+|---|---|---|---|
+| `LU-D02` | `APPROVED` | Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành. | Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt. |
+| `LU-D06` | `APPROVED` | Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành. | Hồi quy ma trận quyền tại Electron Main, IPC và giao diện. |
+| `LU-D03` | `POLICY_APPROVED` | Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt. | E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng. |
+
+Ngày bổ sung 04/12/2026. [Phê duyệt LU-D07 và LU-D08](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905) · [Phạm vi TC-50 và TC-56](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403705777)
+
+| Mục | Trạng thái | Quyết định | Bằng chứng kỹ thuật cần đối chiếu |
+|---|---|---|---|
+| `LU-D07` | `APPROVED` | Cho phép đặt lại mật khẩu hợp lệ khi giấy phép hết hạn. Nghiệp vụ vẫn khóa, giữ thời hạn và trust HAK V4. HAKR1/HAKRA1 production OFF. | TC-54, LC-23, RC-44 và TC-56. |
+| `LU-D08` | `APPROVED` | Hoãn cấp phép hàng loạt P2 cho 2.1.43. | LC-26 ghi DEFERRED; kiểm re-auth ở reset, xuất vault và đổi mật khẩu. |
+| `TC-50` | `DEFERRED` | Ngoại lệ riêng cho Recovery Install Admin production phụ thuộc HAKR1/HAKRA1. | Kiểm RC2 Install Admin ở QA và theo dõi HAK V4 Company Admin riêng. |

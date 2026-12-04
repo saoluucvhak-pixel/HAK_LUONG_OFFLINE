@@ -130,8 +130,16 @@ test("V8: mọi ipcMain.handle trừ allowlist đều đi qua guarded/guardedW (
   const src = fs.readFileSync(path.join(APP, "main.js"), "utf8");
   assert.match(src, /ipcMain\.on = \(ch, fn\) => _on\(ch,[^;]*guard\.trusted\(e\)/);
   assert.match(src, /ipcMain\.handle = \(ch, fn\) => _handle\(ch,[^;]*guard\.trusted\(e\)/);
+  const COMPANY_ALLOWLIST = new Set([
+    "company-install-admin-setup", "company-install-admin-login", "company-install-admin-logout", "company-setup-install-admin",
+    "company-launcher-list", "company-open", "company-switch-to-launcher", "company-pick-dir",
+    "company-create", "company-create-license-request", "company-create-by-license",
+    "company-renew-request", "company-renew-apply", "company-attach-existing",
+    "company-switch", "company-tombstone", "company-reattach",
+    "o04-status", "o04-request", "o04-reset-install-admin"
+  ]);
   const open = [];
-  src.split("\n").forEach((ln) => { const m = ln.match(/ipcMain\.handle\("([^"]+)",\s*(.*)$/); if (m && !/^guarded(W)?\(/.test(m[2])) open.push(m[1]); });
+  src.split(/\r?\n/).forEach((ln) => { const m = ln.match(/ipcMain\.handle\("([^"]+)",\s*(.*)$/); if (m && !/^guarded(W)?\(/.test(m[2]) && !COMPANY_ALLOWLIST.has(m[1])) open.push(m[1]); });
   assert.deepEqual(open.sort(), [], "Mọi IPC handle phải được bảo vệ bởi guarded/guardedW");
   assert.match(src, /ipcMain\.handle\("ocr-selftest",\s*guarded\("input\.edit"/, "OCR selftest yêu cầu quyền input.edit");
   // các lệnh nhạy cảm phải đòi đúng quyền

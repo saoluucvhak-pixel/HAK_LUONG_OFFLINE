@@ -25,12 +25,15 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Kiểm phục hồi journal trên Windows
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/e2e/setup-transaction-journal.ps1
       - name: Dựng bản QA (khóa thử, KHÔNG phát hành, không tải lên)
         shell: pwsh
         run: |
           node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
           if ($LASTEXITCODE -ne 0) { throw 'Không tạo được chính sách QA' }
-          npx electron-builder --win nsis --x64 --config.directories.output=dist-qa
+          npm run dist -- --output-dir=dist-qa
           if ($LASTEXITCODE -ne 0) { throw 'Dựng bản QA thất bại' }
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -39,7 +42,12 @@ jobs:
         run: |
           $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' | Select-Object -First 1).FullName
           pwsh -NoProfile -File tests/e2e/setup-gui.ps1 -Setup $setup -OutDir "$PWD/gui-evidence"
-          if ($LASTEXITCODE -ne 0) { throw "Kiểm Setup có giao diện thất bại (exit $LASTEXITCODE)" }
+          if ($LASTEXITCODE -ne 0) {
+            $failure = $LASTEXITCODE
+            $diagnostics = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+            if (Test-Path -LiteralPath $diagnostics) { Get-Content -LiteralPath $diagnostics -Encoding Unicode }
+            throw "Kiểm Setup có giao diện thất bại (exit $failure)"
+          }
       - name: Tải lên ảnh chụp và nhật ký
         if: always()
         uses: actions/upload-artifact@v7

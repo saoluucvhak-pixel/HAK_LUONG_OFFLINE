@@ -39,7 +39,7 @@ function sanitizePreAuthDoc(doc) {
     if (src[k] !== undefined) out[k] = src[k];
   }
   if (src.schemaVersion >= 5 || src._inputReviews !== undefined) {
-    out._inputReviews = Array.isArray(src._inputReviews) ? src._inputReviews : [];
+    out._inputReviews = []; // Giữ cấu trúc schema trước đăng nhập, chỉ nạp các dòng đã duyệt sau khi kiểm quyền input.view.
   }
   if (Array.isArray(src.congty)) {
     out.congty = src.congty.map((c) => {
