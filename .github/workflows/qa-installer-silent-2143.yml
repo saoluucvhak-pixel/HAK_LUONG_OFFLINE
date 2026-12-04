@@ -48,3 +48,7 @@ jobs:
             if (Test-Path -LiteralPath $diag -PathType Leaf) { Get-Content -LiteralPath $diag -Encoding Unicode -Tail 12 }
             throw 'Node launcher failed fresh Setup'
           }
+          $repair = Start-Process -FilePath $setup -ArgumentList "/S /D=$target" -Wait -PassThru
+          Write-Host "Silent same-path repair exited $($repair.ExitCode); app present $([IO.File]::Exists($exe))"
+          if (Test-Path -LiteralPath $diag -PathType Leaf) { Get-Content -LiteralPath $diag -Encoding Unicode -Tail 12 }
+          if ($repair.ExitCode -ne 0 -or -not [IO.File]::Exists($exe)) { throw 'Silent repair failed when preserving path spelling' }
