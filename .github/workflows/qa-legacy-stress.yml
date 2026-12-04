@@ -1,0 +1,53 @@
+name: QA legacy-upgrade stress (flaky first-admin setup)
+on:
+  push:
+    branches: [fix/ci-flakes-2.1.43]
+    paths: ['.github/workflows/qa-legacy-stress.yml', 'LuongHAK_Offline/tests/e2e/legacy-stress.cjs', 'LuongHAK_Offline/tests/e2e/legacy-upgrade.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_VERSION: '1.64.1'
+  HAK_SQLITE_EXPORT_SYNC: "1"
+  HAK_SQLITE_ADOPT_EXTERNAL: "1"
+jobs:
+  stress:
+    name: stress (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false playwright@${{ env.PLAYWRIGHT_VERSION }} --no-audit --no-fund
+      - name: Provision test license
+        run: node scripts/license-test-provision.cjs --github-env
+      - name: Stress legacy-upgrade (3 parallel x 15 rounds)
+        if: runner.os == 'Windows'
+        run: node tests/e2e/legacy-stress.cjs
+        env:
+          HAK_STRESS_PARALLEL: '3'
+          HAK_STRESS_ROUNDS: '15'
+          HAK_E2E_SHOTS: ${{ runner.temp }}
+      - name: Stress legacy-upgrade (3 parallel x 15 rounds, xvfb)
+        if: runner.os != 'Windows'
+        run: xvfb-run -a node tests/e2e/legacy-stress.cjs
+        env:
+          HAK_STRESS_PARALLEL: '3'
+          HAK_STRESS_ROUNDS: '15'
+          HAK_E2E_SHOTS: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: legacy-stress-${{ matrix.os }}
+          path: ${{ runner.temp }}/legacy-upgrade-fail-*.png
+          if-no-files-found: ignore
