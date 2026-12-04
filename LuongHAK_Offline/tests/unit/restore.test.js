@@ -102,6 +102,42 @@ test("U-RS-08 khởi động lại giữa chừng: COMMITTING → hoàn tác; AS
   assert.match(rs3.recover().note, /roll-forward/); assert.equal(t.v.list().length, 2);
 });
 
+test("TC-68 journal không hợp lệ khóa restore và giữ nguyên bằng chứng", (ctx) => {
+  const validRecord = { rid: "RS-20261201123000-ABCDE", state: "COMMITTING", at: "2026-12-01T12:30:00.000Z", dataSha: "a".repeat(64), candidateDocIds: [], ocrPos: { log: 0, lay: 0 }, newImages: [] };
+  const outsideVault = { ...validRecord, candidateDocIds: [path.join("outside", "marker")] };
+  for (const input of ["{", JSON.stringify(outsideVault), JSON.stringify({ ...validRecord, ocrPos: { log: -1, lay: 0 } })]) {
+    const dir = tmp(); ctx.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const stage = path.join(dir, "restore-staging", validRecord.rid);
+    fs.mkdirSync(stage, { recursive: true });
+    const evidence = path.join(stage, "fixture"); fs.writeFileSync(evidence, "staging evidence");
+    const untouched = () => assert.fail("Không được mở tài sản hoặc dữ liệu khi nhật ký hỏng");
+    const rs = createRestorer({ userData: dir, getVault: untouched, getOcrLib: untouched, readData: untouched });
+    fs.writeFileSync(rs.journalFile, input);
+    assert.equal(rs.recover().ok, false);
+    assert.equal(rs.busy(), true);
+    for (const result of [rs.stage("fixture"), rs.commitAssets(validRecord.rid), rs.rollback(validRecord.rid), rs.postcheck(validRecord.rid), rs.finish(validRecord.rid), rs.discard(validRecord.rid)]) assert.equal(result.ok, false);
+    assert.equal(fs.readFileSync(rs.journalFile, "utf8"), input);
+    assert.equal(fs.readFileSync(evidence, "utf8"), "staging evidence");
+  }
+});
+
+test("TC-68 journal quá giới hạn hoặc qua liên kết bị từ chối trước khi đọc tài sản", (ctx) => {
+  const dir = tmp(); ctx.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const untouched = () => assert.fail("Không được mở tài sản của nhật ký ngoài allowlist");
+  const create = () => createRestorer({ userData: dir, getVault: untouched, getOcrLib: untouched, readData: untouched });
+  const rs = create(), excess = 16 * 1048576 + 1;
+  fs.writeFileSync(rs.journalFile, "evidence"); fs.truncateSync(rs.journalFile, excess);
+  assert.equal(rs.recover().ok, false);
+  assert.equal(fs.statSync(rs.journalFile).size, excess);
+  fs.unlinkSync(rs.journalFile);
+  const outside = path.join(dir, "fixture-outside-journal.json"); fs.writeFileSync(outside, "linked evidence");
+  try { fs.symlinkSync(outside, rs.journalFile, "file"); }
+  catch (err) { if (process.platform !== "win32" || !["EPERM", "EACCES"].includes(err.code)) throw err; return; }
+  assert.equal(create().recover().ok, false);
+  assert.equal(fs.lstatSync(rs.journalFile).isSymbolicLink(), true);
+  assert.equal(fs.readFileSync(outside, "utf8"), "linked evidence");
+});
+
 test("U-RS-09 dữ liệu đã có: chứng từ trùng → same; khác nội dung cùng mã → giữ bản cũ; mẫu OCR đã có không nhân đôi; chạy lại 2 lần không trùng", () => {
   const s = source(), t = target();
   let r = t.rs.stage(s.pkg.file); t.rs.commitAssets(r.rid); t.rs.finish(r.rid);
