@@ -17,6 +17,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false)
+$maxJournalBytes = 16MB # Covers encoded shortcut and activation snapshots plus registry metadata.
 $StateRoot = [IO.Path]::GetFullPath($StateRoot).TrimEnd('\')
 $stateDir = Join-Path $StateRoot 'setup-transaction'
 $journal = Join-Path $stateDir 'journal.json'
@@ -52,7 +53,38 @@ function Write-Durable([string]$file, [byte[]]$bytes) {
 }
 
 function Save-Journal($state) {
-  Write-Durable $journal ($utf8.GetBytes(($state | ConvertTo-Json -Depth 12 -Compress)))
+  $bytes = $utf8.GetBytes(($state | ConvertTo-Json -Depth 12 -Compress))
+  if ($bytes.Length -gt $maxJournalBytes) { throw 'Setup recovery journal exceeds its size limit' }
+  Write-Durable $journal $bytes
+}
+
+function Read-SetupJournal {
+  try {
+    $directoryAttributes = [IO.File]::GetAttributes($stateDir)
+    if (-not ($directoryAttributes -band [IO.FileAttributes]::Directory) -or
+        ($directoryAttributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid Setup recovery journal directory' }
+    $attributes = [IO.File]::GetAttributes($journal)
+  } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $null }
+  if ($attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) {
+    throw 'Invalid Setup recovery journal file'
+  }
+  $stream = [IO.File]::Open($journal, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try {
+    if ($stream.Length -eq 0 -or $stream.Length -gt $maxJournalBytes) { throw 'Invalid Setup recovery journal size' }
+    $bytes = [byte[]]::new([int]$stream.Length)
+    $read = 0
+    while ($read -lt $bytes.Length) {
+      $count = $stream.Read($bytes, $read, $bytes.Length - $read)
+      if ($count -eq 0) { throw 'Setup recovery journal changed while reading' }
+      $read += $count
+    }
+    if ($stream.ReadByte() -ne -1) { throw 'Setup recovery journal changed while reading' }
+  } finally { $stream.Dispose() }
+  $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes).TrimStart([char]0xFEFF).TrimStart()
+  if (-not $text.StartsWith('{')) { throw 'Setup recovery journal must contain an object' }
+  $record = ConvertFrom-Json -InputObject $text
+  if ($record -isnot [pscustomobject]) { throw 'Setup recovery journal must contain an object' }
+  return $record
 }
 
 function Confirm-Paths($state) {
@@ -139,7 +171,7 @@ function Restore-Registry($base, [string]$key, $snapshot) {
     foreach ($value in $snapshot.values) {
       $kind = [Microsoft.Win32.RegistryValueKind]$value.kind
       $data = switch ($kind) {
-        Binary { ,([byte[]]$value.value) }
+        { $_ -in @('Binary', 'None') } { ,([byte[]]$value.value) }
         MultiString { ,([string[]]$value.value) }
         DWord { [int]$value.value }
         QWord { [long]$value.value }
@@ -151,6 +183,41 @@ function Restore-Registry($base, [string]$key, $snapshot) {
   } finally { $sub.Dispose() }
 }
 
+function Confirm-RegistrySnapshot($snapshot) {
+  if ($snapshot -isnot [pscustomobject] -or $snapshot.present -isnot [bool] -or $snapshot.values -isnot [array] -or
+      (-not $snapshot.present -and $snapshot.values.Count -ne 0)) { throw 'Invalid Setup registry snapshot' }
+  $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($entry in $snapshot.values) {
+    if ($entry -isnot [pscustomobject] -or $entry.name -isnot [string] -or $entry.name.Contains([char]0) -or
+        -not $names.Add($entry.name) -or $entry.kind -isnot [string]) { throw 'Invalid Setup registry value' }
+    $value = $entry.value
+    switch -CaseSensitive ($entry.kind) {
+      { $_ -cin @('String', 'ExpandString') } {
+        if ($value -isnot [string] -or $value.Contains([char]0)) { throw 'Invalid Setup registry string' }
+      }
+      { $_ -cin @('Binary', 'None') } {
+        if ($value -isnot [array]) { throw 'Invalid Setup registry bytes' }
+        foreach ($byte in $value) {
+          if (($byte -isnot [int] -and $byte -isnot [long]) -or $byte -lt 0 -or $byte -gt 255) { throw 'Invalid Setup registry byte' }
+        }
+      }
+      'MultiString' {
+        if ($value -isnot [array]) { throw 'Invalid Setup registry string list' }
+        foreach ($part in $value) {
+          if ($part -isnot [string] -or $part.Contains([char]0)) { throw 'Invalid Setup registry string list entry' }
+        }
+      }
+      'DWord' {
+        if (($value -isnot [int] -and $value -isnot [long]) -or $value -lt [int]::MinValue -or $value -gt [int]::MaxValue) { throw 'Invalid Setup registry DWord' }
+      }
+      'QWord' {
+        if ($value -isnot [int] -and $value -isnot [long]) { throw 'Invalid Setup registry QWord' }
+      }
+      default { throw 'Invalid Setup registry value kind' }
+    }
+  }
+}
+
 function Confirm-Link([string]$file, [string]$mode) {
   $full = [IO.Path]::GetFullPath($file)
   $roots = if ($mode -eq 'all') { @('CommonDesktopDirectory','CommonPrograms') } else { @('DesktopDirectory','Programs') }
@@ -160,7 +227,41 @@ function Confirm-Link([string]$file, [string]$mode) {
     if ($rootDir -and $full.StartsWith($rootDir + '\', [StringComparison]::OrdinalIgnoreCase)) { $accepted = $true }
   }
   if (-not $accepted -or [IO.Path]::GetExtension($full) -ine '.lnk') { throw 'Unrecognized Setup shortcut location' }
+  for ($current = $full; $current; $current = [IO.Path]::GetDirectoryName($current)) {
+    try { $attributes = [IO.File]::GetAttributes($current) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { continue }
+    if ($attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup shortcut may not traverse a junction or symlink' }
+  }
   return $full
+}
+
+function Confirm-FileSnapshot($snapshot) {
+  if ($null -eq $snapshot) { return }
+  if ($snapshot -isnot [string] -or $snapshot.Length -gt 1398104 -or
+      [Convert]::FromBase64String($snapshot).Length -gt 1MB) { throw 'Invalid Setup file snapshot' }
+}
+
+function Confirm-RecoveryMetadata($state) {
+  if ($state.installMode -cnotin @('CurrentUser', 'all') -or $state.oldExists -isnot [bool] -or $state.links -isnot [array]) {
+    throw 'Invalid Setup recovery metadata'
+  }
+  if ($state.phase -eq 'staging') {
+    if ($state.oldExists -or $state.links.Count -ne 0 -or $null -ne $state.pending -or
+        $null -ne $state.installMeta -or $null -ne $state.uninstallMeta) { throw 'Unexpected metadata in a staging journal' }
+    return
+  }
+  Confirm-RegistrySnapshot $state.installMeta
+  Confirm-RegistrySnapshot $state.uninstallMeta
+  if ($state.links.Count -gt 4) { throw 'Too many Setup shortcut snapshots' }
+  foreach ($link in $state.links) {
+    if ($link -isnot [pscustomobject] -or $link.path -isnot [string] -or -not $link.PSObject.Properties['snapshot']) {
+      throw 'Invalid Setup shortcut snapshot'
+    }
+    [void](Confirm-Link $link.path $state.installMode)
+    Confirm-FileSnapshot $link.snapshot
+  }
+  if (-not $state.PSObject.Properties['pending']) { throw 'Missing Setup activation snapshot' }
+  Confirm-FileSnapshot $state.pending
 }
 
 function Read-FileSnapshot([string]$file) {
@@ -249,8 +350,11 @@ function Rollback($state) {
 $setupMutex = $null
 try {
   $setupMutex = [Threading.Mutex]::OpenExisting('Global\HAK_LuongOffline_Setup_Mutex')
-  $state = if ([IO.File]::Exists($journal)) { Get-Content -LiteralPath $journal -Raw -Encoding UTF8 | ConvertFrom-Json }
-  if ($state) { Confirm-Paths $state }
+  $state = Read-SetupJournal
+  if ($state) {
+    Confirm-Paths $state
+    Confirm-RecoveryMetadata $state
+  }
   if ($Action -eq 'Recover') {
     if ($state) { Rollback $state }
     exit 0
