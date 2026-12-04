@@ -187,6 +187,11 @@ function Remove-Stage([string]$folder) {
   for ($i = $directories.Count - 1; $i -ge 0; $i--) { [IO.Directory]::Delete($directories[$i], $false) }
 }
 
+function Confirm-AppClosed {
+  $running = [Diagnostics.Process]::GetProcessesByName([IO.Path]::GetFileNameWithoutExtension($Executable))
+  if ($running.Count) { throw 'Close the running application before replacing its program files' }
+}
+
 function Finish-Cleanup($state) {
   Remove-Stage $state.stage
   if ([IO.Directory]::Exists($state.backup)) {
@@ -280,27 +285,37 @@ try {
     )
     $state.pending = Read-FileSnapshot $pending
     $handles = [Collections.Generic.List[IO.FileStream]]::new()
+    $targetHandle = $null
     try {
       $roots = @($state.target, $null)
       foreach ($value in $state.installMeta.values) {
         if ($value.name -eq 'InstallLocation') { $roots[1] = [string]$value.value }
       }
       foreach ($rootDir in ($roots | Where-Object { $_ } | Sort-Object -Unique)) {
-        $program = Join-Path (Safe-DirectoryPath $rootDir) $Executable
+        $safeRoot = Safe-DirectoryPath $rootDir
+        $program = Join-Path $safeRoot $Executable
         if ([IO.File]::Exists($program)) {
           if ([IO.File]::GetAttributes($program) -band [IO.FileAttributes]::ReparsePoint) { throw 'Setup will not open a linked executable' }
-          # Deny new process-image readers while retaining share-delete for rename.
-          $handles.Add([IO.FileStream]::new($program, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Delete))
+          # Check the sharing mode while storing the journal. Windows refuses
+          # to rename the parent directory while any descendant handle is open.
+          $handle = [IO.FileStream]::new($program, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Delete)
+          if ($safeRoot -ieq $state.target) { $targetHandle = $handle }
+          else { $handles.Add($handle) }
         }
       }
-      $running = [Diagnostics.Process]::GetProcessesByName([IO.Path]::GetFileNameWithoutExtension($Executable))
-      if ($running.Count) { throw 'Close the running application before replacing its program files' }
+      Confirm-AppClosed
       $state.phase = 'activating'
       Save-Journal $state
+      if ($targetHandle) { $targetHandle.Dispose(); $targetHandle = $null }
+      # The Setup mutex still blocks the new app. Also scan for the old stable
+      # app on both sides of the rename and let any sharing error fail closed.
+      Confirm-AppClosed
       if ($state.oldExists) { [IO.Directory]::Move($state.target, $state.backup) }
       [IO.Directory]::Move($state.stage, $state.target)
+      Confirm-AppClosed
       if ($Enrollment -ne 'none') { Write-Durable $pending ($utf8.GetBytes($Enrollment)) }
     } finally {
+      if ($targetHandle) { $targetHandle.Dispose() }
       foreach ($handle in $handles) { $handle.Dispose() }
     }
   }
