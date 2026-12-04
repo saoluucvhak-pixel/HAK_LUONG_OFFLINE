@@ -301,10 +301,12 @@ function registerIpc() {
 
   function handleDeltaSave(mutation, baseSig, e, opts) {
     try {
-      if (yearBusy) {
+      const restoreError = restorer && restorer.writeBlockReason();
+      if (restoreError || yearBusy) {
+        const error = restoreError || "Đang xử lý hồ sơ năm; vui lòng chờ hoàn tất rồi lưu lại";
         return (opts && opts.structured)
-          ? { ok: false, error: "Đang xử lý hồ sơ năm; vui lòng chờ hoàn tất rồi lưu lại" }
-          : "Đang xử lý hồ sơ năm; vui lòng chờ hoàn tất rồi lưu lại";
+          ? { ok: false, error }
+          : error;
       }
       const sig = String((mutation && mutation.baseSig) || baseSig || "");
       const curSig = String(sigNow());
@@ -330,12 +332,13 @@ function registerIpc() {
       }
       const hasKyluong = nextDoc.kyluong !== curDoc.kyluong;
       const nextText = (hasKyluong || !storage.saveDelta) ? JSON.stringify(nextDoc) : "";
-      const v = policy().check(nextText, who, { restoring: !!(restorer && restorer.busy()), recovery: rcv, parsed: nextDoc });
+      const restoring = !!(restorer && restorer.restoring());
+      const v = policy().check(nextText, who, { restoring, recovery: rcv, parsed: nextDoc });
       if (!v.ok) {
         if (process.env.HAK_DEBUG_POLICY) require("fs").appendFileSync(process.env.HAK_DEBUG_POLICY, v.error + "\n");
         return (opts && opts.structured) ? { ok: false, error: v.error } : v.error;
       }
-      if (storage.hasDataFile()) years.checkWrite(nextText, !!(restorer && restorer.busy()), nextDoc);
+      if (storage.hasDataFile()) years.checkWrite(nextText, restoring, nextDoc);
       let r;
       if (storage.saveDelta) {
         r = storage.saveDelta(mutation);
@@ -362,7 +365,7 @@ function registerIpc() {
     try {
       const licenseError = licenseWriteBlocked();
       if (licenseError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: licenseError, licenseBlocked: true } : licenseError; return; }
-      const dataError = dataDirectoryError();
+      const dataError = dataDirectoryError() || (restorer && restorer.writeBlockReason());
       if (dataError) { e.returnValue = (opts && opts.structured) ? { ok: false, error: dataError } : dataError; return; }
       if (typeof text === "object" && text !== null && (text.table || text.tables || text.action || text.mutations)) {
         e.returnValue = handleDeltaSave(text, baseSig, e, opts);
@@ -390,9 +393,10 @@ function registerIpc() {
         if (!diskDoc) { const ld0 = storage.load(); try { diskDoc = (ld0 && ld0.ok && ld0.text) ? JSON.parse(ld0.text) : null; } catch (e3) { diskDoc = null; } }
         if (diskDoc) { parsed = readIsolation.mergePreservingHidden(parsed, diskDoc, c || { user: rcv.user, perms: [], recovery: true }); text = JSON.stringify(parsed); }
       }
-      const v = policy().check(text, who, { restoring: !!(restorer && restorer.busy()), recovery: rcv, parsed });
+      const restoring = !!(restorer && restorer.restoring());
+      const v = policy().check(text, who, { restoring, recovery: rcv, parsed });
       if (!v.ok) { if (process.env.HAK_DEBUG_POLICY) require("fs").appendFileSync(process.env.HAK_DEBUG_POLICY, v.error + "\n"); e.returnValue = (opts && opts.structured) ? { ok: false, error: v.error } : v.error; return; }
-      if(storage.hasDataFile()) years.checkWrite(text,!!(restorer&&restorer.busy()),parsed);
+      if(storage.hasDataFile()) years.checkWrite(text,restoring,parsed);
       const r = storage.save(text, parsed, policy().rowsFor ? policy().rowsFor(parsed) : null); // 006: dùng lại chuỗi từng dòng đã tính ở bước kiểm
       if (r === true) { policy().commit(); if (rcv && !who) guard.recoveryDone(e); }
       if (c && c.touch) c.touch();

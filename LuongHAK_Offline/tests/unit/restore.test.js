@@ -39,6 +39,8 @@ test("U-RS-02 commit + postcheck + finish: chứng từ & thư viện OCR về �
   const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
   const c = t.rs.commitAssets(r.rid); assert.equal(c.ok, true, c.error); assert.equal(c.docs.added, 2); assert.equal(c.ocr.addedSamples, 3);
   assert.equal(t.rs.busy(), true);
+  assert.equal(t.rs.restoring(), true);
+  assert.equal(t.rs.writeBlockReason(), "");
   t.live = s.dataText;
   const p = t.rs.postcheck(r.rid); assert.equal(p.ok, true, JSON.stringify(p.checks));
   t.rs.finish(r.rid); assert.equal(t.rs.busy(), false);
@@ -115,6 +117,8 @@ test("TC-68 journal không hợp lệ khóa restore và giữ nguyên bằng ch�
     fs.writeFileSync(rs.journalFile, input);
     assert.equal(rs.recover().ok, false);
     assert.equal(rs.busy(), true);
+    assert.equal(rs.restoring(), false);
+    assert.match(rs.writeBlockReason(), /Nhật ký khôi phục không hợp lệ/);
     for (const result of [rs.stage("fixture"), rs.commitAssets(validRecord.rid), rs.rollback(validRecord.rid), rs.postcheck(validRecord.rid), rs.finish(validRecord.rid), rs.discard(validRecord.rid)]) assert.equal(result.ok, false);
     assert.equal(fs.readFileSync(rs.journalFile, "utf8"), input);
     assert.equal(fs.readFileSync(evidence, "utf8"), "staging evidence");

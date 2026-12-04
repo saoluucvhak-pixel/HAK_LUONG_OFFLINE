@@ -269,7 +269,13 @@ function createRestorer(o) {
     } catch (e) { /* không có thư mục cần dọn */ }
     return { note };
   }
-  return { stage, commitAssets, rollback: (rid) => rollback(rid), postcheck, finish, recover, discard, busy: () => lock.busy || journalBlocked, journalFile };
+  return {
+    stage, commitAssets, rollback: (rid) => rollback(rid), postcheck, finish, recover, discard,
+    busy: () => lock.busy || journalBlocked,
+    restoring: () => lock.busy && !journalBlocked,
+    writeBlockReason: () => journalBlocked ? journalError : "",
+    journalFile
+  };
 }
 /** 012-A: ghi văn bản BỀN — ghi + fsync trước khi đóng tệp. Gọi cho tệp tạm TRƯỚC khi rename để mất điện không để lại tệp rỗng/cụt mang tên hợp lệ. */
 function writeTextDurable(file, text) { const fd = fs.openSync(file, "w"); try { fs.writeFileSync(fd, text, "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
