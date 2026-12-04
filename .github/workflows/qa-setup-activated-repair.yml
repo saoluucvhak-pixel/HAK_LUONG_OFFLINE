@@ -1,4 +1,4 @@
-name: TC-08 activated Windows Setup QA Repair (final candidate b3ee256)
+name: TC-08 activated Windows Setup QA Repair (final candidate ea2e0e8)
 on:
   push:
     branches: [claude/lucid-johnson-cbg4sg]
@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
         with:
-          ref: b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8
+          ref: ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2
           path: candidate
       - uses: actions/setup-node@v7
         with:
@@ -25,7 +25,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          if ((git rev-parse HEAD) -cne 'b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8') { throw 'Wrong candidate source' }
+          if ((git rev-parse HEAD) -cne 'ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2') { throw 'Wrong candidate source' }
           npm ci --no-audit --no-fund
           node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
           npm run dist -- --output-dir=dist-qa
