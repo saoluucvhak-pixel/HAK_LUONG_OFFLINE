@@ -199,7 +199,7 @@
   }
   var SNAP_TABS = { baocao: 1, baocaoluong: 1, rp_tonghop: 1, rp_pb: 1, rp_tncn: 1, rp_ctnv: 1, rp_thanhtoan: 1, rp_cttt: 1, rp_soct: 1, rp_ck: 1, rp_tm: 1, rp_ns: 1, rp_sl: 1, rp_bd: 1, rp_th: 1, rp_tu: 1, rp_com: 1 };
   var screenCache = SC ? SC.create({ maxEntries: 6 }) : null;
-  var SNAP_SKIP = { tab: 0, kqVirtual: 1, authView: 1, hakResetReq: 1, hakResetFile: 1 };
+  var SNAP_SKIP = { tab: 0, kqVirtual: 1, authView: 1, hakResetReq: 1, hakResetFile: 1, o04CompanyRequest: 1 };
   // Chế độ tự đối chiếu (chẩn đoán/kiểm thử): mỗi lần trúng bản chụp, dựng thêm một bản mới và so HTML; lệch → báo + dùng bản mới.
   // Chữ ký NỘI DUNG của một khung để so sánh: bỏ biểu tượng (khung đã nhớ đã được workspace đổi emoji → SVG, khung mới chưa) và MỌI khoảng trắng (khoảng trắng giữa nút đổi theo biểu tượng);
   // mỗi bảng chỉ lấy tiêu đề + 25 dòng đầu + dòng tổng (bảng ảo hóa dựng cửa sổ khác nhau tùy chiều cao khung lúc đo).
@@ -248,7 +248,7 @@
       // Chưa đăng nhập: không hiện menu, không hiện dữ liệu nào
       $("#nav").innerHTML = ""; var t0 = $("#top"); t0.innerHTML = ""; t0.appendChild(h("h2", { text: C.accessMode.mode(db) === "setup" ? "Thiết lập ban đầu" : "Đăng nhập" }));
       var m0 = $("#main"); m0.innerHTML = "";
-      m0.appendChild(C.accessMode.mode(db) === "setup" ? setupAdminScreen() : st.authView === "recover" ? recoverAdminScreen() : st.authView === "hak-reset" && st.hakResetReq ? hakResetScreen() : loginScreen());
+      m0.appendChild(C.accessMode.mode(db) === "setup" && !(window.hakExpiredRecovery && window.hakExpiredRecovery.active()) ? setupAdminScreen() : st.authView === "recover" ? recoverAdminScreen() : st.authView === "hak-reset" && st.hakResetReq ? hakResetScreen() : st.authView === "o04-company" ? companyRecoveryQaScreen() : loginScreen());
       sideFoot(""); return;
     }
     if (!readOnly && can("input.edit")) C.inputReview.initialize(db);

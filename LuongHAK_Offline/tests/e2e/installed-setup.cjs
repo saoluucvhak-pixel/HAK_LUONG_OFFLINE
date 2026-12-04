@@ -169,11 +169,32 @@ async function verifyInstalledData(exe, dir) {
   if (!fs.existsSync(SETUP)) { console.error("Thiếu --setup"); process.exit(2); }
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "hak-inst-")), A = path.join(base, "A").replace(/ /g, ""), B = path.join(base, "B").replace(/ /g, "");
 
+  if (argv.includes("--production-smoke")) {
+    const installed = install(SETUP, A);
+    const exe = installedExe(A), remove = uninstaller(A);
+    if (installed.status !== 0 || !exe || !remove) {
+      console.error("Cài EXE production thất bại", installed.error || "exit=" + installed.status);
+      process.exit(1);
+    }
+    const verification = cp.spawnSync(process.execPath, [path.join(__dirname, "license-packaged.cjs"), "--exe", exe], {
+      stdio: "inherit", windowsHide: true, timeout: 120000
+    });
+    killAll();
+    const removed = cp.spawnSync(remove, ["/S", "_?=" + A], { windowsHide: true, timeout: 180000 });
+    if (verification.status !== 0 || removed.status !== 0 || !await waitFor(() => !installedExe(A), 60000)) {
+      console.error("Kiểm EXE production thất bại", { license: verification.status, uninstall: removed.status });
+      process.exit(1);
+    }
+    console.log("PASS EXE production: cài NSIS, mở màn kích hoạt, từ chối khóa thử và gỡ cài");
+    process.exit(0);
+  }
+
   // 1. Cài mới (bản ứng viên)
-  let r = install(SETUP, A); killAll();
-  const exeA = await waitFor(() => installedExe(A), 120000);
-  ok("Cài mới im lặng: có file chạy và trình gỡ cài trong thư mục cài", !!exeA && !!(await waitFor(() => uninstaller(A), 30000)), "exit=" + r.status + " " + (r.error || ""));
-  if (!exeA) { console.log("\nKhông cài được — dừng."); process.exit(1); }
+  const r = install(SETUP, A); killAll();
+  const exeA = r.status === 0 ? await waitFor(() => installedExe(A), 120000) : null;
+  const newInstallOk = !!exeA && !!(await waitFor(() => uninstaller(A), 30000));
+  ok("Cài mới im lặng: có file chạy và trình gỡ cài trong thư mục cài", newInstallOk, "exit=" + r.status + " " + (r.error || ""));
+  if (!newInstallOk) process.exit(1);
   await sleep(3000); killAll();
 
   // 2. Chạy app ĐÃ CÀI với hồ sơ bản cũ (chỉ data.json): nâng cấp JSON→SQLite, lưu, đóng, mở lại
@@ -223,6 +244,13 @@ async function verifyInstalledData(exe, dir) {
   await closeAll(s.app);
   ok("Sau lần mở/đóng thứ hai: nhật ký tăng (ghi do giao diện vẫn bền)", tblCount(d1.D, "auditlog") > audit1, "trước " + audit1 + ", sau " + tblCount(d1.D, "auditlog"));
 
+  if (argv.includes("--verify-recovery")) {
+    const reset = cp.spawnSync(process.execPath, [path.join(__dirname, "license-reset.cjs"), "--exe", exeA], {
+      stdio: "inherit", windowsHide: true, timeout: 180000
+    });
+    ok("TC-49: HAK V4 đặt lại mật khẩu quản trị công ty trong bản đã cài QA, giữ dữ liệu và từ chối dùng lại", reset.status === 0, reset.error || "exit=" + reset.status);
+  }
+
   const acceptanceDir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-inst-acceptance-"));
   fs.mkdirSync(path.join(acceptanceDir, "downloads"));
   await verifyInstalledData(exeA, acceptanceDir);
@@ -231,8 +259,8 @@ async function verifyInstalledData(exe, dir) {
   let lastDir = A;
   if (PREV) {
     const rp = install(PREV, B); killAll();
-    const exeB0 = await waitFor(() => installedExe(B), 120000);
-    ok("Cài bản trước đã phát hành (để thử nâng cấp đè)", !!exeB0, "exit=" + rp.status);
+    const exeB0 = rp.status === 0 ? await waitFor(() => installedExe(B), 120000) : null;
+    ok("Cài bản trước đã phát hành (để thử nâng cấp đè)", !!exeB0, "exit=" + rp.status + " " + (rp.error || ""));
     if (exeB0) {
       lastDir = B; await sleep(3000); killAll();
       // Bản trước từ v2.1.39 có cổng cấp phép với khóa HAK thật: CI không kích hoạt được nên không chạy bản trước, dùng dữ liệu JSON dựng sẵn (bản mới nâng cấp lên SQLite như cài mới).
@@ -248,7 +276,9 @@ async function verifyInstalledData(exe, dir) {
         ok("Bản trước đã lưu hồ sơ của nó (nhật ký ≥ 1, dữ liệu SQLite)", n1 >= 1, "auditlog=" + n1);
       }
       const ru = install(SETUP, B); killAll(); await sleep(5000); killAll();
-      ok("Cài đè bản ứng viên lên bản trước, cùng thư mục", ru.status === 0 || ru.status === null || !!installedExe(B), "exit=" + ru.status);
+      const upgradeOk = ru.status === 0 && !!installedExe(B);
+      ok("Cài đè bản ứng viên lên bản trước, cùng thư mục", upgradeOk, "exit=" + ru.status + " " + (ru.error || ""));
+      if (!upgradeOk) process.exit(1);
       for (const f of fs.readdirSync(d2.D).filter((x) => /^Singleton/.test(x))) fs.rmSync(path.join(d2.D, f), { force: true });
       const exeB = installedExe(B); p = await launchRetry(exeB, d2.D); await login(p.w);
       const v2 = await p.app.evaluate(({ app }) => app.getVersion());
@@ -269,7 +299,7 @@ async function verifyInstalledData(exe, dir) {
   let ur = null;
   if (un) { ur = cp.spawnSync(un, ["/S", "_?=" + lastDir], { windowsHide: true, timeout: 180000 }); await waitFor(() => !installedExe(lastDir), 60000, 2000); }
   console.log("DIAG gỡ cài: exit=" + (ur && ur.status) + "; còn lại: " + (fs.existsSync(lastDir) ? fs.readdirSync(lastDir).join(", ") : "(thư mục đã xóa)"));
-  ok("Gỡ cài im lặng: file chạy chính đã bị xóa", !!un && !installedExe(lastDir));
+  ok("Gỡ cài im lặng: file chạy chính đã bị xóa", ur?.status === 0 && !installedExe(lastDir), ur?.error || "exit=" + ur?.status);
   ok("Gỡ cài KHÔNG xóa dữ liệu người dùng (thư mục dữ liệu riêng)", fs.existsSync(path.join(d1.D, "data.sqlite")) && fs.existsSync(path.join(d1.D, "data.json")));
 
   const fail = results.filter((x) => !x.pass).length;

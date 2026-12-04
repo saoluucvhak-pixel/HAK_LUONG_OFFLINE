@@ -74,13 +74,13 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (ev) => ev.preventDefault());
       const own = (ev) => ev.sender === win.webContents && !win.isDestroyed();
-      const finish = (result) => { if (done) return; done = true; for (const ch of ["state", "copy", "renew", "activate", "cancel"]) ipcMain.removeHandler("hak-license:" + ch); resolve(result); };
+      const finish = (result) => { if (done) return; done = true; for (const ch of ["state", "copy", "renew", "activate", "cancel", "recovery"]) ipcMain.removeHandler("hak-license:" + ch); resolve(result); };
       const request = (fresh) => service.request({ fresh });
       let firstState = true; // Setup: yêu cầu mới ở lần mở cửa sổ đầu; tải lại trang không đổi mã đang chờ HAK duyệt
       ipcMain.handle("hak-license:state", (ev) => {
         if (!own(ev)) return null;
         const fresh = mode === "install" && firstState; firstState = false;
-        try { return { name: DISPLAY_NAME, product: service.product, mode, qa: policy.qa, reason: service.status().reason || "", ...request(fresh) }; }
+        try { const reason = service.status().reason || ""; return { name: DISPLAY_NAME, product: service.product, mode, qa: policy.qa, reason, recovery: mode === "gate" && reason === "expired", ...request(fresh) }; }
         catch (err) { return { name: DISPLAY_NAME, product: service.product, mode, fatal: "Không tạo được mã yêu cầu trên máy này. " + (err && err.message || err) }; }
       });
       ipcMain.handle("hak-license:renew", (ev) => { if (!own(ev)) return null; try { return { ok: true, ...request(true) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
@@ -101,6 +101,12 @@ function create({ app, BrowserWindow, ipcMain, clipboard, safeStorage, env, plat
           setImmediate(() => finish({ ok: true, close: () => { if (!win.isDestroyed()) win.destroy(); } }));
           return { ok: true };
         } catch (err) { return { ok: false, error: err instanceof P.LicenseError ? err.message : "Không kích hoạt được: " + String(err && err.message || err), code: err instanceof P.LicenseError ? err.code : "" }; }
+      });
+      // LU-D07: giấy phép HẾT HẠN → chỉ cho vào chế độ đặt lại mật khẩu quản trị. Không gia hạn, không mở nghiệp vụ (main.js chặn đăng nhập và mọi ghi).
+      ipcMain.handle("hak-license:recovery", (ev) => {
+        if (!own(ev) || mode !== "gate" || service.status().reason !== "expired") return false;
+        setImmediate(() => finish({ ok: false, recoveryOnly: true, close: () => { if (!win.isDestroyed()) win.destroy(); } }));
+        return true;
       });
       ipcMain.handle("hak-license:cancel", (ev) => { if (!own(ev)) return false; finish({ ok: false }); setImmediate(() => { if (!win.isDestroyed()) win.destroy(); }); return true; });
       win.on("closed", () => { finish({ ok: false }); });

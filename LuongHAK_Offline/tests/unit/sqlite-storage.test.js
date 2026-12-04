@@ -85,9 +85,8 @@ test("U-SS-08 sig đổi theo mỗi lần lưu (để write-policy không dùng 
 
 test("U-SS-09 từ v2.0.29 mặc định là SQLite; HAK_STORAGE=json quay về data.json; thiếu node:sqlite thì dùng data.json", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../main.js"), "utf8");
-  assert.match(src, /if \(process\.env\.HAK_STORAGE === "json"\) return createStorage\(dir\);/);
-  assert.match(src, /try \{ require\("node:sqlite"\); \} catch \(e\) \{ return createStorage\(dir\); \}/);
-  assert.match(src, /return require\("\.\/main\/sqlite-storage"\)\.createSqliteStorage\(dir\);/);
+  assert.match(src, /if \(!activeCompany\.externalData\) \{\s*if \(process\.env\.HAK_STORAGE === "json"\) return createStorage\(dir, opts\);\s*try \{ require\("node:sqlite"\); \} catch \(e\) \{ return createStorage\(dir, opts\); \}/);
+  assert.match(src, /return require\("\.\/main\/sqlite-storage"\)\.createSqliteStorage\(dir, opts\);/);
 });
 
 test("U-SS-10 tiến trình phụ (kho năm) ghi data.json bằng kho JSON → adoptJson đưa vào SQLite; không còn xung đột khi mở lại", () => {
