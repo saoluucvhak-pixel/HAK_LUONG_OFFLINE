@@ -1,4 +1,12 @@
 const { app, BrowserWindow, Menu, ipcMain, shell, dialog, clipboard, safeStorage } = require("electron");
+
+// Chọn đúng hồ sơ trước khi khóa. Tiến trình thứ hai dừng trước khi đọc hay mở kho công ty.
+if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
 const path = require("path");
 const os = require("os");
 const { createStorage } = require("./main/storage");
@@ -28,8 +36,6 @@ const readIsolation = require("./v33/read-isolation");
 const { createCompanyRegistry } = require("./v33/company-registry");
 const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
-// Kiểm thử tự động có thể chỉ định thư mục dữ liệu riêng (không đụng dữ liệu thật)
-if (process.env.HAK_USER_DATA) app.setPath("userData", process.env.HAK_USER_DATA);
 const { setupLockError } = require("./v33/setup-fence");
 const startupSetupError = setupLockError({ verifyMutex: true });
 const companyRegistry = createCompanyRegistry(app.getPath("userData"));
@@ -102,9 +108,6 @@ function shellDo(kind, f) { lastShell = { kind, name: path.basename(f) }; if (NO
 
 // Windows: gom cửa sổ / thông báo / ghim thanh tác vụ đúng với shortcut của bộ cài (cùng appId)
 if (process.platform === "win32") app.setAppUserModelId("vn.hak.luong");
-
-// Chỉ cho chạy 1 cửa sổ app: 2 bản cùng ghi 1 file dữ liệu sẽ ghi đè lẫn nhau.
-if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let licenseRuntime; // cổng cấp phép (main/license/runtime.js), tạo trong app.whenReady
 
