@@ -102,3 +102,12 @@
 - CI kiểm định trên `c69258f` đạt 7/7 và cổng phiên bản. Đã tải artifact 15813110615 và băm độc lập ZIP `6531848aea26160b240a1b42d5f64e9d644073efbedf77457055000e6176d495` và EXE `c24f231f55957d3bf6b5042e825599c01396c08e1f6cd5500a21769d7e7c8ffc`. EXE này thuộc checkpoint trước RC-34. [CI verify](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271987055) · [Artifact](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271987055/artifacts/15813110615)
 - Core Windows trên bộ cài chẩn đoán từ `0ab1631` đạt 16/16. Khi ngắt giữa cắt chuyển, phép thử xóa hai shortcut và đổi metadata gỡ cài rồi quan sát Setup tự phục hồi cả hai đường dẫn, registry, EXE cũ và SQLite. [Windows Stress](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47274375413/job/144844447419)
 - Repair trên EXE QA từ `9292578` giữ installationId, giấy phép DPAPI và hạn dùng của hồ sơ đã kích hoạt. Ứng dụng mở lại trực tiếp sau Repair. Còn ca nâng cấp production đã cấp phép. [TC-08 QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47274288321/job/144844177802)
+
+## Cập nhật điều phối 04/12/2026 — candidate cuối và kết quả
+
+- **Candidate:** `9268504fddc0cd0c522ad7e326f1f184592b6764` (nhánh `qa/luong-2.1.43-acceptance`). CI #844, run `47287173715`, 7/7 job đạt, job ban hành bỏ qua. Artifact `15818983031`, EXE SHA-256 `6e4308e4062c9924e05001e17d553f5f615ab14469c63d49baef170bc7e4289f`.
+- **LU-D07 (nhóm B):** thêm chế độ khôi phục khi giấy phép hết hạn (`main.js`, `main/license/runtime.js`, `ui/license.*`, `app-src/26-dang-nhap-nguoi-dung.js`). Không đăng nhập, không ghi nghiệp vụ, không gia hạn, không đổi đồng hồ. E2E `license-reset-expired.cjs` chạy trong CI; `o04-company-rc2-expired.cjs` chạy với HTML RC2 của FSC tại `a2410113` (run 47290454194).
+- **Windows trên đúng EXE (nhóm A):** run 47290453888 đạt 16/16 core và 5/5 gui. Không dùng bản dựng chẩn đoán.
+- **Chưa đóng:** TC-08 (Repair có kích hoạt chạy trên `9292578`, cần lặp trên EXE cuối), TC-56/TC-66/LU-24/RC-59 (chờ phản hồi HAKA4 production), TC-50 (đề nghị DEFERRED), LC-26 (batch DEFERRED theo LU-D08), LC-40 (Chrome/Edge đạt bởi FSC, phần đối chiếu EXE cuối chờ), RC-60.
+- **Số liệu:** 189 PASS, 9 PARTIAL, 7 N/A, tổng 205. Số liệu 188 và 184 cũ không còn hiệu lực.
+- **Phân loại bằng chứng:** QA = khóa thử và runner cô lập; production-mode = EXE phát hành với khóa HAK công khai nhưng dữ liệu giả lập; production thật = chỉ khi có phản hồi HAKA4 thật (chưa có).
