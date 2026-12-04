@@ -106,10 +106,12 @@ async function addEmployee(w, id) {
   let r = install(STABLE); ok("Cài bản production liền trước (stable 2.1.38) im lặng", r.status === 0, "exit " + r.status);
   let h = await launch(); const dir = await dataDir(h.app);
   await h.w.waitForSelector("#main > *", { timeout: 60000 }); await h.app.close().catch(() => {}); killAll(); await sleep(2000);
-  const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.sanluong = []; d.chamcong = []; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
+  const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
   createStorage(dir).save(JSON.stringify(d));
   h = await launch(); await login(h.w); await h.app.close().catch(() => {}); killAll(); await sleep(2500);
-  const S0 = snapshot(dir); ok("Stable: dữ liệu giả lập, đăng nhập được, baseline lập xong", Object.keys(S0).length > 3 && integrity(dir) === "ok", Object.keys(S0).join(","));
+  const S0 = snapshot(dir);
+  for (const t of ["sanluong", "chamcong"]) { if (!(S0[t] || []).length) throw new Error("Missing nonempty production baseline: " + t); ok("Baseline nghiệp vụ có dữ liệu: " + t, true); }
+  ok("Stable: dữ liệu giả lập, đăng nhập được, baseline lập xong", Object.keys(S0).length > 3 && integrity(dir) === "ok", Object.keys(S0).join(","));
   fs.mkdirSync(path.join(OUT, "backup"), { recursive: true }); fs.copyFileSync(path.join(dir, "data.sqlite"), path.join(OUT, "backup", "baseline.sqlite"));
 
   // 2. Nâng cấp cơ học 2.1.38 -> 2.1.41 (bản có HAK4, chưa kích hoạt): dữ liệu giữ nguyên; app hiện mã HAK4 trên chính máy này
