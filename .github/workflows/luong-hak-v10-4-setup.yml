@@ -196,7 +196,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
-          # Kiểm chức năng đầy đủ chạy trên bản QA (khóa thử); bản PHÁT HÀNH (dist/) được giữ nguyên, tính SHA-256 trước/sau để chứng minh không bị đổi.
+          # Kiểm cài và luồng kích hoạt trên đúng EXE phát hành. Kiểm nghiệp vụ đầy đủ chạy trên bản QA với khóa thử.
           $release = (Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1).FullName
           $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' | Select-Object -First 1).FullName
           $env:HAK_QA_ISSUER_PEM = Join-Path $env:RUNNER_TEMP 'qa-issuer.pem'
@@ -210,6 +210,17 @@ jobs:
           $tags = @($stable)
           if ($controlled) { $tags += $controlled }
           $testedHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
+          function Write-SetupDiagnostic {
+            $diagnostic = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+            if (Test-Path -LiteralPath $diagnostic) {
+              Get-Content -LiteralPath $diagnostic -Encoding Unicode -Tail 12 | Out-Host
+            }
+          }
+          node tests/e2e/installed-setup.cjs --setup $release --production-smoke
+          if ($LASTEXITCODE -ne 0) {
+            Write-SetupDiagnostic
+            throw 'Production installer smoke failed'
+          }
           foreach ($tag in $tags) {
             $previousDir = Join-Path prev $tag
             New-Item -ItemType Directory -Force $previousDir | Out-Null
@@ -223,10 +234,7 @@ jobs:
             node tests/e2e/installed-setup.cjs @argsForTest
             $testExit = $LASTEXITCODE
             if ($testExit -ne 0) {
-              $diagnostic = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
-              if (Test-Path -LiteralPath $diagnostic) {
-                Get-Content -LiteralPath $diagnostic -Encoding Unicode -Tail 12 | Out-Host
-              }
+              Write-SetupDiagnostic
               throw "Kiểm bộ cài thật thất bại với $tag (exit $testExit)"
             }
           }

@@ -169,6 +169,26 @@ async function verifyInstalledData(exe, dir) {
   if (!fs.existsSync(SETUP)) { console.error("Thiếu --setup"); process.exit(2); }
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "hak-inst-")), A = path.join(base, "A").replace(/ /g, ""), B = path.join(base, "B").replace(/ /g, "");
 
+  if (argv.includes("--production-smoke")) {
+    const installed = install(SETUP, A);
+    const exe = installedExe(A), remove = uninstaller(A);
+    if (installed.status !== 0 || !exe || !remove) {
+      console.error("Cài EXE production thất bại", installed.error || "exit=" + installed.status);
+      process.exit(1);
+    }
+    const verification = cp.spawnSync(process.execPath, [path.join(__dirname, "license-packaged.cjs"), "--exe", exe], {
+      stdio: "inherit", windowsHide: true, timeout: 120000
+    });
+    killAll();
+    const removed = cp.spawnSync(remove, ["/S", "_?=" + A], { windowsHide: true, timeout: 180000 });
+    if (verification.status !== 0 || removed.status !== 0 || !await waitFor(() => !installedExe(A), 60000)) {
+      console.error("Kiểm EXE production thất bại", { license: verification.status, uninstall: removed.status });
+      process.exit(1);
+    }
+    console.log("PASS EXE production: cài NSIS, mở màn kích hoạt, từ chối khóa thử và gỡ cài");
+    process.exit(0);
+  }
+
   // 1. Cài mới (bản ứng viên)
   let r = install(SETUP, A); killAll();
   const exeA = await waitFor(() => installedExe(A), 120000);
