@@ -50,10 +50,8 @@
 ## 4. Kiểm tra Bảo mật, Cách ly Dữ liệu, Lương, RC2 & Wire `TC-56`
 
 - **Kiểm thử tự động trên `2a891ab`:** `eslint . --max-warnings 0` đạt **0 lỗi / 0 cảnh báo**; toàn bộ `node --test tests/unit/*.test.js tests/regression/*.test.js` đạt **1724/1724 PASS** (`0` fail, `0` skipped).
-- **Liên thông License Center RC2 (`HAK_APP_FSC` @ `42a17a46`):** Đã xác minh tương thích golden vectors & negative cases qua `rc2-recovery-compat.test.js` và lập patch sẵn sàng áp dụng tại [HAK_RC2_LUONG_ADAPTER_PATCH.md](file:///D:/PROJECT_IT/LUONG_OFFLINE/HAK_LUONG_OFFLINE/docs/HAK_RC2_LUONG_ADAPTER_PATCH.md); **chưa sửa trực tiếp repo `HAK_APP_FSC`**.
-- **Mã yêu cầu `TC-56` (Production Wire mẫu trên `WINDOWS-PC`, không chứa bí mật):**
-  - `machineId`: `sq45tcY49ulsPLX3m13qaQ` · `product`: `com.hakgroup.luongoffline` · `qa`: `false`
-  - `wire`: `HAK4.eyJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmx1b25nb2ZmbGluZSIsIm1hY2hpbmUiOiJzcTQ1dGNZNDl1bHNQTFgzbTEzcWFRIiwibm9uY2UiOiJUeWlpUlBYbENIWTlfWVhlNnlCbEpnIiwia2V5Ijoib3UxRUtsa2RsNnlhdTVoTHRxejZkcWNBU3BJNmtxWkFLRzYwMjhCVlgxTSJ9`
+- **Liên thông License Center RC2 (`HAK_APP_FSC` @ `42a17a46`):** Đã xác minh tương thích golden vectors & negative cases qua `rc2-recovery-compat.test.js` và lập patch sẵn sàng áp dụng tại [HAK_RC2_LUONG_ADAPTER_PATCH.md](./HAK_RC2_LUONG_ADAPTER_PATCH.md); **chưa sửa trực tiếp repo `HAK_APP_FSC`**.
+- **TC-56 tại mốc #813:** Hồ sơ ghi nhận yêu cầu mẫu Windows. Kết quả kích hoạt hoặc đặt lại bằng phản hồi production cho phiên hiện hành nằm ở phần kiểm thử mới.
 
 ---
 
