@@ -428,12 +428,20 @@
       "lc40Independent": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313587755",
       "production": {
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128",
-        "status": "PENDING_LIVE_RESPONSE",
+        "status": "SUCCESS_ACTIVATION_UPGRADE_REPAIR_ROLLBACK_SCOPE",
         "scope": [
           "TC-56",
           "TC-66",
           "LU-24",
           "RC-59"
+        ],
+        "artifactId": 15833947556,
+        "artifactDigest": "b90b72ef4a5ef8d95fd0d9a764e04739f101b09c3d25887189ed54f0ffb015db",
+        "assertionsPassed": 40,
+        "limits": [
+          "Recovery request and invalid response only",
+          "Fixture did not include seeded closed payroll or documents",
+          "Checkpoint ea2e0e8. Successor build requires its own release dossier."
         ]
       }
     }
@@ -441,7 +449,7 @@
   "progress": {
     "blockers": [
       "Independent KCS confirmation and owner acceptance (G5)",
-      "Current production activation, activated upgrade, repair/rollback and recovery evidence",
+      "Positive production Recovery before/after upgrade and seeded closed-period/document evidence",
       "Official BUILD_INFO/SHA256SUMS are bound to an approved main build",
       "KCS expired-license bootstrap metadata finding (_inputReviews); narrow correction and exact verification pending",
       "TC-56 requires successful official production Company Admin recovery, separate from activation and negative recovery probes"
@@ -506,7 +514,7 @@
     "G0": "DONE",
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
-    "G3": "PENDING_CURRENT_PRODUCTION_ACTIVATION_REPAIR_ROLLBACK_AND_RECOVERY",
+    "G3": "CHECKPOINT_PRODUCTION_UPGRADE_REPAIR_ROLLBACK_PASS_RECOVERY_SCOPE_OPEN",
     "G4": "CHECKPOINT_ea2e0e8_CI_850_VERSION_GATE_PASS_FINAL_FIX_PENDING",
     "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
   },
