@@ -1,0 +1,26 @@
+name: QA LUONG release gate behavior (no publication)
+on:
+  push:
+    branches:
+      - qa/luong-2143-release-gate-behavior
+permissions:
+  contents: read
+jobs:
+  release-gate-behavior:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 0ab16310d462b27a77922ce8a3a31251ef3d5db9
+          path: candidate
+          persist-credentials: false
+      - name: Exercise exact candidate release scripts through controlled metadata and installer fixtures
+        shell: pwsh
+        run: |
+          $actual = git -C candidate rev-parse HEAD
+          if ($actual -cne '0ab16310d462b27a77922ce8a3a31251ef3d5db9') { throw "Candidate SHA differs: $actual" }
+          ./qa/luong-release-gate-behavior.ps1 -Workflow candidate/.github/workflows/luong-hak-v10-4-setup.yml
