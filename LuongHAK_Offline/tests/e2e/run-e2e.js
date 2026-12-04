@@ -49,7 +49,12 @@ async function auth(w, who) {
     for (const [k, v] of [["cty", "Công ty E2E"], ["ma", "E2E"], ["u", who.u], ["n", who.n], ["p", who.p], ["p2", who.p]]) await w.fill("#main input[data-f=" + k + "]", v);
     await w.click("#main button.big"); await w.waitForSelector("[data-recovery]");
     const code = await w.locator("[data-recovery]").innerText();
-    await w.click(".dlg footer button.pri"); await w.waitForSelector("#nav button[data-k=home]");
+    await w.click(".dlg footer button.pri");
+    try { await w.waitForSelector("#nav button[data-k=home]"); } catch (e) { // chẩn đoán lỗi chập chờn (CI 04/12/2026 #859): trạng thái auth, số tài khoản theo main, màn hình
+      const d = await w.evaluate(() => { const o = {}; try { o.auth = window.hakStore.authState(); } catch (x) { o.auth = "ERR " + x.message; } try { const l = window.hakStore.load(); o.loadOk = !!(l && l.ok); const dd = l && l.text ? JSON.parse(l.text) : {}; o.accounts = (dd.nguoidung || []).length; o.sig = window.hakStore.sig(); } catch (x) { o.load = "ERR " + x.message; } o.h2 = (document.querySelector("#top h2") || {}).innerText; o.dlg = document.querySelectorAll(".dlg").length; return JSON.stringify(o); }).catch((x) => "diag lỗi " + x.message);
+      await w.screenshot({ path: path.join(os.tmpdir(), "e2e-auth-fail-" + Date.now() + ".png") }).catch(() => {});
+      e.message += " | CHẨN ĐOÁN auth(setup): " + d; throw e;
+    }
     return { setup: true, code };
   }
   if (/Đăng nhập/.test(t)) {

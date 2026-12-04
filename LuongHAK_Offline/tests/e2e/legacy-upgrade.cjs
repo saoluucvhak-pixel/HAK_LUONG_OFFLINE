@@ -32,7 +32,13 @@ async function once(k) {
     console.log('[vòng ' + k + '/' + REPEAT + '] sig đầu=' + sig0 + ' sig cuối=' + sigEnd + ' Trang chủ sau ' + homeMs + ' ms; lưu: ' + saves.map((s) => s.base + '→' + s.now + (s.stale ? ' STALE' : '')).join(' | ') + '; hộp thoại: ' + JSON.stringify(dialogs));
     assert.equal(saves.filter((s) => s.stale).length, 0, 'STALE_BASE giả ở lần chạy đầu: ' + JSON.stringify(saves));
     assert.deepEqual(errors, [], 'No renderer errors after setup');
-    assert.ok(homeMs >= 0, 'Trang chủ không hiện sau 20 s; hộp thoại: ' + JSON.stringify(dialogs) + ' | màn hình: ' + (await w.locator('#main').innerText().catch(() => '?')).slice(0, 200));
+    let diag = '';
+    if (homeMs < 0) { // chẩn đoán nguyên nhân gốc của lỗi chập chờn: trạng thái auth, số tài khoản trong kho theo main, tiêu đề màn hình, ảnh chụp
+      diag = await w.evaluate(async () => { const o = {}; try { o.auth = window.hakStore.authState(); } catch (e) { o.auth = 'ERR ' + e.message; } try { const l = window.hakStore.load(); o.loadOk = !!(l && l.ok); const d = l && l.text ? JSON.parse(l.text) : {}; o.accounts = (d.nguoidung || []).length; o.keys = Object.keys(d).length; o.sig = window.hakStore.sig(); } catch (e) { o.load = 'ERR ' + e.message; } o.h2 = (document.querySelector('#top h2') || {}).innerText; o.nav = !!document.querySelector('#nav'); o.dlg = document.querySelectorAll('.dlg').length; return JSON.stringify(o); }).catch((e) => 'diag lỗi ' + e.message);
+      await w.screenshot({ path: path.join(process.env.HAK_E2E_SHOTS || os.tmpdir(), 'legacy-upgrade-fail-' + k + '.png') }).catch(() => {});
+      diag = ' | CHẨN ĐOÁN: ' + diag + ' | saves=' + JSON.stringify(saves) + ' | errors=' + JSON.stringify(errors);
+    }
+    assert.ok(homeMs >= 0, 'Trang chủ không hiện sau 20 s' + diag + '; hộp thoại: ' + JSON.stringify(dialogs) + ' | màn hình: ' + (await w.locator('#main').innerText().catch(() => '?')).slice(0, 200));
     assert.equal(await w.locator('#nav button[data-k=home]').count(), 1);
     const disk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
     assert.equal(disk.psluong[0]['Thưởng'], '500000');
