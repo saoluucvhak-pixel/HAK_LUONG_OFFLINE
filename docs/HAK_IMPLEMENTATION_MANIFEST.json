@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "35147ddd8879f78fba38522118aef426f08a8b9c",
+    "headSha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
     "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
     "targetVersion": "2.1.43"
@@ -270,7 +270,13 @@
   "evidence": {
     "baseline": [],
     "requirements": [],
-    "tests": [],
+    "tests": [
+      {
+        "sha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
+        "scope": "Local unit/integration/regression and focused Electron",
+        "status": "1774/1774 and TC-18 + RC-57 Company Admin PASS"
+      }
+    ],
     "ciRuns": [
       {
         "sha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
@@ -291,6 +297,16 @@
         "sha": "35147ddd8879f78fba38522118aef426f08a8b9c",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47075865468",
         "status": "Windows stress against artifact 15688300673; partial failure, see acceptance report"
+      },
+      {
+        "sha": "b79273da27965876a57a4d9573f5bb7d37e8effc",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47232633003",
+        "status": "Integrated 2.1.43 verify run requested; see exact run for results"
+      },
+      {
+        "sha": "a9db98e006fba3685de8ae181af416058b77267c",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894",
+        "status": "TC-18 source-run Electron Windows VHD PASS; data path product change at 3b6ab21"
       }
     ],
     "artifacts": [
@@ -339,7 +355,7 @@
     ],
     "nextAction": "Integrate verified P0 fixes into 2.1.43 QA and rerun exact-SHA acceptance."
   },
-  "notes": "The source SHA is the #822 checkpoint. Evidence for newer fixes is recorded separately. Production and publication require separate authorization.",
+  "notes": "Evidence entries bind to their own source SHAs. The earlier #822 EXE is excluded from release acceptance after the Windows failures. Production and publication require separate authorization.",
   "trackingBranch": "feat/ux01-v33-acceptance",
   "baselineCommitSha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
   "pr233ReferenceSha": "0e8d3e6cf62abcd67d89841665445db1440ca2b7",

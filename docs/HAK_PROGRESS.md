@@ -55,3 +55,7 @@
 | `LU-D02` | Giữ quyền payroll.close của ketoanluong. Giữ các quyền mở chốt và các vai trò hiện hành. | Hồi quy chốt kỳ, mở chốt và bảo toàn kỳ đã chốt. |
 | `LU-D06` | Giữ nguyên 7 vai trò và toàn bộ phạm vi quyền hiện hành. | Hồi quy ma trận quyền tại Electron Main, IPC và giao diện. |
 | `LU-D03` | Duyệt Recovery RC2 trong QA. Giữ đường khôi phục production HAK V4, khóa công khai và Product ID. HAKR1/HAKRA1 production tắt. | E2E Company Admin và Install Admin bằng khóa thử. Việc bật production cần quyết định riêng. |
+
+## Tích hợp sau checkpoint #822
+
+- **2.1.43** Checkpoint `b79273da27965876a57a4d9573f5bb7d37e8effc` giữ nguyên quyền đã duyệt và tích hợp bản sửa TC-18 cùng RC2 Company Admin. Bộ kiểm thử cục bộ đạt 1.774/1.774. Windows VHD và E2E RC2 với FSC đã có bằng chứng riêng. [CI kiểm định SHA tích hợp](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47232633003) · [Windows VHD](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894/job/144332081269) · [E2E Company Admin](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/8ecac852024c8926e777ccad9e6a947d42ba45cd)

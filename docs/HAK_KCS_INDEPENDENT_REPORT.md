@@ -85,3 +85,8 @@ Hồ sơ này ghi bằng chứng để KCS và chủ sở hữu tiếp tục ki�
 ## Quyết định chủ sở hữu ngày 03/12/2026
 
 - `LU-D02` và `LU-D06` đã được duyệt giữ nguyên. `LU-D03` được duyệt tiếp tục RC2 trong QA, giữ luồng Production HAK V4 và chưa bật HAKR1/HAKRA1 production. KCS kiểm theo các quyết định trên khi đối chiếu ma trận và E2E cuối. [Issue #234](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7381455432)
+
+## Đối chiếu KCS sau khi tích hợp Company Admin và TC-18
+
+- Checkpoint `b79273da27965876a57a4d9573f5bb7d37e8effc` đưa Company Admin RC2 QA và binding thư mục SQLite vào cùng ứng viên 2.1.43. Windows Runner chạy app nguồn đã đạt tháo và gắn lại VHD. Company Admin đạt bằng HTML FSC thật với khóa QA ở checkpoint tích hợp. [Windows VHD](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894/job/144332081269) · [CI tích hợp](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47232633003)
+- Lượt chẩn đoán EXE #822 làm rõ ca APP mở trước Setup là lỗi thật, với 23 lần ghi SQLite trùng thời gian Setup chạy và tiến trình app bị dừng. Ca Setup mở trước đã xác minh app nhận mã thoát 32 sau khi sửa cách quan sát hộp thoại. Bản giao dịch `4f3a6fe` đã dựng được EXE. Lượt GUI của SHA này dừng trước trang chọn Cài mới hoặc Cập nhật, nên rollback mới chưa có xác nhận. [APP mở trước Setup](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47127099835) · [Setup mở trước APP](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128348125) · [GUI giao dịch](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128857631)
