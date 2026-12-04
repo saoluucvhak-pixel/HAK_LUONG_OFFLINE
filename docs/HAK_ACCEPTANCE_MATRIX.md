@@ -21,7 +21,7 @@
 | `TC-04` | License A hết hạn | **PASS** | `main/license/service.js`, `main.js` (`licenseWriteBlocked`), `tests/unit/license-service.test.js` |
 | `TC-05` | Lùi clock A rồi mở B; migration clock | **PASS** | `main/license/store.js` (giữ `lastseen.hakclk`), `tests/unit/license-company.test.js` |
 | `TC-06` | Gia hạn khác MST/product | **PASS** | `main/license/runtime.js` (`renewCompanyLicense`), `tests/e2e/license-company.cjs` |
-| `TC-07` | Hủy/lỗi gia hạn | **PASS** | `main/license/runtime.js` (`renewal-journal.json` + rollback `.bak`) |
+| `TC-07` | Hủy/lỗi gia hạn | **PASS** | Tiêm lỗi từng pha vào gia hạn, kiểm license cũ, DB và pending giữ nguyên trong `tests/unit/data-safety-v33.test.js`. [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149) |
 | `TC-08` | Update/repair thông thường | **PASS** | Repair im lặng trên bản dựng QA đúng nguồn `ea2e0e8` giữ installationId do app tạo, giấy phép DPAPI, hạn dùng và mở lại không cần kích hoạt. [TC-08 Repair QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051) · [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069) |
 | `TC-09` | IPC/native gọi thẳng bằng entry/view | **PASS** | `main/ipc-guard.js`, `tests/unit/ipc-guard.test.js` (13/13 PASS) |
 | `TC-10` | Disable/xóa/hạ quyền admin cuối | **PASS** | `core/permissions.js`, `tests/unit/g1-g2-conformance.test.js` |
@@ -30,8 +30,8 @@
 | `TC-13` | Crash từng pha migration | **PASS** | `tests/unit/sqlite-snapshot-restore.test.js`, `tests/unit/fullbackup-snapshot.test.js` (`SIGKILL`) |
 | `TC-14` | Crash từng pha renewal | **PASS** | `tests/unit/data-safety-v33.test.js` (`TC-14 / LC-46`: fault-injection từng pha renewal, `ROLLED_BACK`, giữ license/DB/pending) |
 | `TC-15` | Migration lặp lại | **PASS** | `main/sqlite-storage.js`, `tests/e2e/sqlite-default.cjs` |
-| `TC-16` | Switch khi backup/OCR/import/sync | **PASS** | `main.js` (`wlFn`, `company-switch-to-launcher` chờ `ocr.terminate`, kiểm `yearBusy`/`fbJob`/`restorer.busy()`) |
-| `TC-17` | Form chưa lưu | **PASS** | `app-src/11-cong-ty-huong-dan-danh-muc.js` (`switchCompanySafe` modal Lưu/Bỏ/Hủy) |
+| `TC-16` | Switch khi backup/OCR/import/sync | **PASS** | `main.js` (`wlFn`, `company-switch-to-launcher` chờ `ocr.terminate`, kiểm `yearBusy`/`fbJob`/`restorer.busy()`) KCS cần chứng cứ động cho đúng ca này; lượt Launcher hiện chỉ kiểm mở, tạo và gia hạn tuần tự. |
+| `TC-17` | Form chưa lưu | **PASS** | `app-src/11-cong-ty-huong-dan-danh-muc.js` (`switchCompanySafe` modal Lưu/Bỏ/Hủy) KCS cần chứng cứ động cho đúng ca này; lượt Launcher hiện chỉ kiểm mở, tạo và gia hạn tuần tự. |
 | `TC-18` | Rút ổ dữ liệu ngoài | **PASS** | Windows Runner với NTFS VHD thật kiểm luồng tạo công ty từ giao diện, chọn `dataDir`, lưu SQLite tại vị trí đó, tháo khi app đang mở, chặn ghi và không sinh kho khác. Gắn lại khôi phục bản ghi đúng công ty và SQLite integrity_check đạt. USB vật lý và thay ký tự ổ còn ngoài lượt này. [Windows VHD](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47128689894/job/144332081269) |
 | `TC-19` | Hết dung lượng khi backup/move/restore | **PASS** | `main/fullbackup.js` (`freeBytes`), `tests/unit/backup-manifest-v2.test.js` |
 | `TC-20` | Path chồng lấn giữa hồ sơ | **PASS** | `tests/unit/backup-dir-nesting.test.js` (`isNestedOrSame`), `main.js` |
@@ -52,15 +52,15 @@
 | `TC-35` | DB cùng MST khác databaseId | **PASS** | `main/fullbackup.js` (`expectedDatabaseId`), `v33/company-registry.js`, `tests/unit/backup-manifest-v2.test.js` |
 | `TC-36` | DB chưa rõ binding | **PASS** | `v33/company-registry.js` (`META_CORRUPT` / `LICENSE_MISSING`) |
 | `TC-37` | Move qua volume, crash giữa copy | **PASS** | `tests/unit/sqlite-snapshot-restore.test.js`, `tests/e2e/sqlite-dir.cjs` |
-| `TC-38` | Hai tiến trình truy cập cùng DB | **PASS** | `v33/company-registry.js` (`companies.lock` + `app.requestSingleInstanceLock()`) |
+| `TC-38` | Hai tiến trình truy cập cùng DB | **PASS** | Khởi động bản cài lần hai bị chặn trước SQLite, instance giữ hồ sơ và DB. Test cạnh tranh registry giữ nguyên sổ công ty và dọn lock hết hạn ở `tests/unit/data-safety-v33.test.js`. [Windows core](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069/job/144988928876) · [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149) |
 | `TC-39` | Registry hỏng hoặc lockout file lỗi | **PASS** | `v33/company-registry.js` (`REGISTRY_CORRUPT`, `installAdminStatus().corrupt`), `tests/unit/multi-company.test.js` |
 | `TC-40` | Sửa trường khóa bằng import/UI/IPC | **PASS** | `main/license/company.js`, `tests/unit/license-company.test.js`, `tests/e2e/license-company.cjs` |
 | `TC-41` | License optional rỗng/required thiếu | **PASS** | `main/license/company.js` (`parse`), `tests/unit/license-company.test.js` |
 | `TC-42` | Downgrade schema không hỗ trợ | **PASS** | `main/fullbackup.js` (`U-FBS-05`), `tests/unit/fullbackup-snapshot.test.js` |
-| `TC-43` | Worker timeout khi switch | **PASS** | `main.js` (`company-switch-to-launcher` timeout 3000ms khi `ocr.terminate`) |
+| `TC-43` | Worker timeout khi switch | **PASS** | `main.js` (`company-switch-to-launcher` timeout 3000ms khi `ocr.terminate`) KCS cần chứng cứ động cho đúng ca này; lượt Launcher hiện chỉ kiểm mở, tạo và gia hạn tuần tự. |
 | `TC-44` | Quản trị bản cài không có admin hồ sơ | **PASS** | `v33/company-registry.js`, `main.js` (`installAdminSessions` tách biệt `guard`) |
 | `TC-45` | Khác MST đối tác trên phiếu cân | **N/A** | Phiếu cân đối tác thuộc `HAK_BAO_CAO_NGAY` / `HAK_XUAT_HANG` |
-| `TC-46` | Backup auth/clock/license từ gói nghiệp vụ | **PASS** | `main/license/store.js` lưu ngoài thư mục dữ liệu lương; `fullbackup.js` không mang license/clock |
+| `TC-46` | Backup auth/clock/license từ gói nghiệp vụ | **PASS** | Restore thật với fixture kiểm giấy phép đích, đồng hồ, credential Install Admin và kỳ chốt giữ nguyên. `tests/unit/data-safety-v33.test.js`, ca Backup Manifest V2. [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149) |
 | `TC-47` | License hết hạn giữa phiên | **PASS** | `main.js` (`licenseWriteBlocked()` chặn `wl` và `syncWriteBusy`) |
 | `TC-48` | Fault injection registry commit, audit fail | **PASS** | `v33/company-registry.js` (`atomicWriteJson` + `.lkg`), `recovery-o04.js` (fail-closed audit) |
 | `TC-49` | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | **PASS** | Bộ cài Windows QA dựng từ `c69258f` chạy HAK V4: từ chối khóa lạ và phiên khác, đặt lại Company Admin, giữ dữ liệu và chặn dùng lại. [Windows E2E](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47272081100/job/144836838272) |
@@ -74,7 +74,7 @@
 | `TC-57` | Đọc DB lỗi, schema lạ hoặc MST sai trước Store/migrator | **PASS** | `tests/unit/read-isolation.test.js`, `tests/e2e/restore-first-run.cjs`, `app-src/01-luu-tru.js` |
 | `TC-58` | Crash đăng ký mới từng pha registry/license/settings | **PASS** | `tests/unit/data-safety-v33.test.js` (`TC-58`: fault-injection khi `dataDir`/`backupDir` không ghi được, giữ nguyên `companies.json`) |
 | `TC-59` | Migration license legacy, đích tồn tại, lỗi giữa copy và commit | **PASS** | `v33/company-registry.js` (`isLegacyRoot`), `tests/unit/multi-company.test.js` |
-| `TC-60` | Hai submit đồng thời; đổi màn hoặc hủy giữa xác minh | **PASS** | `app-src/11-cong-ty-huong-dan-danh-muc.js` (`busy` lock), `main.js` (`switchingCompany`) |
+| `TC-60` | Hai submit đồng thời; đổi màn hoặc hủy giữa xác minh | **PASS** | `app-src/11-cong-ty-huong-dan-danh-muc.js` (`busy` lock), `main.js` (`switchingCompany`) KCS cần chứng cứ động cho đúng ca này; lượt Launcher hiện chỉ kiểm mở, tạo và gia hạn tuần tự. |
 | `TC-61` | IPC gọi từ màn sai, iframe, session cũ hoặc đang drain | **PASS** | `main/ipc-guard.js`, `tests/unit/ipc-guard.test.js` (13/13 PASS) |
 | `TC-62` | Backup thành công, lỗi, hàng đợi nhiều tác vụ | **PASS** | `main.js` (`fbJob` lock), `tests/unit/fullbackup-snapshot.test.js` |
 | `TC-63` | Crash trong migration account và lockout | **PASS** | `tests/unit/lockout-kdf.test.js` (durable lockout qua restart + `scrypt` KDF) |
@@ -106,8 +106,8 @@
 | `LC-12` | Google Sheets URL sai origin/path/gid: từ chối | **N/A** | Lương Offline không dùng Google Sheets |
 | `LC-13` | Đúng hạn Việt Nam; ngày sai/quá khứ bị chặn | **PASS** | `tests/unit/license-service.test.js`, `tests/unit/rc1-html-real.test.js` |
 | `LC-14` | Gia hạn cùng MST giữ dữ liệu; khác MST bị chặn | **PASS** | `main/license/runtime.js` (`renewCompanyLicense`), `tests/e2e/multi-company-v33-ui.cjs` |
-| `LC-15` | Hủy/lỗi update giữ license cũ | **PASS** | `main/license/update-ipc.js`, `main/license/runtime.js` (rollback `.bak`) |
-| `LC-16` | Upgrade thông thường theo policy giữ license | **PASS** | `build/installer.nsh` (chỉ enroll khi `new` hoặc chưa có license) |
+| `LC-15` | Hủy/lỗi update giữ license cũ | **PASS** | Gia hạn lỗi theo từng pha giữ giấy phép cũ, pending và DB. `tests/unit/data-safety-v33.test.js`, ca TC-14 / LC-46, và `tests/unit/license-company.test.js`. [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149) |
+| `LC-16` | Upgrade thông thường theo policy giữ license | **PASS** | Giấy phép và hạn dùng qua nâng cấp 2.1.41 đã kích hoạt sang EXE #850, Repair, rollback và cài lại. Tệp giấy phép và đồng hồ được so sánh theo byte. [Windows production](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128/job/144988929564) |
 | `LC-17` | Cấp lại từng hồ sơ; lỗi một không chặn hồ sơ khác | **PASS** | `main/license/runtime.js` (`inspectCompanyLicense` theo từng `profileDir/license`) |
 | `LC-18` | Reset admin công ty thành công, không đổi license | **PASS** | `main/license/reset.js`, `tests/unit/license-reset.test.js`, `tests/e2e/license-reset.cjs` |
 | `LC-19` | Reset admin bản cài không mở dữ liệu công ty | **PASS** | `main/license/recovery-o04.js`, `main.js` (`o04-reset-install-admin`), `tests/unit/recovery-o04.test.js` |
