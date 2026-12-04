@@ -355,3 +355,7 @@ Nhận xét: "Dựng DS lương" tăng theo bình phương (PERF-01) — xử l�
 - Harness branch `claude/lucid-johnson-cbg4sg`: nonempty attendance, production, bonus, advance and closed September payroll baseline. Closed payroll schema cross-checked against `tests/unit/sqlite-commit-points.test.js`; snapshot rows are JSON strings. Strict comparisons remain in place through upgrade, repair and rollback.
 - These changes are NOT executed production evidence. Meal records and successful authorized password reset before/after upgrade remain open. Do not substitute QA recovery for production evidence or enable HAKR1 production.
 - CI #854: seven groups passed. GUI #42 passed on candidate ae46332. Final candidate installer evidence and SHA256 must be verified independently before G4/G5 closure.
+
+
+### Independent artifact verification — CI 855
+Downloaded artifact 15837563155 and independently hashed ZIP (142409798 bytes) and decompressed TinhLuongHAK-V10.4-Setup-2.1.43.exe (142409800 bytes). ZIP SHA256 `60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6`; EXE SHA256 `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282`. Both match CI metadata/log. CI 855 seven groups PASS, GUI 42 PASS; TC-56/RC-59 remain partial. No release authorization.
