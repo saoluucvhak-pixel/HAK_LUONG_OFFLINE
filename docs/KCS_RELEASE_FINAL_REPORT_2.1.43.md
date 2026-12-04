@@ -36,3 +36,9 @@ Harness Windows và QA main ở `915d02c880c49bc5e96cd29d5745f355459f9aba`. Các
 ### Bản sửa TC-68 và TC-47 đang kiểm
 
 PR #238 tại commit 0fc72f460eabb35150646753b2f3b953354895fb đã bổ sung giới hạn journal và giữ staging khi từ chối. Báo cáo cục bộ đạt 1.792/1.792 và Electron SQLite restore 23/23. Bước kiểm nhật ký Windows đã đạt. CI và phần giao diện Setup tiếp tục chạy trên nhánh sửa. TC-47 còn cần bằng chứng luồng ghi qua thời điểm giấy phép hết hạn. Trạng thái main 30d0e8f vẫn là FAIL TC-68 cho tới khi có bản tích hợp được duyệt và kiểm theo đúng SHA. [PR #238](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/238) · [CI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47362457447) · [GUI/journal](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47362522819)
+
+### Kiểm tra sau rà soát PR #238
+
+- Head `0a8c6ec1460c77a663830edac5330bc7098eb1ef` tách khóa ghi vì journal hỏng khỏi trạng thái đang Restore và kiểm metadata Windows trước mọi bước rollback. Electron đạt 25/25 trên đúng mã, gồm chặn lưu toàn phần và delta khi journal hỏng, giữ nguyên dữ liệu, journal và staging. [PR #238](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/238)
+- Bước kiểm journal Windows đạt trên đúng head. Ca bổ sung kiểm bị từ chối trước khi sửa chương trình, registry hoặc staging, sau đó thử quy trình phục hồi hợp lệ. GUI và full CI vẫn chạy tại thời điểm cập nhật. [Windows journal và GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47364095441) · [CI PR](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47364110368)
+- KCS xác nhận trên nguồn `0fc72f4` phiên Electron có giấy phép QA bị từ chối lưu toàn phần, delta và sao lưu ngay khi hết hạn. Bản ghi và kỳ đã chốt giữ nguyên, SQLite toàn vẹn. Đây là bằng chứng cho bản sửa TC-47 trong PR; ma trận main chưa đổi trước khi tích hợp.
