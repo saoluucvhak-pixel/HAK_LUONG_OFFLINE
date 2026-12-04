@@ -69,81 +69,95 @@ function Click($c) {   # BM_CLICK; nếu màn hình không đổi sau vài lần
   }
 }
 function Marker { $f = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\install-pending'; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } else { $null } }
+function Installed-AppProcesses([string]$installDirectory) {
+  $prefix = $installDirectory.TrimEnd('\') + '\'
+  Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+  }
+}
 function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
   $marker = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\install-pending'
   Remove-Item $marker -Force -ErrorAction SilentlyContinue
   Write-Host "=== $label ==="
   $p = Start-Process -FilePath $Setup -ArgumentList "/D=$dir" -PassThru
   $sawPage = $false; $seen = 0; $tick = 0; $deadline = (Get-Date).AddMinutes(3); $enrolled = $false; $sawNotActivated = $false; $step = 0; $markerValue = $null
-  while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
-    Start-Sleep -Milliseconds 1500
-    $p.Refresh(); $tick++
-    if ($tick % 7 -eq 0) {
-      $wins = foreach ($t in [W]::Top()) { if ([W]::IsWindowVisible($t)) { $tp = [W]::Pid($t); $tt = [W]::Text($t); if ($tt) { "$tp[$([W]::Cls($t))]'$tt'" } } }
-      Write-Host "[nhịp $tick] Setup pid=$($p.Id) thoát=$($p.HasExited) dấu='$(Marker)' cửa sổ: $($wins -join ' | ')"
-    }
-    # Đang cài xong, Setup chờ cửa sổ kích hoạt của app: dấu đã có thì đọc, chụp ảnh rồi tắt app để Setup đi tiếp.
-    $m = Marker
-    if ($m -and -not $enrolled) {
-      $markerValue = $m
-      for ($i = 0; $i -lt 45 -and -not $enrolled; $i++) {
-        Start-Sleep -Milliseconds 1000
-        # Mọi tiến trình chạy từ thư mục cài, và các cửa sổ hiện của chúng (tên cửa sổ có thể nằm ở tiến trình con).
-        $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) })
-        $ids = $procs | ForEach-Object { [uint32]$_.Id }
-        $wins = @(foreach ($t in [W]::Top()) { if ($ids -contains [W]::Pid($t) -and [W]::IsWindowVisible($t)) { [pscustomobject]@{ Pid = [W]::Pid($t); Cls = [W]::Cls($t); Title = [W]::Text($t) } } })
-        if ($i % 5 -eq 0) { Write-Host "[chờ kích hoạt $i] tiến trình app: $(($procs | ForEach-Object { "$($_.Id)/$($_.ProcessName)" }) -join ', '); cửa sổ: $(($wins | ForEach-Object { "$($_.Pid)[$($_.Cls)]'$($_.Title)'" }) -join ' | ')" }
-        if ($wins.Count -gt 0) {
-          Start-Sleep -Seconds 4; Shot "$label-activation-window"
-          $titles = ($wins | ForEach-Object { $_.Title }) -join ' | '
-          Write-Host "Cửa sổ kích hoạt của app: $titles"
-          if ($titles -notmatch 'HAK') { throw "${label}: cửa sổ kích hoạt không mang tên app (có: $titles)" }
-          $enrolled = $true; $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-        }
+  try {
+    while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+      Start-Sleep -Milliseconds 1500
+      $p.Refresh(); $tick++
+      if ($tick % 7 -eq 0) {
+        $wins = foreach ($t in [W]::Top()) { if ([W]::IsWindowVisible($t)) { $tp = [W]::Pid($t); $tt = [W]::Text($t); if ($tt) { "$tp[$([W]::Cls($t))]'$tt'" } } }
+        Write-Host "[nhịp $tick] Setup pid=$($p.Id) thoát=$($p.HasExited) dấu='$(Marker)' cửa sổ: $($wins -join ' | ')"
       }
-      if (-not $enrolled) { Shot "$label-no-activation-window"; throw "${label}: Setup không mở cửa sổ kích hoạt của app" }
-      Start-Sleep -Seconds 2; continue
+      # Đang cài xong, Setup chờ cửa sổ kích hoạt của app: dấu đã có thì đọc, chụp ảnh rồi tắt app để Setup đi tiếp.
+      $m = Marker
+      if ($m -and -not $enrolled) {
+        $markerValue = $m
+        for ($i = 0; $i -lt 45 -and -not $enrolled; $i++) {
+          Start-Sleep -Milliseconds 1000
+          # Mọi tiến trình chạy từ thư mục cài, và các cửa sổ hiện của chúng (tên cửa sổ có thể nằm ở tiến trình con).
+          $procs = @(Installed-AppProcesses $dir)
+          $ids = $procs | ForEach-Object { [uint32]$_.Id }
+          $wins = @(foreach ($t in [W]::Top()) { if ($ids -contains [W]::Pid($t) -and [W]::IsWindowVisible($t)) { [pscustomobject]@{ Pid = [W]::Pid($t); Cls = [W]::Cls($t); Title = [W]::Text($t) } } })
+          if ($i % 5 -eq 0) { Write-Host "[chờ kích hoạt $i] tiến trình app: $(($procs | ForEach-Object { "$($_.Id)/$($_.ProcessName)" }) -join ', '); cửa sổ: $(($wins | ForEach-Object { "$($_.Pid)[$($_.Cls)]'$($_.Title)'" }) -join ' | ')" }
+          $activationWindows = @($wins | Where-Object { $_.Title -match 'HAK' })
+          if ($activationWindows.Count -gt 0) {
+            Shot "$label-activation-window"
+            $titles = ($activationWindows | ForEach-Object { $_.Title }) -join ' | '
+            Write-Host "Cửa sổ kích hoạt của app: $titles"
+            $enrolled = $true; $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+        }
+        if (-not $enrolled) { Shot "$label-no-activation-window"; throw "${label}: Setup không mở cửa sổ kích hoạt của app" }
+        Start-Sleep -Seconds 2; continue
+      }
+      $cs = Controls $p.Id
+      if (-not $cs) { Write-Host "(không thấy cửa sổ Setup nào; tiến trình còn chạy: $(-not $p.HasExited))"; continue }
+      $step++; Dump $p.Id "$label-step$step"
+      $radioNew = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -like 'Cài mới*' } | Select-Object -First 1
+      $radioUpd = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -like 'Cập nhật*' } | Select-Object -First 1
+      if ($radioNew -and $radioUpd -and -not $sawPage) {
+        $sawPage = $true
+        $newOn = [W]::Send($radioNew.H, $BM_GETCHECK) -eq 1; $updOn = [W]::Send($radioUpd.H, $BM_GETCHECK) -eq 1
+        Write-Host "Trang chọn cách cài: Cài mới=$newOn, Cập nhật=$updOn (mong đợi mặc định: $expectDefault)"
+        if ($expectDefault -eq 'new' -and -not ($newOn -and -not $updOn)) { Shot "$label-wrong-default"; throw "${label}: mặc định phải là Cài mới" }
+        if ($expectDefault -eq 'update' -and -not ($updOn -and -not $newOn)) { Shot "$label-wrong-default"; throw "${label}: mặc định phải là Cập nhật" }
+        Shot "$label-mode-page-default"
+        if ($choose -eq 'new') { Click $radioNew } elseif ($choose -eq 'update') { Click $radioUpd }
+        Start-Sleep -Milliseconds 500
+        if ($choose) { Shot "$label-mode-page-chosen-$choose" }
+      }
+      # Hộp thoại "Chưa kích hoạt giấy phép HAK..." của Setup (nút OK có Id 2): đúng hành vi khi người cài hủy kích hoạt.
+      $okBtn = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -eq 'OK' -and $_.On } | Select-Object -First 1
+      if ($okBtn) {
+        if ($cs | Where-Object { $_.Cls -eq 'Static' -and $_.Text -like 'Chưa kích hoạt giấy phép HAK*' }) { $sawNotActivated = $true; Write-Host "Setup báo: Chưa kích hoạt giấy phép HAK (đúng khi hủy kích hoạt)"; Shot "${label}-setup-not-activated-message" }
+        Click $okBtn; continue
+      }
+      $next = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Id -eq 1 -and $_.On } | Select-Object -First 1
+      if (-not $next) { continue }
+      if ($next.Text -match 'Finish|Hoàn|Close|Đóng') {
+        # Trang cuối: bỏ chọn "Chạy sau khi cài" rồi đóng.
+        foreach ($c in ($cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -match 'Run|Chạy|Launch' })) { if ([W]::Send($c.H, $BM_GETCHECK) -eq 1) { Click $c } }
+        Shot "$label-finish-page"
+      }
+      if ($next.Text -match '^&?Install|Cài đặt') { Shot "$label-before-install" }
+      Click $next
     }
-    $cs = Controls $p.Id
-    if (-not $cs) { Write-Host "(không thấy cửa sổ Setup nào; tiến trình còn chạy: $(-not $p.HasExited))"; continue }
-    $step++; Dump $p.Id "$label-step$step"
-    $radioNew = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -like 'Cài mới*' } | Select-Object -First 1
-    $radioUpd = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -like 'Cập nhật*' } | Select-Object -First 1
-    if ($radioNew -and $radioUpd -and -not $sawPage) {
-      $sawPage = $true
-      $newOn = [W]::Send($radioNew.H, $BM_GETCHECK) -eq 1; $updOn = [W]::Send($radioUpd.H, $BM_GETCHECK) -eq 1
-      Write-Host "Trang chọn cách cài: Cài mới=$newOn, Cập nhật=$updOn (mong đợi mặc định: $expectDefault)"
-      if ($expectDefault -eq 'new' -and -not ($newOn -and -not $updOn)) { Shot "$label-wrong-default"; throw "${label}: mặc định phải là Cài mới" }
-      if ($expectDefault -eq 'update' -and -not ($updOn -and -not $newOn)) { Shot "$label-wrong-default"; throw "${label}: mặc định phải là Cập nhật" }
-      Shot "$label-mode-page-default"
-      if ($choose -eq 'new') { Click $radioNew } elseif ($choose -eq 'update') { Click $radioUpd }
-      Start-Sleep -Milliseconds 500
-      if ($choose) { Shot "$label-mode-page-chosen-$choose" }
+    if (-not $p.HasExited) { Shot "$label-timeout"; Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host "tiến trình có cửa sổ: $($_.Id) $($_.ProcessName) '$($_.MainWindowTitle)'" }; Get-Process | Where-Object { $_.ProcessName -match 'Setup|Tinh' } | ForEach-Object { Write-Host "liên quan: $($_.Id) $($_.ProcessName)" }; throw "${label}: Setup không kết thúc trong 3 phút" }
+    if (-not $sawPage) { throw "${label}: không thấy trang chọn Cài mới / Cập nhật" }
+    if (-not $enrolled) { throw "${label}: không thấy bước kích hoạt khi cài" }
+    if (-not $sawNotActivated) { throw "${label}: Setup không báo 'Chưa kích hoạt' sau khi hủy kích hoạt" }
+    Write-Host "Dấu install-pending = '$markerValue'"
+    $want = if ($choose) { $choose } else { $expectDefault }
+    if ($markerValue -ne $want) { throw "${label}: dấu install-pending là '$markerValue', mong đợi '$want'" }
+    Write-Host "ĐẠT: $label (Setup thoát mã $($p.ExitCode))"
+  } finally {
+    if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(5000) }
+    foreach ($proc in (Installed-AppProcesses $dir)) {
+      $proc | Stop-Process -Force -ErrorAction SilentlyContinue
+      [void]$proc.WaitForExit(5000)
     }
-    # Hộp thoại "Chưa kích hoạt giấy phép HAK..." của Setup (nút OK có Id 2): đúng hành vi khi người cài hủy kích hoạt.
-    $okBtn = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -eq 'OK' -and $_.On } | Select-Object -First 1
-    if ($okBtn) {
-      if ($cs | Where-Object { $_.Cls -eq 'Static' -and $_.Text -like 'Chưa kích hoạt giấy phép HAK*' }) { $sawNotActivated = $true; Write-Host "Setup báo: Chưa kích hoạt giấy phép HAK (đúng khi hủy kích hoạt)"; Shot "${label}-setup-not-activated-message" }
-      Click $okBtn; continue
-    }
-    $next = $cs | Where-Object { $_.Cls -eq 'Button' -and $_.Id -eq 1 -and $_.On } | Select-Object -First 1
-    if (-not $next) { continue }
-    if ($next.Text -match 'Finish|Hoàn|Close|Đóng') {
-      # Trang cuối: bỏ chọn "Chạy sau khi cài" rồi đóng.
-      foreach ($c in ($cs | Where-Object { $_.Cls -eq 'Button' -and $_.Text -match 'Run|Chạy|Launch' })) { if ([W]::Send($c.H, $BM_GETCHECK) -eq 1) { Click $c } }
-      Shot "$label-finish-page"
-    }
-    if ($next.Text -match '^&?Install|Cài đặt') { Shot "$label-before-install" }
-    Click $next
   }
-  if (-not $p.HasExited) { Shot "$label-timeout"; Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host "tiến trình có cửa sổ: $($_.Id) $($_.ProcessName) '$($_.MainWindowTitle)'" }; Get-Process | Where-Object { $_.ProcessName -match 'Setup|Tinh' } | ForEach-Object { Write-Host "liên quan: $($_.Id) $($_.ProcessName)" }; $p.Kill(); throw "${label}: Setup không kết thúc trong 3 phút" }
-  if (-not $sawPage) { throw "${label}: không thấy trang chọn Cài mới / Cập nhật" }
-  if (-not $enrolled) { throw "${label}: không thấy bước kích hoạt khi cài" }
-  if (-not $sawNotActivated) { throw "${label}: Setup không báo 'Chưa kích hoạt' sau khi hủy kích hoạt" }
-  Write-Host "Dấu install-pending = '$markerValue'"
-  $want = if ($choose) { $choose } else { $expectDefault }
-  if ($markerValue -ne $want) { throw "${label}: dấu install-pending là '$markerValue', mong đợi '$want'" }
-  Write-Host "ĐẠT: $label (Setup thoát mã $($p.ExitCode))"
 }
 if ($FunctionsOnly) { return }
 # Thư mục cài có đúng tên sản phẩm như mặc định thật (%LOCALAPPDATA%\Programs\Tinh Luong HAK); nếu không, electron-builder tự thêm tên sản phẩm sau trang chọn thư mục.

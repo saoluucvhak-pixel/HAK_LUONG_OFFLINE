@@ -4,6 +4,7 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$CandidateVersion,
   [switch]$VerifyLaunchBlocked,
   [switch]$Transactional,
+  [Parameter(Mandatory)][ValidateSet('core', 'gui')][string]$Suite,
   [Parameter(Mandatory)][string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
@@ -131,8 +132,12 @@ function Setup-Journal {
 
 function Silent-Setup([string]$file) {
   $p = Start-Process -FilePath $file -ArgumentList "/S /D=$installDir" -PassThru
-  if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Silent Setup timeout' }
-  return $p.ExitCode
+  try {
+    Check ($p.WaitForExit(240000)) 'Silent Setup timeout'
+    return $p.ExitCode
+  } finally {
+    if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(5000) }
+  }
 }
 
 function Await-SetupMarker($p) {
@@ -334,7 +339,7 @@ Case 'TC-64-Duplicate-launch-on-stable-baseline' {
 
 Case 'TC-30-Cancel-GUI-before-install' { Probe-Abort 'cancel' }
 
-Case 'TC-66-LU-24-Real-stable-to-candidate-GUI' {
+Case "TC-66-LU-24-Real-stable-to-candidate-$Suite" {
   $writerScript = Join-Path $PSScriptRoot 'setup-wal-813.cjs'
   $ready = Join-Path $root 'wal-size'
   $resume = Join-Path $root 'wal-close'
@@ -348,7 +353,12 @@ Case 'TC-66-LU-24-Real-stable-to-candidate-GUI' {
     $bytes = Get-Content -LiteralPath $ready -Raw
     $before = Hash $database
     $beforeWal = Hash "$database-wal"
-    Run-Setup 'TC-66-production-2138-to-candidate' $installDir '' 'update' | Out-Host
+    if ($Suite -eq 'gui') {
+      Run-Setup 'TC-66-production-2138-to-candidate' $installDir '' 'update' | Out-Host
+    } else {
+      $code = Silent-Setup $Candidate
+      Check ($code -eq 0) "Silent production-predecessor upgrade failed (exit $code)"
+    }
     Check ((InstalledVersion) -match $candidateVersionPattern) "Upgrade did not install candidate $CandidateVersion"
     Check ((Hash $database) -eq $before -and (Hash "$database-wal") -eq $beforeWal) 'Upgrade changed the staged SQLite or WAL before activation'
     node $writerScript inspect $database | Out-Host
@@ -360,14 +370,78 @@ Case 'TC-66-LU-24-Real-stable-to-candidate-GUI' {
   }
 }
 
+if ($results.Where({ $_.result -eq 'FAIL' }).Count) { exit 1 }
+
+if ($Suite -eq 'gui') {
+  Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
+    $before = Hash $database
+    $guiBaseline = Setup-Registration
+    Set-Content -LiteralPath (Join-Path $OutDir 'gui-uninstall-registration-baseline.json') -Value $guiBaseline -Encoding utf8
+    Require-InstalledRegistration $guiBaseline
+    $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
+    Check ($null -ne $uninstaller) 'Installed GUI uninstaller is absent'
+    # Use the runner's installed NSIS executable without its temporary self-copy so
+    # the Win32 GUI probe can follow the same PID through the uninstall wizard.
+    $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList "_?=$installDir" -PassThru
+    $sawRemove = $false
+    $deadline = (Get-Date).AddMinutes(2)
+    try {
+      while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+        $button = Controls $p.Id | Where-Object {
+          $_.Cls -eq 'Button' -and $_.On -and $_.Id -eq 1
+        } | Select-Object -First 1
+        if ($button) {
+          if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove)' -and -not $sawRemove) {
+            $sawRemove = $true
+            Dump $p.Id 'TC-30-gui-uninstall-controls'
+            Shot 'TC-30-gui-uninstall-confirm'
+          }
+          if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove|Next|Tiếp|Finish|Hoàn|Close|Đóng)') {
+            Click $button
+          }
+        }
+        Start-Sleep -Milliseconds 500
+      }
+      if (-not $p.HasExited) {
+        Dump $p.Id 'TC-30-gui-uninstall-timeout-controls'
+        Shot 'TC-30-gui-uninstall-timeout'
+      }
+      Check ($p.HasExited -and $p.ExitCode -eq 0 -and $sawRemove) 'GUI removal did not complete through the visible Uninstall button'
+    } finally {
+      if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(3000) }
+    }
+    Check (-not (Test-Path -LiteralPath $appExe)) 'GUI removal left the application executable'
+    $removed = Setup-Registration | ConvertFrom-Json
+    Check ($removed.registry.Count -eq 0) 'GUI removal left an uninstall registration'
+    Check ($removed.shortcuts.Count -eq 0) 'GUI removal left a shortcut to the removed application'
+    Check ((Hash $database) -eq $before) 'GUI removal changed SQLite'
+    # A direct _?= probe can leave the executable that Windows was running.
+    Remove-Item -LiteralPath $uninstaller.FullName -Force -ErrorAction SilentlyContinue
+    Run-Setup 'TC-30-gui-reinstall-after-removal' $installDir '' 'new' | Out-Host
+    Check ((InstalledVersion) -match $candidateVersionPattern) "GUI reinstall did not restore candidate $CandidateVersion"
+    $reinstalled = Setup-Registration
+    Set-Content -LiteralPath (Join-Path $OutDir 'gui-reinstalled-registration.json') -Value $reinstalled -Encoding utf8
+    Require-InstalledRegistration $reinstalled
+    Check ((Hash $database) -eq $before) 'GUI reinstall changed SQLite before production activation'
+    'Used the visible Uninstall button and fresh-install wizard; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
+  }
+  if ($results.Where({ $_.result -eq 'FAIL' }).Count) { exit 1 }
+  exit 0
+}
+
 Case 'Repair-same-version-reinstall-application-file' {
   $before = Hash $database
   $expected = Hash $asar
-  Move-Item -LiteralPath $asar -Destination (Join-Path $root 'app.asar.original')
-  $code = Silent-Setup $Candidate
-  Check ($code -eq 0 -and (Hash $asar) -eq $expected) "Reinstall failed to restore package (exit $code)"
-  Check ((Hash $database) -eq $before) 'Same-version reinstall changed staged SQLite'
-  'Silent same-version reinstall restored app.asar; SQLite unchanged'
+  $backup = Join-Path $root 'app.asar.original'
+  Move-Item -LiteralPath $asar -Destination $backup
+  try {
+    $code = Silent-Setup $Candidate
+    Check ($code -eq 0 -and (Hash $asar) -eq $expected) "Reinstall failed to restore package (exit $code)"
+    Check ((Hash $database) -eq $before) 'Same-version reinstall changed staged SQLite'
+    'Silent same-version reinstall restored app.asar; SQLite unchanged'
+  } finally {
+    if (-not (Test-Path -LiteralPath $asar)) { Move-Item -LiteralPath $backup -Destination $asar }
+  }
 }
 
 Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
@@ -375,65 +449,16 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
   $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
   Check ($null -ne $uninstaller) 'Uninstaller absent'
   $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/S _?=$installDir" -PassThru
-  Check ($p.WaitForExit(120000) -and $p.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $appExe)) 'Silent uninstall failed'
+  try {
+    Check ($p.WaitForExit(120000) -and $p.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $appExe)) 'Silent uninstall failed'
+  } finally {
+    if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(5000) }
+  }
   Check ((Hash $database) -eq $before) 'Uninstall changed staged SQLite'
   $code = Silent-Setup $Candidate
   Check ($code -eq 0 -and (InstalledVersion) -match $candidateVersionPattern) "Reinstall failed (exit $code)"
   Check ((Hash $database) -eq $before) 'Reinstall changed staged SQLite'
   'Pinned candidate uninstalled and reinstalled; SQLite unchanged'
-}
-
-Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
-  $before = Hash $database
-  $guiBaseline = Setup-Registration
-  Set-Content -LiteralPath (Join-Path $OutDir 'gui-uninstall-registration-baseline.json') -Value $guiBaseline -Encoding utf8
-  Require-InstalledRegistration $guiBaseline
-  $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
-  Check ($null -ne $uninstaller) 'Installed GUI uninstaller is absent'
-  # Use the runner's installed NSIS executable without its temporary self-copy so
-  # the Win32 GUI probe can follow the same PID through the uninstall wizard.
-  $p = Start-Process -FilePath $uninstaller.FullName -ArgumentList "_?=$installDir" -PassThru
-  $sawRemove = $false
-  $deadline = (Get-Date).AddMinutes(2)
-  try {
-    while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
-      $button = Controls $p.Id | Where-Object {
-        $_.Cls -eq 'Button' -and $_.On -and $_.Id -eq 1
-      } | Select-Object -First 1
-      if ($button) {
-        if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove)' -and -not $sawRemove) {
-          $sawRemove = $true
-          Dump $p.Id 'TC-30-gui-uninstall-controls'
-          Shot 'TC-30-gui-uninstall-confirm'
-        }
-        if ($button.Text -match '^&?(Uninstall|Gỡ|Xóa|Remove|Next|Tiếp|Finish|Hoàn|Close|Đóng)') {
-          Click $button
-        }
-      }
-      Start-Sleep -Milliseconds 500
-    }
-    if (-not $p.HasExited) {
-      Dump $p.Id 'TC-30-gui-uninstall-timeout-controls'
-      Shot 'TC-30-gui-uninstall-timeout'
-    }
-    Check ($p.HasExited -and $p.ExitCode -eq 0 -and $sawRemove) 'GUI removal did not complete through the visible Uninstall button'
-  } finally {
-    if (-not $p.HasExited) { $p.Kill($true); [void]$p.WaitForExit(3000) }
-  }
-  Check (-not (Test-Path -LiteralPath $appExe)) 'GUI removal left the application executable'
-  $removed = Setup-Registration | ConvertFrom-Json
-  Check ($removed.registry.Count -eq 0) 'GUI removal left an uninstall registration'
-  Check ($removed.shortcuts.Count -eq 0) 'GUI removal left a shortcut to the removed application'
-  Check ((Hash $database) -eq $before) 'GUI removal changed SQLite'
-  # A direct _?= probe can leave the executable that Windows was running.
-  Remove-Item -LiteralPath $uninstaller.FullName -Force -ErrorAction SilentlyContinue
-  Run-Setup 'TC-30-gui-reinstall-after-removal' $installDir '' 'new' | Out-Host
-  Check ((InstalledVersion) -match $candidateVersionPattern) "GUI reinstall did not restore candidate $CandidateVersion"
-  $reinstalled = Setup-Registration
-  Set-Content -LiteralPath (Join-Path $OutDir 'gui-reinstalled-registration.json') -Value $reinstalled -Encoding utf8
-  Require-InstalledRegistration $reinstalled
-  Check ((Hash $database) -eq $before) 'GUI reinstall changed SQLite before production activation'
-  'Used the visible Uninstall button and fresh-install wizard; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
 }
 
 if ($VerifyLaunchBlocked) {
