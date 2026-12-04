@@ -1,0 +1,43 @@
+name: QA LC-40 independent rerun on Windows Chrome and Edge (License Center RC2 QA)
+on:
+  push:
+    branches: [claude/lucid-johnson-cbg4sg]
+    paths: ['.github/workflows/qa-lc40-windows-browsers.yml']
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Chrome, Edge]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Fetch the FSC test and RC2 QA HTML at the FSC commit under review (public repository)
+        shell: pwsh
+        run: |
+          $sha = 'b229c15972eaca054e0062817f3393b40e2ff693'
+          New-Item -ItemType Directory -Path fsc/10_LICENSE_CENTER -Force | Out-Null
+          foreach ($f in 'license-ledger-e2e.cjs','HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html') {
+            Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/saoluucvhak-pixel/hak_app_fsc/$sha/10_LICENSE_CENTER/$f" -OutFile "fsc/10_LICENSE_CENTER/$f"
+          }
+          Get-FileHash fsc/10_LICENSE_CENTER/* -Algorithm SHA256 | Format-Table Hash, Path -AutoSize
+      - name: Install test dependency
+        run: npm install --prefix "$env:RUNNER_TEMP/hak-qa" --no-audit --no-fund --ignore-scripts playwright@1.64.1
+      - name: Run the License Center E2E in the installed Windows browser
+        shell: pwsh
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          $paths = if ($env:BROWSER -eq 'Chrome') { @('C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe') } else { @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', 'C:\Program Files\Microsoft\Edge\Application\msedge.exe') }
+          $env:CHROMIUM_BINARY = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $env:CHROMIUM_BINARY) { throw "Installed $env:BROWSER binary not found" }
+          (Get-Item -LiteralPath $env:CHROMIUM_BINARY).VersionInfo | Select-Object ProductName, ProductVersion
+          $env:PLAYWRIGHT_MODULE = "$env:RUNNER_TEMP/hak-qa/node_modules/playwright"
+          node fsc/10_LICENSE_CENTER/license-ledger-e2e.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
