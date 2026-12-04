@@ -4,6 +4,7 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## [Unreleased]
+- **KCS Setup 2.1.43 (04/12/2026):** `KCS_PASS — READY_FOR_OWNER_RELEASE_APPROVAL` trên candidate `ae463321`; production 106/106 (TC-56, RC-59 PASS); ma trận 196 PASS, 2 DEFERRED, 7 N/A; EXE SHA256 `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282`. Chưa merge/tag/publish. Xem `docs/KCS_FINAL_ACCEPTANCE_REPORT.md`.
 - **Ứng viên Setup 2.1.43:** Main giới hạn IPC khi giấy phép hết hạn vào các thao tác đặt lại mật khẩu được phép, trả bootstrap Recovery trống, che dữ liệu duyệt trước xác thực và chặn đọc hoặc tạo bản sao lưu ngoài quyền. Thêm ca kết thúc tiến trình trước và sau COMMIT để kiểm tính toàn vẹn SQLite và dữ liệu kỳ lương đã chốt. [Bằng chứng kiểm thử](./TEST_RESULTS.md)
 - **Tuân thủ chuẩn V3.3 (G0–G2, giữ nguyên phiên bản `2.1.41`):**
   - **Lockout bền vững & `scrypt` KDF (`LU-D04`):** thêm `LuongHAK_Offline/main/password-kdf.js` (băm `scrypt` mặc định, giữ tương thích ngược PBKDF2-SHA256 210.000 vòng) và lưu trạng thái khóa tạm ra đĩa (`lockout.json` atomic) cùng `stepUp` / `revokeAll` trong `main/ipc-guard.js`.
