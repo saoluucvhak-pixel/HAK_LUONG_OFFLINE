@@ -359,3 +359,8 @@ Nhận xét: "Dựng DS lương" tăng theo bình phương (PERF-01) — xử l�
 
 ### Independent artifact verification — CI 855
 Downloaded artifact 15837563155 and independently hashed ZIP (142409798 bytes) and decompressed TinhLuongHAK-V10.4-Setup-2.1.43.exe (142409800 bytes). ZIP SHA256 `60cbd9c7a4657b26b89b63a02f26f0e232f5e46d64d08fe3378742a181f877d6`; EXE SHA256 `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282`. Both match CI metadata/log. CI 855 seven groups PASS, GUI 42 PASS; TC-56/RC-59 remain partial. No release authorization.
+
+
+### Harness production và TC-64 bổ sung — 04/12/2026
+- Unit mới: `meal-cc-vs-tiencom-multi.test.js` (nhiều NV, nhiều kỳ, NV không có suất cơm, công CC ≠ chứng từ Suất cơm), `production-baseline-fixture.test.js`, `U-DUR-07` (kill -9 sau khi ghi mọi bảng nhưng trước COMMIT: không còn dòng nào của giao dịch dở, 2 kỳ chốt và checksum nguyên, `integrity_check` ok, ghi tiếp được). `npm test`: 1741 pass, 0 fail trước khi thêm U-DUR-07; U-DUR-07 và `sqlite-durability` 12/12 pass. Linux, dữ liệu giả lập.
+- Windows (đúng pin `ae46332`): preflight production `47332611041` PASS; TC-08 `47332226079` PASS; upgrade gates `47332226102` PASS; RC2 recovery `47332226051` PASS. Đây là bằng chứng QA/preflight, không thay thế phản hồi production cho TC-56/RC-59.
