@@ -1,6 +1,6 @@
 # Hồ sơ KCS Pha 3–5 — HAK Lương V10.4, Setup 2.1.43
 
-**Trạng thái G5** Chờ sửa và kiểm lại TC-68.
+**Trạng thái G5** Chờ kiểm lại TC-68 và TC-47 trên SHA tích hợp.
 
 ## Pha 3 — Bộ cài từ main
 
@@ -29,10 +29,10 @@ Harness Windows và QA main ở `915d02c880c49bc5e96cd29d5745f355459f9aba`. Các
 
 ## Pha 5 — Kết luận
 
-- Ma trận hiện hành 195 PASS, 1 FAIL, 2 DEFERRED và 7 N/A. TC-50 và LC-26 giữ theo ngoại lệ đã duyệt. [Ma trận](./HAK_ACCEPTANCE_MATRIX.md) · [Sổ quyết định](./CAU_HOI_CHO_CHU_SO_HUU.md)
+- Ma trận hiện hành 194 PASS, 1 PARTIAL, 1 FAIL, 2 DEFERRED và 7 N/A. TC-50 và LC-26 giữ theo ngoại lệ đã duyệt. [Ma trận](./HAK_ACCEPTANCE_MATRIX.md) · [Sổ quyết định](./CAU_HOI_CHO_CHU_SO_HUU.md)
 - TC-68 chưa đạt. KCS tái hiện lỗi trên fixture cô lập và xác minh `main/restore.js` ở `30d0e8f` vẫn cùng blob `2f468472…`. Cần dừng an toàn và bảo toàn staging khi journal không hợp lệ, sau đó kiểm lại trên build mới.
 - Version 2.1.43, Product ID `com.hakgroup.luongoffline`, App ID `vn.hak.luong`, khóa HAK và HAK V4 giữ nguyên. HAKR1/HAKRA1 production OFF. Quyền ban hành Pha 6 thuộc chủ sở hữu.
 
-### Bản sửa TC-68 đang kiểm
+### Bản sửa TC-68 và TC-47 đang kiểm
 
-PR #238 tại commit 0fc72f460eabb35150646753b2f3b953354895fb đã bổ sung giới hạn journal và giữ staging khi từ chối. Báo cáo cục bộ đạt 1.792/1.792 và Electron SQLite restore 23/23. CI và lượt GUI/journal đang kiểm trên nhánh sửa. Trạng thái main 30d0e8f vẫn là FAIL TC-68 cho tới khi có bản tích hợp được duyệt và kiểm theo đúng SHA. [PR #238](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/238) · [CI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47362457447) · [GUI/journal](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47362522819)
+PR #238 tại commit 0fc72f460eabb35150646753b2f3b953354895fb đã bổ sung giới hạn journal và giữ staging khi từ chối. Báo cáo cục bộ đạt 1.792/1.792 và Electron SQLite restore 23/23. Bước kiểm nhật ký Windows đã đạt. CI và phần giao diện Setup tiếp tục chạy trên nhánh sửa. TC-47 còn cần bằng chứng luồng ghi qua thời điểm giấy phép hết hạn. Trạng thái main 30d0e8f vẫn là FAIL TC-68 cho tới khi có bản tích hợp được duyệt và kiểm theo đúng SHA. [PR #238](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/238) · [CI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47362457447) · [GUI/journal](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47362522819)

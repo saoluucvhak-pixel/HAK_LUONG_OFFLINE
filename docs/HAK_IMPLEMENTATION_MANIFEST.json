@@ -542,16 +542,19 @@
     "matrixStatus": {
       "reviewedCandidate": "30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4",
       "totals": {
-        "PASS": 195,
+        "PASS": 194,
         "N/A": 7,
         "DEFERRED": 2,
         "FAIL": 1,
-        "PARTIAL": 0,
+        "PARTIAL": 1,
         "NOT_RUN": 0,
         "BLOCKED": 0
       },
       "failedCriteria": [
         "TC-68"
+      ],
+      "partialCriteria": [
+        "TC-47"
       ]
     }
   },
@@ -599,7 +602,7 @@
     "ciStatus": "SEVEN_GROUPS_PASS_PUBLISH_SKIPPED",
     "matrix": {
       "PASS": 196,
-      "PARTIAL": 0,
+      "PARTIAL": 1,
       "DEFERRED": 2,
       "NA": 7
     },
@@ -642,7 +645,7 @@
     "report": "docs/KCS_FINAL_ACCEPTANCE_REPORT.md",
     "matrix": {
       "PASS": 196,
-      "PARTIAL": 0,
+      "PARTIAL": 1,
       "FAIL": 0,
       "DEFERRED": 2,
       "NA": 7,
