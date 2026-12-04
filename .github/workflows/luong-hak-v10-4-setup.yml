@@ -598,6 +598,7 @@ jobs:
         run: |
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:APPROVED_RUN" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:GITHUB_SHA -or $run.head_branch -cne 'main' -or
+            $run.event -cnotin @('push', 'workflow_dispatch') -or $run.head_repository.full_name -ine $env:GITHUB_REPOSITORY -or
             $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml' -or $run.conclusion -cne 'success') {
             throw 'The approved run must be a successful verification of the exact SHA on main'
           }
