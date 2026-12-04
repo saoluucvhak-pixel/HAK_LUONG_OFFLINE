@@ -8,8 +8,6 @@ const { normalizeMst } = require("../../v33/company-registry");
 const { createO04Recovery } = require("./recovery-o04");
 const policy = require("./policy.json");
 
-const credentialFingerprint = ({ salt, hash, iter }) =>
-  crypto.createHash("sha256").update(JSON.stringify([salt, hash, iter])).digest("hex");
 const isQaKey = (key) => typeof key === "string" && /^[A-Za-z0-9_-]{43}$/.test(key) && (policy.qa === true || key !== policy.publicKey);
 
 function createForApp({ app, machine, env = process.env }) {
@@ -63,11 +61,11 @@ function register({ ipcMain, guard, recovery, context, store, busy, invalidateUs
     if (passwordError) throw new Error(passwordError);
     if (password !== confirmPassword) throw new Error("Hai lần nhập mật khẩu không khớp.");
     const { db, user, sig } = locateAccount(username);
-    const result = recovery.commitCompanyReset(response, {
+    const result = recovery.commitPasswordReset(response, {
       expectedScope: "COMPANY_ADMIN", expectedAccountId: user.tenDangNhap,
       expectedCompanyId: context.companyId, expectedDatabaseId: context.databaseId, expectedMst: context.normalizedMst
     }, {
-      currentFingerprint: credentialFingerprint(user),
+      currentFingerprint: KDF.credentialFingerprint(user),
       stageCredential(now) {
         const salt = crypto.randomBytes(16).toString("hex");
         const stamp = new Date(now * 1000).toISOString();
@@ -78,7 +76,7 @@ function register({ ipcMain, guard, recovery, context, store, busy, invalidateUs
           auditlog: (db.auditlog || []).concat({ luc: stamp, nguoi: "#o04-qa", thaoTac: "AUTH_RESET_BY_O04", chiTiet: user.tenDangNhap })
         };
         return {
-          fingerprint: credentialFingerprint(nextUser),
+          fingerprint: KDF.credentialFingerprint(nextUser),
           save() {
             const done = store.save(JSON.stringify(next), next, null, sig);
             if (done !== true) throw new Error("Không lưu được mật khẩu mới: " + String(done || "lỗi ghi"));

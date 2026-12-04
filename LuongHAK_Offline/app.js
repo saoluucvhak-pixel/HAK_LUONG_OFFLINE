@@ -2879,7 +2879,9 @@
                 window.hakRecoveryO04.resetInstallAdmin(tokInp.value, uInp.value || (stAdm && stAdm.username) || "", pwInp.value).then(function (rr) {
                   if (!rr || !rr.ok) { errEl.textContent = "⚠ " + ((rr && rr.error) || "Phục hồi O04 thất bại"); errEl.style.display = ""; return; }
                   closeO04();
-                  toast("Đã đặt lại mật khẩu Install Admin qua O04");
+                  toast(rr.cleanupPending
+                    ? "Đã đổi mật khẩu Install Admin. Nhật ký QA còn bước dọn tệp cần kiểm tra."
+                    : "Đã đặt lại mật khẩu Install Admin qua O04");
                 });
               })];
             });

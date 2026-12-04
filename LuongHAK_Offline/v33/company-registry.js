@@ -28,14 +28,19 @@ function isValidMst(v) {
   return /^\d{10}(?:-\d{3})?$/.test(normalizeMst(v));
 }
 
-function atomicWriteJson(filePath, data) {
+function atomicWriteJson(filePath, data, durable = false) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
-  if (fs.existsSync(filePath)) {
-    try { fs.copyFileSync(filePath, filePath + ".bak"); } catch (e) { /* best effort backup */ }
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { encoding: "utf8", flush: durable });
+    if (!durable && fs.existsSync(filePath)) {
+      try { fs.copyFileSync(filePath, filePath + ".bak"); } catch (e) { /* best effort backup */ }
+    }
+    fs.renameSync(tmp, filePath);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (cleanupError) { /* giữ lỗi ghi ban đầu */ }
+    throw e;
   }
-  fs.renameSync(tmp, filePath);
 }
 
 function readJsonStrict(filePath) {
@@ -516,7 +521,7 @@ function createCompanyRegistry(rootDir) {
     return { ok: true, username: d.username };
   }
 
-  function recoverInstallAdmin({ username, newPassword, authorizedBy }) {
+  function recoverInstallAdmin({ username, newPassword, authorizedBy, commit }) {
     return withLock(() => {
       if (!authorizedBy) return { ok: false, error: "Thiếu xác thực phục hồi quản trị bản cài" };
       const st = installAdminStatus();
@@ -528,12 +533,30 @@ function createCompanyRegistry(rootDir) {
       }
       const pw = String(newPassword || "");
       if (pw.length < 8) return { ok: false, error: "Mật khẩu mới tối thiểu 8 ký tự" };
-      const salt = crypto.randomBytes(16).toString("hex");
-      const hash = passwordKdf.hashPassword(pw, salt);
-      atomicWriteJson(adminFile, { v: 1, username: d.username, salt, hash, createdAt: d.createdAt, recoveredAt: new Date().toISOString() });
-      writeAdminLockout({ n: 0, until: 0 });
+      function stageCredential(now) {
+        const salt = crypto.randomBytes(16).toString("hex");
+        const hash = passwordKdf.hashPassword(pw, salt);
+        const next = { v: 1, username: d.username, salt, hash, createdAt: d.createdAt, recoveredAt: new Date(now * 1000).toISOString() };
+        return {
+          fingerprint: passwordKdf.credentialFingerprint(next),
+          save: () => atomicWriteJson(adminFile, next, !!commit)
+        };
+      }
+
+      let cleanupPending = false;
+      if (commit) {
+        const result = commit(d.username, { currentFingerprint: passwordKdf.credentialFingerprint(d), stageCredential });
+        cleanupPending = result.cleanupPending;
+      } else {
+        stageCredential(Date.now() / 1000).save();
+      }
+      try { writeAdminLockout({ n: 0, until: 0 }); }
+      catch (err) {
+        if (!commit) throw err;
+        cleanupPending = true;
+      }
       appendAdminAudit("RECOVER_PASSWORD", { username: d.username, authorizedBy });
-      return { ok: true, username: d.username };
+      return commit ? { ok: true, username: d.username, cleanupPending } : { ok: true, username: d.username };
     });
   }
 

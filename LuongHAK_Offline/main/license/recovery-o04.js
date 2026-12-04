@@ -231,10 +231,10 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
     fs.appendFileSync(journalFile, JSON.stringify({ at: new Date(clock() * 1000).toISOString(), state, detail: detail || {} }) + "\n", { encoding: "utf8", flush: true });
   }
 
-  function readCompanyCommit(responseId, scopeKey) {
+  function readCredentialCommit(responseId, scopeKey) {
     if (!journalFile || !fs.existsSync(journalFile)) return null;
     const stat = fs.statSync(journalFile);
-    if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw new Error("Không đọc được nhật ký khôi phục công ty.");
+    if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw new Error("Không đọc được nhật ký khôi phục O04.");
     const raw = fs.readFileSync(journalFile, "utf8");
     if (raw && !raw.endsWith("\n")) throw new Error("Nhật ký khôi phục bị cắt dở.");
     let found = null;
@@ -422,10 +422,11 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         return { ok: true, scope: claims.scope.kind, accountId: claims.scope.accountId, mst: claims.scope.mst, grantId, grantTtlS: GRANT_TTL_S };
       });
     },
-    commitCompanyReset(token, expected, { currentFingerprint, stageCredential }) {
-      if (!expected || expected.expectedScope !== "COMPANY_ADMIN" ||
-          !expected.expectedAccountId || !expected.expectedCompanyId || !expected.expectedDatabaseId || !expected.expectedMst) {
-        throw new Error("Không xác định đầy đủ phạm vi khôi phục công ty.");
+    commitPasswordReset(token, expected, { currentFingerprint, stageCredential }) {
+      if (!expected || !SCOPES.has(expected.expectedScope) || !expected.expectedAccountId ||
+          (expected.expectedScope === "COMPANY_ADMIN" &&
+           (!expected.expectedCompanyId || !expected.expectedDatabaseId || !expected.expectedMst))) {
+        throw new Error("Không xác định đầy đủ phạm vi khôi phục.");
       }
       const { claims, t } = verifiedClaims(token, expected);
       const scope = claims.scope;
@@ -440,7 +441,7 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         };
         if (Object.hasOwn(consumedMap, responseId)) throw new Error("Phản hồi HAKRA1 đã được sử dụng (chống phát lại).");
 
-        const previous = readCompanyCommit(responseId, sk);
+        const previous = readCredentialCommit(responseId, sk);
         if (previous && previous.after === currentFingerprint) {
           // Credential đã được lưu. Dùng journal để hoàn tất consume, không lưu trong bản sao lưu nghiệp vụ.
           markConsumed();
@@ -461,7 +462,7 @@ function createO04Recovery({ publicKey, machine, installationId, now, enabled = 
         appendJournal("COMMITTING", { ...detail, before: currentFingerprint, after: staged.fingerprint });
         if (clock() > Math.min(claims.expiresAt, t + GRANT_TTL_S)) throw new Error("Grant khôi phục đã hết hạn.");
 
-        // Chỉ credential và audit công ty đi chung một giao dịch lưu hồ sơ.
+        // Lưu credential và audit theo cơ chế của kho đích.
         staged.save();
         try {
           appendJournal("COMMITTED", detail);
