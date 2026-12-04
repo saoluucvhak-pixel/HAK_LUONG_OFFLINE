@@ -336,3 +336,10 @@ Nhận xét: "Dựng DS lương" tăng theo bình phương (PERF-01) — xử l�
 1. `cd LuongHAK_Offline && npm test` → `# pass 44`.
 2. CI GitHub Actions trên PR: job *check*, *e2e*, *build* đều xanh; tải artifact `TinhLuongHAK-Setup` và cài thử trên Windows.
 3. Trên Windows: mở app → *Công ty & Sao lưu* → *Kiểm tra dữ liệu* (xem cảnh báo dữ liệu cũ, đặc biệt "Lương … quá nhỏ" do BUG-001).
+
+
+### KCS — GUI #42 (candidate ae46332)
+- GUI #41 failed at setup-gui.ps1:100 because the captured title was empty; the probe reused a stale snapshot after sleeping.
+- Candidate `ae463321ba535057ec2f6e85d51cb263e53e5b88` polls fresh visible windows of installed processes and requires both activation and HAK identity within the existing bounded wait.
+- [GUI #42](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259) completed SUCCESS on this candidate. GUI regression closed for QA scope only.
+- [CI #855](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261) four groups PASS, two Electron groups pending at this checkpoint. G4/G5 not closed; production recovery scope and approved exceptions unchanged.
