@@ -1,0 +1,142 @@
+name: QA Windows upgrade gates for a pinned candidate
+on:
+  push:
+    branches: [claude/lucid-johnson-cbg4sg]
+    paths: ['.github/workflows/qa-windows-setup-813.yml', '.github/qa/windows-setup.json', 'LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1', 'LuongHAK_Offline/tests/e2e/setup-overlap-813.cjs', 'LuongHAK_Offline/tests/e2e/setup-wal-813.cjs', 'LuongHAK_Offline/tests/e2e/setup-gui.ps1']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [core, gui]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Resolve pinned candidate build
+        id: candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $candidate = Get-Content -LiteralPath .github/qa/windows-setup.json -Raw | ConvertFrom-Json
+          if ($candidate.version -cnotmatch '^\d+\.\d+\.\d+$' -or $candidate.sha -cnotmatch '^[a-f0-9]{40}$') {
+            throw 'Candidate metadata has an invalid version or SHA'
+          }
+          "CANDIDATE_VERSION=$($candidate.version)" >> $env:GITHUB_ENV
+          "CANDIDATE_SHA=$($candidate.sha)" >> $env:GITHUB_ENV
+          "CANDIDATE_VERIFY_LAUNCH=$($candidate.verifyLaunchBlocked)" >> $env:GITHUB_ENV
+          "CANDIDATE_TRANSACTIONAL=$($candidate.transactional)" >> $env:GITHUB_ENV
+          if ($candidate.buildFromSource -eq $true) {
+            'source-build=true' >> $env:GITHUB_OUTPUT
+            "source-sha=$($candidate.sha)" >> $env:GITHUB_OUTPUT
+            Write-Host "Diagnostic unsigned build from exact source $($candidate.sha); final acceptance still requires the official CI artifact"
+          } else {
+            if ($candidate.exeSha256 -cnotmatch '^[a-f0-9]{64}$' -or $candidate.runId -lt 1 -or $candidate.artifactId -lt 1) {
+              throw 'Candidate metadata has an invalid EXE digest or Actions IDs'
+            }
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($candidate.runId)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $candidate.sha -or $run.conclusion -ne 'success' -or $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml') {
+              throw 'Candidate run is not a successful build on the pinned SHA'
+            }
+            $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($candidate.artifactId)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne $run.id -or $artifact.name -cne "HAK-LUONG-V10.4-Windows-Setup-$($run.run_number)") {
+              throw 'Installer artifact does not belong to the pinned build'
+            }
+            'source-build=false' >> $env:GITHUB_OUTPUT
+            "run=$($candidate.runId)" >> $env:GITHUB_OUTPUT
+            "artifact=$($candidate.artifactId)" >> $env:GITHUB_OUTPUT
+            "CANDIDATE_EXE_SHA256=$($candidate.exeSha256)" >> $env:GITHUB_ENV
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ steps.candidate.outputs.source-build == 'false' }}
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.artifact }}
+          run-id: ${{ steps.candidate.outputs.run }}
+          github-token: ${{ github.token }}
+          path: artifacts
+      - uses: actions/checkout@v7
+        if: ${{ steps.candidate.outputs.source-build == 'true' }}
+        with:
+          ref: ${{ steps.candidate.outputs.source-sha }}
+          path: candidate-source
+          persist-credentials: false
+      - name: Build exact source for Windows diagnostics only
+        if: ${{ steps.candidate.outputs.source-build == 'true' }}
+        working-directory: candidate-source/LuongHAK_Offline
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $sha = git rev-parse HEAD
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($LASTEXITCODE -ne 0 -or $sha -cne $env:CANDIDATE_SHA -or $version -cne $env:CANDIDATE_VERSION) {
+            throw 'Diagnostic source checkout does not match the pinned candidate'
+          }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned source dependencies' }
+          node scripts/license-policy.cjs --check
+          if ($LASTEXITCODE -ne 0) { throw 'Source build must use the repository production public policy' }
+          node scripts/build-windows.cjs --output-dir=dist-diagnostic
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic NSIS build failed' }
+          $installer = Get-ChildItem dist-diagnostic -Filter "TinhLuongHAK-V10.4-Setup-$version.exe"
+          New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/artifacts" | Out-Null
+          Copy-Item -LiteralPath $installer.FullName -Destination "$env:GITHUB_WORKSPACE/artifacts"
+      - name: Verify pinned installer bytes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $stable = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $stable.tag_name -cne 'v2.1.38' -or $stable.draft -or $stable.prerelease) {
+            throw 'The production predecessor changed. Review the stable release and pin its installer before testing.'
+          }
+          $trial = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v2.1.41" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $trial.prerelease) {
+            throw 'The v2.1.41 controlled-test release status changed. Review the production predecessor.'
+          }
+          Write-Host "Production predecessor: $($stable.tag_name); controlled prerelease: $($trial.tag_name)"
+          New-Item -ItemType Directory -Path previous | Out-Null
+          gh release download v2.1.38 --repo $env:GITHUB_REPOSITORY --pattern 'TinhLuongHAK-V10.4-Setup-2.1.38.exe' --dir previous
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download stable v2.1.38' }
+          $candidate = Get-ChildItem artifacts -Recurse -Filter "TinhLuongHAK-V10.4-Setup-$env:CANDIDATE_VERSION.exe" | Select-Object -First 1
+          $previous = Get-Item previous/TinhLuongHAK-V10.4-Setup-2.1.38.exe
+          $candidateHash = (Get-FileHash $candidate.FullName -Algorithm SHA256).Hash
+          $previousHash = (Get-FileHash $previous.FullName -Algorithm SHA256).Hash
+          Write-Host "Pinned candidate SHA256=$candidateHash; stable SHA256=$previousHash"
+          if ($env:CANDIDATE_EXE_SHA256 -and $candidateHash -ine $env:CANDIDATE_EXE_SHA256) { throw 'Candidate SHA256 mismatch' }
+          if ($previousHash -ine '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c') { throw 'Stable installer SHA256 mismatch' }
+          "CANDIDATE_SETUP=$($candidate.FullName)" >> $env:GITHUB_ENV
+          "PREVIOUS_SETUP=$($previous.FullName)" >> $env:GITHUB_ENV
+      - name: Install test dependencies
+        working-directory: LuongHAK_Offline
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
+      - name: Missing-scenario probe using installed software and synthetic data
+        shell: pwsh
+        run: |
+          & LuongHAK_Offline/tests/e2e/setup-upgrade-813.ps1 -Candidate $env:CANDIDATE_SETUP -Previous $env:PREVIOUS_SETUP -CandidateVersion $env:CANDIDATE_VERSION -OutDir "$PWD/qa-setup-evidence" -Suite '${{ matrix.suite }}' -VerifyLaunchBlocked:($env:CANDIDATE_VERIFY_LAUNCH -ieq 'true') -Transactional:($env:CANDIDATE_TRANSACTIONAL -ieq 'true')
+      - name: Collect installer transaction diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+          if (Test-Path -LiteralPath $log) {
+            $evidence = New-Item -ItemType Directory -Path qa-setup-evidence -Force
+            Copy-Item -LiteralPath $log -Destination $evidence.FullName
+            Get-Content -LiteralPath $log
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-setup-${{ matrix.suite }}-${{ github.run_id }}
+          path: qa-setup-evidence
+          if-no-files-found: warn
+          retention-days: 7
