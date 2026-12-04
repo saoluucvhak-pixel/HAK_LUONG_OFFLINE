@@ -4,6 +4,12 @@
 
 Đang kiểm hai bản sửa giới hạn dữ liệu khi hết hạn và trước xác thực. Chứng cứ và checksum cần đối chiếu theo đúng SHA mới. [CI #852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [CI #853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791) · [Setup GUI #40](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675)
 
+### KCS GUI #40 — FAIL (candidate 313a66f)
+
+- [Job 145003685116](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675/job/145003685116): journal Windows và build QA PASS; bước GUI FAIL tại `tests/e2e/setup-gui.ps1:100`, case `B-da-co-app-mac-dinh-cap-nhat`, title thực tế `Kích hoạt` không khớp assertion `HAK`.
+- Chưa xác định regression ứng dụng hay race/nhận diện cửa sổ của harness. Không bỏ assertion; xác minh ownership cửa sổ và chạy lại trên SHA sửa cuối. [Chỉ đạo kỹ thuật](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7409771873).
+- CI #852/#853: lint/unit/regression, consolidation và workspace visual PASS; Electron E2E đang chạy tại thời điểm kiểm tra. Publish skipped. G3/G4/G5 chưa chốt cho candidate mới; không chuyển bằng chứng production từ checkpoint cũ thành PASS hiện hành.
+
 ## 2.1.43 — Checkpoint kiểm định ea2e0e8 (04/12/2026)
 
 | Nhóm | Kết quả |
