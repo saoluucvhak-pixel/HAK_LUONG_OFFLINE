@@ -67,16 +67,36 @@ function InstalledVersion {
 }
 
 function Setup-Registration {
-  $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
-  $items = Get-ItemProperty -Path "$uninstall\*" -ErrorAction SilentlyContinue |
-    Where-Object { $_.DisplayName -match '^Tinh Luong HAK' } |
-    Sort-Object PSChildName |
-    Select-Object PSChildName, DisplayVersion, InstallLocation, UninstallString, QuietUninstallString, DisplayIcon
-  $links = @(
-    Join-Path ([Environment]::GetFolderPath('Programs')) 'Tinh Luong HAK.lnk'
-    Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Tinh Luong HAK.lnk'
+  $uninstallPaths = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
   )
-  [ordered]@{ registry = @($items); shortcuts = @($links | ForEach-Object { Optional-Hash $_ }) } | ConvertTo-Json -Compress -Depth 5
+  $uninstallPrefix = '"' + $installDir + '\'
+  $items = Get-ItemProperty -Path $uninstallPaths -ErrorAction SilentlyContinue |
+    Where-Object { ([string]$_.UninstallString).StartsWith($uninstallPrefix, [StringComparison]::OrdinalIgnoreCase) } |
+    Sort-Object PSPath |
+    Select-Object PSPath, DisplayName, DisplayVersion, InstallLocation, UninstallString, QuietUninstallString, DisplayIcon
+  $folders = 'Programs', 'DesktopDirectory', 'CommonPrograms', 'CommonDesktopDirectory'
+  $shell = New-Object -ComObject WScript.Shell
+  $shortcuts = @(foreach ($folder in $folders) {
+    $path = [Environment]::GetFolderPath($folder)
+    if (-not $path) { continue }
+    foreach ($link in (Get-ChildItem -LiteralPath $path -File -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)) {
+      $target = $shell.CreateShortcut($link.FullName).TargetPath
+      if ($target -ieq $appExe) {
+        [ordered]@{ folder = $folder; path = $link.FullName; sha256 = Hash $link.FullName }
+      }
+    }
+  })
+  [ordered]@{ registry = @($items); shortcuts = $shortcuts } | ConvertTo-Json -Compress -Depth 5
+}
+
+function Require-InstalledRegistration([string]$registration) {
+  $found = $registration | ConvertFrom-Json
+  Check ($found.registry.Count -gt 0) 'No uninstall registration points to the actual fixture installation'
+  Check ($found.shortcuts.folder -match 'Programs') 'No Start menu shortcut targets the installed fixture executable'
+  Check ($found.shortcuts.folder -match 'DesktopDirectory') 'No desktop shortcut targets the installed fixture executable'
 }
 
 function Setup-Journal {
@@ -341,8 +361,7 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
 
 Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
   $before = Hash $database
-  $installed = Setup-Registration | ConvertFrom-Json
-  Check ($installed.registry.Count -gt 0) 'Expected an uninstall registration before GUI removal'
+  Require-InstalledRegistration (Setup-Registration)
   $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
   Check ($null -ne $uninstaller) 'Installed GUI uninstaller is absent'
   # Use the runner's installed NSIS executable without its temporary self-copy so
@@ -378,11 +397,13 @@ Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
   Check (-not (Test-Path -LiteralPath $appExe)) 'GUI removal left the application executable'
   $removed = Setup-Registration | ConvertFrom-Json
   Check ($removed.registry.Count -eq 0) 'GUI removal left an uninstall registration'
+  Check ($removed.shortcuts.Count -eq 0) 'GUI removal left a shortcut to the removed application'
   Check ((Hash $database) -eq $before) 'GUI removal changed SQLite'
   # A direct _?= probe can leave the executable that Windows was running.
   Remove-Item -LiteralPath $uninstaller.FullName -Force -ErrorAction SilentlyContinue
   Run-Setup 'TC-30-gui-reinstall-after-removal' $installDir '' 'new' | Out-Host
   Check ((InstalledVersion) -match $candidateVersionPattern) "GUI reinstall did not restore candidate $CandidateVersion"
+  Require-InstalledRegistration (Setup-Registration)
   Check ((Hash $database) -eq $before) 'GUI reinstall changed SQLite before production activation'
   'Used the visible Uninstall button and fresh-install wizard; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
 }
@@ -457,6 +478,7 @@ if ($VerifyLaunchBlocked) {
     $beforeDb = Hash $database
     $beforeProgram = Hash $asar
     $beforeRegistration = Setup-Registration
+    Require-InstalledRegistration $beforeRegistration
     $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$target" -PassThru
     try {
       $observedAsar = $null
@@ -512,6 +534,8 @@ if ($Transactional) {
     $beforeDb = Hash $database
     $beforeProgram = Hash $asar
     $beforeRegistration = Setup-Registration
+    Require-InstalledRegistration $beforeRegistration
+    Set-Content -LiteralPath (Join-Path $OutDir 'post-cutover-registration-baseline.json') -Value $beforeRegistration -Encoding utf8
     $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$installDir" -PassThru
     try {
       $interrupted = $null
@@ -536,7 +560,9 @@ if ($Transactional) {
       Check (-not (Setup-MutexPresent)) 'Setup mutex survived the killed process'
       Probe-Abort 'cancel' $beforeProgram $beforeDb | Out-Host
       Check ((Hash $asar) -eq $beforeProgram -and (Hash $database) -eq $beforeDb) 'Restarted Setup failed to restore previous payload and SQLite'
-      Check ((Setup-Registration) -eq $beforeRegistration) 'Restarted Setup failed to restore shortcuts and uninstall registration'
+      $afterRegistration = Setup-Registration
+      Set-Content -LiteralPath (Join-Path $OutDir 'post-cutover-registration-recovered.json') -Value $afterRegistration -Encoding utf8
+      Check ($afterRegistration -eq $beforeRegistration) 'Restarted Setup failed to restore shortcuts and uninstall registration'
       Check ((-not (Test-Path -LiteralPath $journal)) -and (-not (Test-Path -LiteralPath $interrupted.stage)) -and
         (-not (Test-Path -LiteralPath $interrupted.backup))) 'Automatic rollback did not clear its interrupted journal and temporary directories'
       Probe-StartupAfterSetup 'after-automatic-rollback' | Out-Host
