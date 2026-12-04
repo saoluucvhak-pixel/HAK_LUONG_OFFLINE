@@ -17,6 +17,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false)
+$StateRoot = [IO.Path]::GetFullPath($StateRoot).TrimEnd('\')
 $stateDir = Join-Path $StateRoot 'setup-transaction'
 $journal = Join-Path $stateDir 'journal.json'
 $pending = Join-Path $StateRoot 'install-pending'
@@ -56,13 +57,13 @@ function Save-Journal($state) {
 
 function Confirm-Paths($state) {
   $state.target = Safe-DirectoryPath $state.target
+  $state.stage = Safe-DirectoryPath $state.stage
+  $state.backup = Safe-DirectoryPath $state.backup
   if ($state.version -ne 1 -or $state.phase -notin @('staging','activating','committed') -or
       $state.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
       $state.uninstallerSha256 -cnotmatch '^[a-f0-9]{64}$' -or
       $state.stage -notmatch ('^' + [regex]::Escape($state.target) + '\.hak-stage-[1-9]\d*$') -or
       $state.backup -ne ($state.stage + '.old')) { throw 'Unrecognized Setup recovery journal' }
-  [void](Safe-DirectoryPath $state.stage)
-  [void](Safe-DirectoryPath $state.backup)
 }
 
 function Get-Sha256([string]$file) {
@@ -254,12 +255,15 @@ try {
     if ($state) { Rollback $state }
     exit 0
   }
+  # NSIS may supply a short Windows path (for example under TEMP). Compare
+  # equivalent spellings consistently across the journal and each phase.
+  $Target = Safe-DirectoryPath $Target
+  $Stage = Safe-DirectoryPath $Stage
   $hash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'hak-setup-payload.sha256') -Raw).Trim()
   $uninstallerHash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'hak-uninstaller.sha256') -Raw).Trim()
   if ($Action -eq 'Prepare') {
     if ($state) { throw 'An unfinished Setup transaction must be recovered first' }
-    $canonical = Safe-DirectoryPath $Target
-    $state = [pscustomobject]@{ version = 1; phase = 'staging'; target = $canonical; stage = $Stage; backup = $Stage + '.old'; sha256 = $hash; uninstallerSha256 = $uninstallerHash;
+    $state = [pscustomobject]@{ version = 1; phase = 'staging'; target = $Target; stage = $Stage; backup = $Stage + '.old'; sha256 = $hash; uninstallerSha256 = $uninstallerHash;
       installMode = $InstallMode; oldExists = $false; installMeta = $null; uninstallMeta = $null; links = @(); pending = $null }
     Confirm-Paths $state
     if ([IO.Directory]::Exists($state.stage) -or [IO.Directory]::Exists($state.backup)) { throw 'Setup staging location already exists' }
@@ -336,7 +340,8 @@ try {
       $meta = $base.OpenSubKey($InstallKey)
       $removeMeta = $base.OpenSubKey($UninstallKey)
       try {
-        if (-not $meta -or -not $removeMeta -or $meta.GetValue('InstallLocation') -ine $Target -or
+        $registeredTarget = if ($meta) { $meta.GetValue('InstallLocation') }
+        if (-not $registeredTarget -or -not $removeMeta -or (Safe-DirectoryPath $registeredTarget) -ine $Target -or
             $removeMeta.GetValue('DisplayVersion') -ne $ExpectedVersion) { throw 'Setup metadata readback failed' }
         $meta.Flush()
         $removeMeta.Flush()
