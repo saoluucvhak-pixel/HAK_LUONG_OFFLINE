@@ -79,7 +79,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned source dependencies' }
           node scripts/license-policy.cjs --check
           if ($LASTEXITCODE -ne 0) { throw 'Source build must use the repository production public policy' }
-          npx --no-install electron-builder --win nsis --x64 --config.directories.output=dist-diagnostic
+          node scripts/build-windows.cjs --output-dir=dist-diagnostic
           if ($LASTEXITCODE -ne 0) { throw 'Diagnostic NSIS build failed' }
           $installer = Get-ChildItem dist-diagnostic -Filter "TinhLuongHAK-V10.4-Setup-$version.exe"
           New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/artifacts" | Out-Null
