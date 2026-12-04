@@ -2867,16 +2867,23 @@
             var ob = h("div");
             var reqTa = h("textarea", { class: "i", rows: 3, readonly: "readonly", style: "width:100%;font-family:monospace", text: rq.request });
             var tokInp = h("textarea", { class: "i", rows: 3, style: "width:100%;font-family:monospace", placeholder: "Dán phản hồi HAKRA1..." });
-            var pwInp = h("input", { class: "i", type: "password", style: "width:100%", placeholder: "Mật khẩu mới (≥ 8 ký tự)" });
+            var pwInp = h("input", { id: "o04-install-password", class: "i", type: "password", autocomplete: "new-password", style: "width:100%", placeholder: "Mật khẩu mới (≥ 8 ký tự)" });
+            var confirmInp = h("input", { id: "o04-install-confirmation", class: "i", type: "password", autocomplete: "new-password", style: "width:100%" });
             var errEl = h("div", { class: "warn", style: "display:none;margin-top:8px" });
             ob.appendChild(h("div", { class: "fld" }, [h("label", { text: "Mã yêu cầu HAKR1 (hiệu lực 24h)" }), reqTa]));
             ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { text: "Phản hồi HAKRA1 từ HAK" }), tokInp]));
-            ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { text: "Mật khẩu Install Admin mới" }), pwInp]));
+            ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { for: "o04-install-password", text: "Mật khẩu Install Admin mới" }), pwInp]));
+            ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { for: "o04-install-confirmation", text: "Nhập lại mật khẩu mới" }), confirmInp]));
             ob.appendChild(errEl);
             modal("Phục hồi Install Admin (O04)", ob, function (closeO04) {
               return [btn("Hủy", "ghost", closeO04), btn("Đặt lại mật khẩu", "pri", function () {
                 errEl.style.display = "none";
-                window.hakRecoveryO04.resetInstallAdmin(tokInp.value, uInp.value || (stAdm && stAdm.username) || "", pwInp.value).then(function (rr) {
+                if (pwInp.value !== confirmInp.value) {
+                  errEl.textContent = "⚠ Hai lần nhập mật khẩu không khớp";
+                  errEl.style.display = "";
+                  return;
+                }
+                window.hakRecoveryO04.resetInstallAdmin(tokInp.value, uInp.value || (stAdm && stAdm.username) || "", pwInp.value, confirmInp.value).then(function (rr) {
                   if (!rr || !rr.ok) { errEl.textContent = "⚠ " + ((rr && rr.error) || "Phục hồi O04 thất bại"); errEl.style.display = ""; return; }
                   closeO04();
                   toast(rr.cleanupPending

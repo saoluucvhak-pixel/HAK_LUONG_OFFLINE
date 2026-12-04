@@ -72,16 +72,36 @@ async function main() {
       assert.equal(req.ok, true, req.error);
       return sign(req.request);
     };
-    const apply = (response, password) => page.evaluate(({ response, password, username }) =>
-      window.hakRecoveryO04.resetInstallAdmin(response, username, password), { response, password, username });
+    const apply = (response, password, confirmation) => page.evaluate(({ response, password, confirmation, username }) =>
+      window.hakRecoveryO04.resetInstallAdmin(response, username, password, confirmation), { response, password, confirmation, username });
     const login = (password) => page.evaluate(({ username, password }) =>
       window.hakCompany.loginInstallAdmin(username, password), { username, password });
     const hasSession = () => page.evaluate(() => window.hakCompany.installAdminSession()).then(r => r.active);
 
     await start();
-    const first = await request(), initialAdmin = read(admin), initialPending = read(pending);
+    await page.locator("[data-launcher]").getByRole("button", { name: /Thêm công ty/ }).click();
+    await page.getByRole("button", { name: /Quên mật khẩu Install Admin/ }).click();
+    const recovery = page.locator("#modal");
+    const first = sign(await recovery.locator("textarea[readonly]").inputValue());
+    const initialAdmin = read(admin), initialPending = read(pending);
+    const recoveryFiles = [admin, pending, consumed, journal, ...["o04-grants.json", "o04-recovery-audit.jsonl", "o04-clock.json"].map(name => path.join(root, name))];
+    const snapshot = () => recoveryFiles.map(file => fs.existsSync(file) ? read(file) : null);
+    const beforeConfirmation = snapshot();
+    await recovery.getByPlaceholder(/Dán phản hồi HAKRA1/).fill(first);
+    await recovery.getByLabel("Mật khẩu Install Admin mới").fill(newPassword);
+    await recovery.getByLabel("Nhập lại mật khẩu mới").fill(lastPassword);
+    await recovery.getByRole("button", { name: "Đặt lại mật khẩu" }).click();
+    await recovery.getByText(/Hai lần nhập mật khẩu không khớp/).waitFor();
+    assert.deepEqual(snapshot(), beforeConfirmation, "Giao diện phải giữ nguyên trạng thái khi nhập lệch");
+    for (const confirmation of [lastPassword, undefined]) {
+      const rejected = await apply(first, newPassword, confirmation);
+      assert.equal(rejected.ok, false);
+      assert.match(rejected.error, /Hai lần nhập mật khẩu không khớp/);
+      assert.deepEqual(snapshot(), beforeConfirmation, "IPC phải giữ nguyên trạng thái nếu xác nhận lệch hoặc thiếu");
+    }
+    console.log("PASS RC-34 INSTALL_ADMIN: nhập lệch tại giao diện hoặc nhập lệch, thiếu xác nhận tại IPC đều giữ nguyên hồ sơ và phản hồi vẫn dùng được.");
     await fault(admin);
-    const failedCredential = await apply(first, newPassword);
+    const failedCredential = await apply(first, newPassword, newPassword);
     assert.equal(failedCredential.ok, false);
     assert.match(failedCredential.error, /ENOSPC/);
     assert.equal(read(admin), initialAdmin, "Lỗi credential phải giữ mật khẩu cũ");
@@ -91,7 +111,7 @@ async function main() {
 
     await restart();
     assert.equal((await login(oldPassword)).ok, true);
-    const firstRetry = await apply(first, newPassword);
+    const firstRetry = await apply(first, newPassword, newPassword);
     assert.equal(firstRetry.ok, true, firstRetry.error);
     assert.equal(firstRetry.cleanupPending, false);
     assert.equal(await hasSession(), false);
@@ -101,7 +121,7 @@ async function main() {
 
     const second = await request(), indexBefore = read(consumed);
     await fault(consumed);
-    const partialCleanup = await apply(second, lastPassword);
+    const partialCleanup = await apply(second, lastPassword, lastPassword);
     assert.equal(partialCleanup.ok, true, partialCleanup.error);
     assert.equal(partialCleanup.cleanupPending, true);
     assert.equal(await hasSession(), false);
@@ -111,7 +131,7 @@ async function main() {
     assert.match(read(journal), /"state":"COMMITTED"/);
 
     await restart();
-    const replay = await apply(second, "ReplayRejected2026");
+    const replay = await apply(second, "ReplayRejected2026", "ReplayRejected2026");
     assert.equal(replay.ok, false);
     assert.match(replay.error, /đã được sử dụng/);
     assert.equal(read(admin), committedAdmin, "Không ghi đè credential đã commit khi sửa chỉ mục consume");

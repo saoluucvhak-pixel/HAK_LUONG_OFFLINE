@@ -1140,7 +1140,7 @@ function registerCompanyIpc(opts) {
       };
     } catch (err) { return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) }; }
   });
-  ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword) => {
+  ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword, confirmation) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
       if (!o04Recovery.isEnabled()) return { ok: false, code: "O04_DISABLED", error: "O04 HAKR1/HAKRA1 chưa bật trên bản phát hành này." };
@@ -1154,6 +1154,7 @@ function registerCompanyIpc(opts) {
       if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 256 || !newPassword.trim()) {
         return { ok: false, error: "Mật khẩu mới cần từ 8 đến 256 ký tự" };
       }
+      if (newPassword !== confirmation) return { ok: false, error: "Hai lần nhập mật khẩu không khớp" };
       const r = companyRegistry.recoverInstallAdmin({
         username: targetUser, newPassword, authorizedBy: "O04_HAKRA1",
         commit: (account, credential) => o04Recovery.commitPasswordReset(responseToken, {
