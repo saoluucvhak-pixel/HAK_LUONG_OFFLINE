@@ -10,7 +10,7 @@ const { createStorage } = require("../../main/storage.js");
 const { DatabaseSync } = require("node:sqlite");
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : ""; };
-const STABLE = path.resolve(arg("--stable")), CAND = path.resolve(arg("--candidate")), OUT = path.resolve(arg("--out") || "production-upgrade-out");
+const STABLE = path.resolve(arg("--stable")), PREV41 = path.resolve(arg("--prev41")), CAND = path.resolve(arg("--candidate")), OUT = path.resolve(arg("--out") || "production-upgrade-out");
 const WAIT_MIN = Number(process.env.HAK_WAIT_MINUTES || 150), ISSUE = process.env.HAK_RESPONSE_ISSUE || "234", REPO = process.env.GITHUB_REPOSITORY;
 const PASS = "ProdUpgrade2026ok", INSTALL = path.join(process.env.RUNNER_TEMP || os.tmpdir(), "hak-prod", "Tinh Luong HAK");
 const results = []; fs.mkdirSync(OUT, { recursive: true });
@@ -57,36 +57,62 @@ async function pollSealed(session, privateKey) {
 }
 
 const login = async (w) => { await w.waitForSelector("#main input[data-f=u]", { timeout: 60000 }); await w.fill("#main input[data-f=u]", "admin"); await w.fill("#main input[data-f=p]", PASS); await w.click("#main button.big"); await w.waitForSelector("#nav button[data-k=home]", { timeout: 60000 }); };
-const same = (a, b, skip) => Object.keys({ ...a, ...b }).filter((t) => t !== skip && (!a[t] || !b[t] || a[t].n !== b[t].n || a[t].h !== b[t].h));
+const snapshot = (d) => { const db = new DatabaseSync(path.join(d, "data.sqlite"), { readOnly: true }), out = {}; try { for (const t of db.prepare("SELECT DISTINCT tbl FROM records").all().map((r) => r.tbl)) out[t] = db.prepare("SELECT json FROM records WHERE tbl = ?").all(t).map((r) => r.json).sort(); } finally { db.close(); } return out; };
+const integrity = (d) => { const db = new DatabaseSync(path.join(d, "data.sqlite"), { readOnly: true }); try { return db.prepare("PRAGMA integrity_check").get().integrity_check; } finally { db.close(); } };
+const LOGIN_FIELDS = new Set(["dangNhapLuc"]);           // trường tài khoản được phép đổi khi đăng nhập
+const AUDIT_OK = new Set(["Đăng nhập", "Đăng xuất", "COMPANY_SYNC_BY_LICENSE"]); // thao tác nhật ký mới hợp lệ
+/** So hai ảnh chụp dữ liệu. Không bỏ cả bảng: nhật ký chỉ được thêm mục hợp lệ; tài khoản chỉ đổi trường đăng nhập; congty chỉ đổi khi cho phép đồng bộ giấy phép. */
+function compare(a, b, o) {
+  const bad = [], keys = new Set([...Object.keys(a), ...Object.keys(b)]), extra = (o && o.addedNhanvien) || 0;
+  for (const t of keys) {
+    const x = a[t] || [], y = b[t] || [];
+    if (t === "auditlog") {
+      const miss = x.filter((r) => !y.includes(r)); if (miss.length) bad.push("auditlog: mất " + miss.length + " mục cũ");
+      const added = y.filter((r) => !x.includes(r)).map((r) => { try { return JSON.parse(r).thaoTac; } catch (e) { return "?"; } }), notOk = added.filter((n) => !AUDIT_OK.has(n)); if (notOk.length) bad.push("auditlog: mục mới không hợp lệ " + [...new Set(notOk)].join("|"));
+    } else if (t === "nguoidung") {
+      const key = (r) => JSON.parse(r).tenDangNhap, mx = new Map(x.map((r) => [key(r), JSON.parse(r)])), my = new Map(y.map((r) => [key(r), JSON.parse(r)]));
+      if (mx.size !== my.size) bad.push("nguoidung: số tài khoản " + mx.size + "→" + my.size);
+      for (const [k, u] of mx) { const v = my.get(k); if (!v) { bad.push("nguoidung: mất " + k); continue; } for (const f of new Set([...Object.keys(u), ...Object.keys(v)])) if (!LOGIN_FIELDS.has(f) && JSON.stringify(u[f]) !== JSON.stringify(v[f])) bad.push("nguoidung[" + k + "]." + f + " đổi"); }
+    } else if (t === "congty") {
+      if (!(o && o.allowCompany) && JSON.stringify(x) !== JSON.stringify(y)) bad.push("congty đổi ngoài đồng bộ giấy phép");
+    } else if (t === "nhanvien") {
+      const miss = x.filter((r) => !y.includes(r)); if (miss.length) bad.push("nhanvien: mất " + miss.length + " dòng"); if (y.length !== x.length + extra) bad.push("nhanvien: " + x.length + "→" + y.length + " (kỳ vọng +" + extra + ")");
+    } else if (JSON.stringify(x) !== JSON.stringify(y)) bad.push(t + " đổi (" + x.length + "→" + y.length + ")");
+  }
+  return bad;
+}
+async function addEmployee(w, id) {
+  const ld = await w.evaluate(() => window.hakStore.load()), doc = JSON.parse(ld.text);
+  doc.nhanvien.push({ "Mã NV": id, "Họ và tên": "Nhân viên " + id });
+  return w.evaluate(([t, sig]) => window.hakStore.save(t, sig), [JSON.stringify(doc), ld.baseSig]);
+}
 (async () => {
   killAll();
-  ok("Bộ cài stable và candidate được truyền vào", fs.existsSync(STABLE) && fs.existsSync(CAND), "thiếu tệp");
-  console.log("STABLE_SHA256=" + sha(STABLE) + " CANDIDATE_SHA256=" + sha(CAND));
-  // 1. Bản production nguồn (stable 2.1.38; chưa có cổng HAK4) + dữ liệu thử nghiệm giả lập, tài khoản, đăng nhập thật
-  let r = install(STABLE); ok("Cài bản production nguồn (stable 2.1.38) im lặng", r.status === 0, "exit " + r.status);
+  ok("Bộ cài stable, 2.1.41 và candidate được truyền vào", fs.existsSync(STABLE) && fs.existsSync(PREV41) && fs.existsSync(CAND), "thiếu tệp");
+  console.log("STABLE_SHA256=" + sha(STABLE) + " PREV41_SHA256=" + sha(PREV41) + " CANDIDATE_SHA256=" + sha(CAND));
+  // 1. Production nguồn stable 2.1.38 (chưa có cổng HAK4) + dữ liệu giả lập và tài khoản
+  let r = install(STABLE); ok("Cài bản production liền trước (stable 2.1.38) im lặng", r.status === 0, "exit " + r.status);
   let h = await launch(); const dir = await dataDir(h.app);
   await h.w.waitForSelector("#main > *", { timeout: 60000 }); await h.app.close().catch(() => {}); killAll(); await sleep(2000);
   const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.sanluong = []; d.chamcong = []; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
   createStorage(dir).save(JSON.stringify(d));
-  h = await launch(); await login(h.w); ok("Stable: đăng nhập bằng tài khoản thử nghiệm", true);
-  await h.app.close().catch(() => {}); killAll(); await sleep(2500);
-  const base = digest(dir);
+  h = await launch(); await login(h.w); await h.app.close().catch(() => {}); killAll(); await sleep(2500);
+  const S0 = snapshot(dir); ok("Stable: dữ liệu giả lập, đăng nhập được, baseline lập xong", Object.keys(S0).length > 3 && integrity(dir) === "ok", Object.keys(S0).join(","));
   fs.mkdirSync(path.join(OUT, "backup"), { recursive: true }); fs.copyFileSync(path.join(dir, "data.sqlite"), path.join(OUT, "backup", "baseline.sqlite"));
-  ok("Baseline trước nâng cấp: các bảng dữ liệu và bản sao lưu", Object.keys(base).length > 3, JSON.stringify(Object.keys(base)));
-  fs.writeFileSync(path.join(OUT, "baseline.json"), JSON.stringify({ tables: base }, null, 2));
 
-  // 2. Nâng cấp bằng EXE candidate: dữ liệu giữ nguyên trước kích hoạt; app hiện mã HAK4 đang chờ trên chính máy này
-  r = install(CAND); ok("Nâng cấp đè bằng EXE candidate (im lặng)", r.status === 0, "exit " + r.status);
+  // 2. Nâng cấp cơ học 2.1.38 -> 2.1.41 (bản có HAK4, chưa kích hoạt): dữ liệu giữ nguyên; app hiện mã HAK4 trên chính máy này
+  r = install(PREV41); ok("Nâng cấp đè stable → 2.1.41 (bản có cổng HAK4) im lặng", r.status === 0, "exit " + r.status);
   h = await launch(); await h.w.waitForSelector("#wire", { timeout: 60000 });
-  ok("Candidate đòi kích hoạt HAK4 và hiện mã yêu cầu trên chính máy thử", /license\.html$/.test(h.w.url()), h.w.url());
+  ok("2.1.41 đòi kích hoạt HAK4 và hiện mã yêu cầu trên chính máy thử", /license\.html$/.test(h.w.url()), h.w.url());
   const wire = await h.w.locator("#wire").inputValue(); ok("Mã yêu cầu có dạng HAK4.", /^HAK4\./.test(wire), wire.slice(0, 12));
-  const pre = digest(dir); const d0 = same(base, pre); ok("Dữ liệu giữ nguyên sau nâng cấp, trước kích hoạt", d0.length === 0, d0.join(","));
+  const c0 = compare(S0, snapshot(dir)); ok("Nâng cấp cơ học 2.1.38→2.1.41, trước kích hoạt: dữ liệu giữ nguyên", c0.length === 0, c0.join("; "));
 
-  // 3. Chuyển mã yêu cầu cho chủ sở hữu, nhận phản hồi niêm phong
+  // 3. Mã yêu cầu cho chủ sở hữu, nhận phản hồi niêm phong
   const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 3072 }), session = crypto.randomBytes(9).toString("base64url");
   const pub = publicKey.export({ type: "spki", format: "der" }).toString("base64url");
-  const note = ["## Yêu cầu cấp phản hồi HAK PRODUCTION (TC-56)", "", "Mã yêu cầu HAK4 (công khai, dùng một lần, chỉ đúng máy thử này; app candidate " + path.basename(CAND) + ", SHA-256 `" + sha(CAND) + "`):", "", "```", wire, "```", "",
-    `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút. Yêu cầu này THAY THẾ mọi yêu cầu trước. Dữ liệu thử là giả lập, chưa có thông tin công ty; giấy phép nào của công ty nào cũng dùng được.`, "",
+  const note = ["## Yêu cầu cấp phản hồi HAK PRODUCTION (TC-56, TC-66)", "", "Mã yêu cầu HAK4 (công khai, dùng một lần, chỉ đúng máy thử này). Yêu cầu này THAY THẾ mọi yêu cầu trước.",
+    "Bản đang chờ kích hoạt: `2.1.41` (prerelease production), SHA-256 `" + sha(PREV41) + "`. Sau kích hoạt sẽ nâng cấp lên candidate `" + path.basename(CAND) + "`, SHA-256 `" + sha(CAND) + "`.", "", "```", wire, "```", "",
+    `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút (workflow: ${process.env.GITHUB_SERVER_URL}/${REPO}/actions/runs/${process.env.GITHUB_RUN_ID}). Dữ liệu thử là giả lập, chưa có thông tin công ty; giấy phép của công ty nào cũng dùng được.`, "",
     "Cấp HAKA4 + file .haksetup từ License Center production. Niêm phong bằng `docs/tools/seal-response.html`, rồi đăng **đúng một bình luận** vào Issue này.", "", "Khóa niêm phong công khai:", "```", pub, "```"].join("\n");
   fs.writeFileSync(path.join(OUT, "request.md"), note);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + "\n");
@@ -96,29 +122,53 @@ const same = (a, b, skip) => Object.keys({ ...a, ...b }).filter((t) => t !== ski
   if (!sealed) { ok("Nhận được phản hồi niêm phong trong thời hạn", false, "hết " + WAIT_MIN + " phút"); return finish(); }
   console.log("::add-mask::" + sealed.response); ok("Phản hồi niêm phong giải mã được bằng khóa riêng của phiên", typeof sealed.response === "string" && typeof sealed.file === "string");
 
-  // 4. Kích hoạt bằng phản hồi production trên chính phiên đã tạo yêu cầu
+  // 4. Kích hoạt bằng phản hồi production trên chính phiên đã tạo yêu cầu (bản 2.1.41), dùng nghiệp vụ, sao lưu
   await h.w.fill("#response", String(sealed.response).replace(/\s+/g, ""));
   await h.w.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(sealed.file, "base64") });
   await h.w.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file.");
   await h.w.click("#activate");
   let main = null; for (const t0 = Date.now(); Date.now() - t0 < 90000 && !main;) { main = h.app.windows().find((x) => /index\.html$/.test(x.url())); if (!main) { const e = await h.w.locator("#error").innerText().catch(() => ""); if (e) { ok("Kích hoạt bằng phản hồi production", false, e); return finish(); } await sleep(500); } }
-  ok("Kích hoạt bằng phản hồi production hợp lệ trên chính máy đã tạo yêu cầu", !!main);
+  ok("Kích hoạt bằng phản hồi production trên 2.1.41, đúng máy đã tạo yêu cầu", !!main);
   if (!main) return finish();
   await login(main); ok("Sau kích hoạt: đăng nhập bằng tài khoản cũ", true);
-  const info = await main.evaluate(() => window.hakLicenseInfo && window.hakLicenseInfo.get());
-  ok("Thẻ giấy phép production còn hiệu lực", !!(info && info.ok), JSON.stringify(info && { ok: info.ok }));
+  const info = await main.evaluate(() => window.hakLicenseInfo && window.hakLicenseInfo.get()); ok("Thẻ giấy phép production còn hiệu lực", !!(info && info.ok));
+  ok("Nghiệp vụ sau kích hoạt: lưu được dữ liệu (nhân sự mới)", (await addEmployee(main, "SAU-KICH-HOAT")) === true);
+  const bk = await main.evaluate(() => window.hakStore.backup("thu-sau-kich-hoat")); ok("Sao lưu bằng ứng dụng sau kích hoạt", !!bk, JSON.stringify(bk));
   await h.app.close().catch(() => {}); killAll(); await sleep(2500);
-  const lic1 = licenseFiles(dir); ok("Tệp giấy phép/đồng hồ/mã cài đặt đã được lưu", Object.keys(lic1).length > 0, "không thấy tệp");
+  const S1 = snapshot(dir), L1 = licenseFiles(dir);
+  const c1 = compare(S0, S1, { allowCompany: true, addedNhanvien: 1 }); ok("2.1.41 đã kích hoạt: dữ liệu khớp baseline (chỉ nhật ký đăng nhập/đồng bộ công ty, trường đăng nhập, 1 nhân sự mới)", c1.length === 0, c1.join("; "));
+  ok("Giấy phép/đồng hồ/mã cài đặt đã được lưu", Object.keys(L1).length > 0, "không thấy tệp");
 
-  // 5. Mở lại: không đòi kích hoạt lại, giấy phép giữ nguyên byte, dữ liệu nghiệp vụ không đổi
-  h = await launch(); ok("Mở lại: vào thẳng ứng dụng, không kích hoạt lại", !/license\.html$/.test(h.w.url()), h.w.url());
+  // 5. NÂNG CẤP TỪ BẢN PRODUCTION ĐÃ KÍCH HOẠT sang EXE candidate
+  r = install(CAND); ok("Nâng cấp đè 2.1.41 đã kích hoạt → EXE candidate (im lặng)", r.status === 0, "exit " + r.status);
+  h = await launch(); ok("Candidate: không đòi kích hoạt lại (giấy phép production giữ nguyên)", !/license\.html$/.test(h.w.url()), h.w.url());
   await login(h.w); const info2 = await h.w.evaluate(() => window.hakLicenseInfo && window.hakLicenseInfo.get());
-  ok("Mở lại: cùng hạn dùng giấy phép", !!(info && info2 && info2.ok && info2.expiresAt === info.expiresAt));
+  ok("Candidate: giấy phép còn hiệu lực, cùng hạn dùng", !!(info && info2 && info2.ok && info2.expiresAt === info.expiresAt));
+  ok("Candidate: nghiệp vụ lưu được dữ liệu (nhân sự mới thứ hai)", (await addEmployee(h.w, "SAU-NANG-CAP")) === true);
   await h.app.close().catch(() => {}); killAll(); await sleep(2500);
-  const lic2 = licenseFiles(dir), licDiff = Object.keys({ ...lic1, ...lic2 }).filter((k) => lic1[k] !== lic2[k]);
-  ok("Tệp giấy phép và đồng hồ giữ nguyên byte sau khi mở lại", licDiff.length === 0, licDiff.map((k) => path.basename(k)).join(","));
-  const post = digest(dir), d1 = same(base, post, "congty");
-  ok("Đối chiếu từng bảng (nhân sự, hợp đồng, chấm công, lương, thuế, BHXH, chứng từ, kỳ chốt, công thức, tài khoản, phân quyền, cấu hình): giữ nguyên", d1.length === 0, "khác: " + d1.join(","));
+  const S2 = snapshot(dir), L2 = licenseFiles(dir);
+  const ld = Object.keys({ ...L1, ...L2 }).filter((k) => L1[k] !== L2[k]); ok("Tệp giấy phép, đồng hồ và mã cài đặt giữ nguyên byte qua nâng cấp và sử dụng", ld.length === 0, ld.map((k) => path.basename(k)).join(","));
+  const c2 = compare(S1, S2, { addedNhanvien: 1 }); ok("Nâng cấp từ production đã kích hoạt: nhân sự, hợp đồng, chấm công, lương, thuế, BHXH, chứng từ, kỳ chốt, công thức, phân quyền, cấu hình, công ty, tài khoản (cả hash), nhật ký cũ đều giữ nguyên", c2.length === 0, c2.join("; "));
+  ok("SQLite: PRAGMA integrity_check = ok", integrity(dir) === "ok", integrity(dir));
+  const bks = fs.existsSync(path.join(dir, "backups")) ? fs.readdirSync(path.join(dir, "backups")).filter((f) => /thu-sau-kich-hoat/.test(f)) : [];
+  ok("Bản sao lưu do ứng dụng tạo còn đọc được và có dữ liệu", bks.length > 0 && JSON.parse(fs.readFileSync(path.join(dir, "backups", bks[0]), "utf8")).nhanvien.some((x) => x["Mã NV"] === "SAU-KICH-HOAT"), bks.join(","));
+
+  // 6. Repair và Rollback khi đã kích hoạt production
+  r = install(CAND); ok("Repair: cài đè cùng bản candidate", r.status === 0, "exit " + r.status);
+  h = await launch(); ok("Sau Repair: không đòi kích hoạt lại", !/license\.html$/.test(h.w.url()), h.w.url()); await login(h.w);
+  await h.app.close().catch(() => {}); killAll(); await sleep(2500);
+  const c3 = compare(S2, snapshot(dir)); ok("Sau Repair: dữ liệu giữ nguyên", c3.length === 0, c3.join("; "));
+  const L3 = licenseFiles(dir); ok("Sau Repair: giấy phép/đồng hồ giữ nguyên byte", Object.keys({ ...L1, ...L3 }).every((k) => L1[k] === L3[k]));
+  const S3 = snapshot(dir);
+  r = install(PREV41); ok("Rollback: cài lại 2.1.41 đè lên candidate", r.status === 0, "exit " + r.status);
+  const c4 = compare(S3, snapshot(dir)); ok("Sau rollback (chưa mở app): dữ liệu và SQLite nguyên vẹn", c4.length === 0 && integrity(dir) === "ok", c4.join("; "));
+  h = await launch(); ok("2.1.41 sau rollback: vẫn được kích hoạt, không đòi lại", !/license\.html$/.test(h.w.url()), h.w.url()); await login(h.w);
+  await h.app.close().catch(() => {}); killAll(); await sleep(2500);
+  const L4 = licenseFiles(dir); ok("Sau rollback: giấy phép/đồng hồ giữ nguyên byte", Object.keys({ ...L1, ...L4 }).every((k) => L1[k] === L4[k]));
+  r = install(CAND); ok("Cài lại candidate sau rollback", r.status === 0, "exit " + r.status);
+  h = await launch(); ok("Candidate sau rollback: không đòi kích hoạt lại", !/license\.html$/.test(h.w.url()), h.w.url()); await login(h.w);
+  await h.app.close().catch(() => {}); killAll(); await sleep(2000);
+  const c5 = compare(S3, snapshot(dir)); ok("Cuối chuỗi: dữ liệu nghiệp vụ khớp trước rollback", c5.length === 0 && integrity(dir) === "ok", c5.join("; "));
   finish();
 })().catch((e) => { ok("Chạy kiểm thử production không lỗi", false, e && e.stack || e); finish(); });
 function finish() { killAll(); fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2)); const bad = results.filter((x) => !x.pass).length; console.log(bad ? "FAILED " + bad : "ALL PASS"); process.exit(bad ? 1 : 0); }

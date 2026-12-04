@@ -51,6 +51,13 @@ jobs:
           New-Item -ItemType Directory -Path previous | Out-Null
           gh release download v2.1.38 --repo $env:GITHUB_REPOSITORY --pattern 'TinhLuongHAK-V10.4-Setup-2.1.38.exe' --dir previous
           if ($LASTEXITCODE -ne 0) { throw 'Could not download stable' }
+          $trial = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v2.1.41" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $trial.prerelease) { throw 'v2.1.41 controlled prerelease status changed' }
+          gh release download v2.1.41 --repo $env:GITHUB_REPOSITORY --pattern 'TinhLuongHAK-V10.4-Setup-2.1.41.exe' --dir previous
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download v2.1.41' }
+          $p41 = Get-Item previous/TinhLuongHAK-V10.4-Setup-2.1.41.exe
+          if ((Get-FileHash $p41.FullName -Algorithm SHA256).Hash -ine 'da72d0f6279ccc282ac4877de08ea3d83b949feda62ec341a7dcc7e240a11918') { throw 'v2.1.41 SHA256 mismatch' }
+          "PREV41_SETUP=$($p41.FullName)" >> $env:GITHUB_ENV
           $cand = Get-ChildItem artifacts -Recurse -Filter "TinhLuongHAK-V10.4-Setup-$env:CANDIDATE_VERSION.exe" | Select-Object -First 1
           $prev = Get-Item previous/TinhLuongHAK-V10.4-Setup-2.1.38.exe
           $ch = (Get-FileHash $cand.FullName -Algorithm SHA256).Hash; $ph = (Get-FileHash $prev.FullName -Algorithm SHA256).Hash
@@ -64,13 +71,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
-      - name: Activate stable with the owner-sealed production response, then upgrade to the candidate
+      - name: Upgrade stable to 2.1.41, activate with the owner-sealed production response, then upgrade the activated install to the candidate
         working-directory: LuongHAK_Offline
         env:
           GH_TOKEN: ${{ github.token }}
           HAK_WAIT_MINUTES: '150'
           HAK_RESPONSE_ISSUE: '234'
-        run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --candidate "$env:CANDIDATE_SETUP" --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
+        run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
       - name: Upload results (no data, no license material)
         if: always()
         uses: actions/upload-artifact@v7
