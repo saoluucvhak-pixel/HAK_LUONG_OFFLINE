@@ -92,11 +92,35 @@ function Setup-Registration {
   [ordered]@{ registry = @($items); shortcuts = $shortcuts } | ConvertTo-Json -Compress -Depth 5
 }
 
-function Require-InstalledRegistration([string]$registration) {
+function Require-InstalledRegistration([string]$registration, [switch]$RequireLinks) {
   $found = $registration | ConvertFrom-Json
   Check ($found.registry.Count -gt 0) 'No uninstall registration points to the actual fixture installation'
-  Check ($found.shortcuts.folder -match 'Programs') 'No Start menu shortcut targets the installed fixture executable'
-  Check ($found.shortcuts.folder -match 'DesktopDirectory') 'No desktop shortcut targets the installed fixture executable'
+  if ($RequireLinks) {
+    Check ($found.shortcuts.folder -match 'Programs') 'No Start menu shortcut targets the installed fixture executable'
+    Check ($found.shortcuts.folder -match 'DesktopDirectory') 'No desktop shortcut targets the installed fixture executable'
+  }
+}
+
+function Set-RollbackFixtureLinks {
+  $registration = Setup-Registration | ConvertFrom-Json
+  $perUser = $registration.registry.UninstallString -match '/currentuser\b'
+  $programs = [Environment]::GetFolderPath($(if ($perUser) { 'Programs' } else { 'CommonPrograms' }))
+  $desktop = [Environment]::GetFolderPath($(if ($perUser) { 'DesktopDirectory' } else { 'CommonDesktopDirectory' }))
+  Check ($programs -and $desktop) 'The runner is missing the installer shell shortcut directories'
+  $startMenu = Join-Path $programs 'HAK'
+  New-Item -ItemType Directory -Path $startMenu,$desktop -Force | Out-Null
+  $paths = (Join-Path $startMenu 'Tính Lương HAK.lnk'), (Join-Path $desktop 'Tính Lương HAK.lnk')
+  $shell = New-Object -ComObject WScript.Shell
+  foreach ($linkPath in $paths) {
+    if (-not (Test-Path -LiteralPath $linkPath)) {
+      $link = $shell.CreateShortcut($linkPath)
+      $link.TargetPath = $appExe
+      $link.WorkingDirectory = $installDir
+      $link.Description = 'Previous-version Windows rollback fixture'
+      $link.Save()
+      Write-Host "Seeded existing-user shortcut fixture: $linkPath"
+    }
+  }
 }
 
 function Setup-Journal {
@@ -361,7 +385,9 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
 
 Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
   $before = Hash $database
-  Require-InstalledRegistration (Setup-Registration)
+  $guiBaseline = Setup-Registration
+  Set-Content -LiteralPath (Join-Path $OutDir 'gui-uninstall-registration-baseline.json') -Value $guiBaseline -Encoding utf8
+  Require-InstalledRegistration $guiBaseline
   $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
   Check ($null -ne $uninstaller) 'Installed GUI uninstaller is absent'
   # Use the runner's installed NSIS executable without its temporary self-copy so
@@ -403,7 +429,9 @@ Case 'TC-30-GUI-uninstall-and-reinstall-preserves-fixture' {
   Remove-Item -LiteralPath $uninstaller.FullName -Force -ErrorAction SilentlyContinue
   Run-Setup 'TC-30-gui-reinstall-after-removal' $installDir '' 'new' | Out-Host
   Check ((InstalledVersion) -match $candidateVersionPattern) "GUI reinstall did not restore candidate $CandidateVersion"
-  Require-InstalledRegistration (Setup-Registration)
+  $reinstalled = Setup-Registration
+  Set-Content -LiteralPath (Join-Path $OutDir 'gui-reinstalled-registration.json') -Value $reinstalled -Encoding utf8
+  Require-InstalledRegistration $reinstalled
   Check ((Hash $database) -eq $before) 'GUI reinstall changed SQLite before production activation'
   'Used the visible Uninstall button and fresh-install wizard; executable and registration were removed, the candidate was reinstalled, and SQLite stayed unchanged.'
 }
@@ -431,6 +459,7 @@ Case 'Rollback-binary-to-verified-stable-installer' {
   $code = Silent-Setup $Previous
   Check ($code -eq 0 -and (InstalledVersion) -match '^2\.1\.38(\.|$)') "Stable reinstallation for rollback failed (exit $code)"
   Check ((Hash $database) -eq $before) 'Binary rollback changed staged SQLite'
+  Set-RollbackFixtureLinks
   'Verified previous binary restored; SQLite unchanged. Does not exercise automatic rollback during extraction'
 }
 
@@ -478,7 +507,7 @@ if ($VerifyLaunchBlocked) {
     $beforeDb = Hash $database
     $beforeProgram = Hash $asar
     $beforeRegistration = Setup-Registration
-    Require-InstalledRegistration $beforeRegistration
+    Require-InstalledRegistration $beforeRegistration -RequireLinks
     $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$target" -PassThru
     try {
       $observedAsar = $null
@@ -534,7 +563,7 @@ if ($Transactional) {
     $beforeDb = Hash $database
     $beforeProgram = Hash $asar
     $beforeRegistration = Setup-Registration
-    Require-InstalledRegistration $beforeRegistration
+    Require-InstalledRegistration $beforeRegistration -RequireLinks
     Set-Content -LiteralPath (Join-Path $OutDir 'post-cutover-registration-baseline.json') -Value $beforeRegistration -Encoding utf8
     $p = Start-Process -FilePath $Candidate -ArgumentList "/S /D=$installDir" -PassThru
     try {
@@ -558,6 +587,15 @@ if ($Transactional) {
       Check ((Hash (Join-Path $interrupted.backup 'resources\app.asar')) -eq $beforeProgram) 'Previous app payload not preserved in cutover backup'
       Check ((Hash $database) -eq $beforeDb) 'Cutover changed the SQLite profile'
       Check (-not (Setup-MutexPresent)) 'Setup mutex survived the killed process'
+      $savedRegistration = $beforeRegistration | ConvertFrom-Json
+      foreach ($link in $savedRegistration.shortcuts) {
+        Check ($record.links.path -contains $link.path) "Recovery journal did not capture shortcut $($link.path)"
+      }
+      # Simulate metadata partially written before interruption, so comparing
+      # equal states cannot pass unless recovery actually restores those values.
+      Set-ItemProperty -LiteralPath $savedRegistration.registry[0].PSPath -Name DisplayVersion -Value 'QA-interrupted-cutover'
+      foreach ($link in $savedRegistration.shortcuts) { Remove-Item -LiteralPath $link.path -Force }
+      Check ((Setup-Registration) -ne $beforeRegistration) 'Interrupted fixture metadata was not perturbed'
       Probe-Abort 'cancel' $beforeProgram $beforeDb | Out-Host
       Check ((Hash $asar) -eq $beforeProgram -and (Hash $database) -eq $beforeDb) 'Restarted Setup failed to restore previous payload and SQLite'
       $afterRegistration = Setup-Registration
