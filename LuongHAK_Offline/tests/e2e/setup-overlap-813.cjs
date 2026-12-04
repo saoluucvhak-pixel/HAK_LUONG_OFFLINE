@@ -39,6 +39,20 @@ function processExit(proc, timeoutMs) {
 
 async function secondApp(app, db, identity) {
   const changeCounter = () => db.prepare("PRAGMA data_version").get().data_version;
+  // The initial login can schedule an audit save after the home tab first appears.
+  // Establish a quiet profile before attributing a SQLite write to a second launch.
+  let quietSince = Date.now();
+  const settleDeadline = quietSince + 6000;
+  let lastVersion = changeCounter();
+  while (Date.now() - quietSince < 1000) {
+    await delay(100);
+    const currentVersion = changeCounter();
+    if (currentVersion !== lastVersion) {
+      lastVersion = currentVersion;
+      quietSince = Date.now();
+    }
+    assert.ok(Date.now() < settleDeadline, "The stable app never settled after login");
+  }
   const versionBefore = changeCounter();
   const windowsBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
   const child = cp.spawn(identity.exe, [], {
