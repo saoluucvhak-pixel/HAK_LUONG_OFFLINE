@@ -28,8 +28,8 @@ function Check($condition, [string]$description) {
 function Read-Text([string]$file) { [IO.File]::ReadAllText($file) }
 function Put-Text([string]$file, [string]$content) { [IO.File]::WriteAllText($file, $content) }
 
-function Run-Transaction([string]$action, [int]$expectedExit = 0) {
-  & $ps -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $helper -Action $action -StateRoot $stateRoot -Target $target -Stage $stage -InstallMode CurrentUser -Enrollment update -InstallKey $installKey -UninstallKey $uninstallKey -Executable $exe -Uninstaller $uninstall -ExpectedVersion 2.1.43 -OldDesktop $link -NewDesktop $link
+function Run-Transaction([string]$action, [int]$expectedExit = 0, [string]$targetArgument = $target, [string]$stageArgument = $stage) {
+  & $ps -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $helper -Action $action -StateRoot $stateRoot -Target $targetArgument -Stage $stageArgument -InstallMode CurrentUser -Enrollment update -InstallKey $installKey -UninstallKey $uninstallKey -Executable $exe -Uninstaller $uninstall -ExpectedVersion 2.1.43 -OldDesktop $link -NewDesktop $link
   Check ($LASTEXITCODE -eq $expectedExit) "$action exit $LASTEXITCODE; expected $expectedExit"
 }
 
@@ -120,17 +120,24 @@ try {
   Run-Transaction Recover
   Assert-Old 'rename-gap recovery'
 
-  Run-Transaction Prepare
+  # Windows may return a short alias for TEMP. Use a deterministic alternate
+  # spelling here to exercise the same normalization in every Setup phase.
+  [void][IO.Directory]::CreateDirectory((Join-Path $root 'alias'))
+  $aliasTarget = Join-Path $root 'alias\..\install'
+  $aliasStage = $aliasTarget + '.hak-stage-99999'
+  Run-Transaction Prepare -targetArgument $aliasTarget -stageArgument $aliasStage
   Seed-Stage
   Put-Text (Join-Path $stage 'hak-payload.json') $fixtureManifest
-  Run-Transaction Activate
+  Run-Transaction Verify -targetArgument $aliasTarget -stageArgument $aliasStage
+  Run-Transaction Activate -targetArgument $aliasTarget -stageArgument $aliasStage
+  Set-ItemProperty -Path "HKCU:\$installKey" -Name InstallLocation -Value $aliasTarget
   Set-ItemProperty -Path "HKCU:\$uninstallKey" -Name DisplayVersion -Value '2.1.43'
-  Run-Transaction Commit
+  Run-Transaction Commit -targetArgument $aliasTarget -stageArgument $aliasStage
   Run-Transaction Recover
   Check ((Read-Text (Join-Path $target 'resources/app.asar')) -eq 'new asar') 'committed payload regressed'
   Check (-not (Test-Path -LiteralPath $backup)) 'committed backup remained'
   Check (-not (Test-Path -LiteralPath $journal)) 'committed journal remained'
-  Write-Host 'PASS Setup journal: staging, hash failure, cutover, rename gap, metadata restore and commit'
+  Write-Host 'PASS Setup journal: staging, hash failure, cutover, rename gap, metadata restore and commit through a Windows path alias'
 } finally {
   if ($mutex) { $mutex.Dispose() }
   Remove-Item "HKCU:\$installKey","HKCU:\$uninstallKey" -Recurse -Force -ErrorAction SilentlyContinue
