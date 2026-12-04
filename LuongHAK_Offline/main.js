@@ -1289,7 +1289,7 @@ function boot() {
   // Nếu runtime không có node:sqlite thì dùng data.json (không mở SQLite hỏng/thiếu một cách âm thầm trên dữ liệu đã chuyển: xem sqlite-storage.js).
   storage = (() => {
     const dir = activeDataDir;
-    const opts = { assertAvailable: assertDataAvailable };
+    const opts = { assertAvailable: assertDataAvailable, fs: companyData.guardedFileSystem(assertDataAvailable) };
     if (!activeCompany.externalData) {
       if (process.env.HAK_STORAGE === "json") return createStorage(dir, opts);
       try { require("node:sqlite"); } catch (e) { return createStorage(dir, opts); }

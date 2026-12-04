@@ -47,10 +47,9 @@ function createStorage(dir, opts) {
   const fs = opts.fs || realFs;
   const now = opts.now || (() => new Date());
   const rand = opts.rand || (() => crypto.randomBytes(3).toString("hex"));
-  const assertAvailable = opts.assertAvailable || (() => {});
   const dataFile = path.join(dir, "data.json");
   const backupDir = path.join(dir, "backups");
-  const ensure = () => { assertAvailable(); fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(backupDir, { recursive: true }); };
+  const ensure = () => { fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(backupDir, { recursive: true }); };
   const exists = (f) => { try { fs.statSync(f); return true; } catch (e) { return false; } };
   const settingsFile = path.join(dir, "settings.json"); // cấu hình RIÊNG của máy này (không nằm trong data.json)
   function readSettings() { try { const o = JSON.parse(fs.readFileSync(settingsFile, "utf8")); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
@@ -59,7 +58,6 @@ function createStorage(dir, opts) {
   function fsyncDir(d) { let fd; try { fd = fs.openSync(d, "r"); fs.fsyncSync(fd); } catch (e) { /* Windows không mở được thư mục — bỏ qua */ } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (e) { /* bỏ qua */ } } }
   /** Ghi nguyên tử: file tạm (tên riêng) → fsync → rename. exclusive=true: không bao giờ đè file đích đã có. */
   function writeAtomic(file, text, exclusive) {
-    assertAvailable();
     const tmp = file + "." + rand() + ".tmp";
     let fd = null;
     try {
@@ -266,7 +264,6 @@ function createStorage(dir, opts) {
     });
   }
   function load() {
-    try { assertAvailable(); } catch (e) { return { ok: false, error: errText(e), backups: [] }; }
     try { cleanupTmp(); } catch (e) { /* file tạm sót lại do mất điện — không ảnh hưởng dữ liệu */ }
     if (!exists(dataFile)) return { ok: true, text: null };
     let text;
@@ -308,7 +305,6 @@ function createStorage(dir, opts) {
   function verifyAll() { return list().map((b) => { const v = verifyBackup(b.name); return Object.assign(b, { status: v.status, error: v.error || "" }); }); }
   /** Khi file chính hỏng: cất file hỏng sang tên riêng (không xóa, không đè file hỏng cất trước đó). */
   function quarantineCorrupt() {
-    assertAvailable();
     if (!exists(dataFile)) return null;
     ensure();
     let f;

@@ -122,4 +122,17 @@ function writeNew(file, contents, created) {
   finally { fs.closeSync(fd); }
 }
 
-module.exports = { rootOf, inspect, assertDbBinding, marker, provision };
+function guardedFileSystem(assertAvailable) {
+  const guarded = Object.create(fs);
+  // Kho JSON dùng các lệnh theo tên đường dẫn dưới đây cho cả bản xuất và bản sao lưu.
+  // File descriptor đã mở giữ nguyên liên kết với tệp trên ổ nguồn đến khi đóng.
+  for (const method of ["mkdirSync", "openSync", "readFileSync", "readdirSync", "renameSync", "statSync", "unlinkSync"]) {
+    guarded[method] = (...args) => {
+      assertAvailable();
+      return fs[method](...args);
+    };
+  }
+  return guarded;
+}
+
+module.exports = { rootOf, inspect, assertDbBinding, marker, provision, guardedFileSystem };
