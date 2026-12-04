@@ -131,7 +131,8 @@ function registerIpc() {
     if (dataError) return dataError;
     if (!licenseRuntime || !licenseRuntime.service) return "";
     const now = Date.now();
-    if (!_licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok) {
+    const cachedExpiry = _licCache.res.expiresAt * 1000;
+    if (!_licCache.at || now < _licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok || now >= cachedExpiry) {
       _licCache = { at: now, res: licenseRuntime.service.status() };
     }
     return _licCache.res.ok ? "" : (_licCache.res.message || "Giấy phép không còn hiệu lực — vui lòng gia hạn trước khi ghi hoặc xuất dữ liệu.");
