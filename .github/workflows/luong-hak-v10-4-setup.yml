@@ -214,7 +214,15 @@ jobs:
           $testedHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Setup QA: $setup; bản phát hành: $release; bản trước: $($prevArgs -join ' ')"
           node tests/e2e/installed-setup.cjs --setup $setup @prevArgs
-          if ($LASTEXITCODE -ne 0) { throw "Kiểm bộ cài thật thất bại (exit $LASTEXITCODE)" }
+          if ($LASTEXITCODE -ne 0) {
+            $failure = $LASTEXITCODE
+            $diagnostics = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+            if (Test-Path -LiteralPath $diagnostics -PathType Leaf) {
+              Write-Host 'Setup transaction diagnostics from the Windows test runner:'
+              Get-Content -LiteralPath $diagnostics -Encoding Unicode -Tail 12
+            }
+            throw "Kiểm bộ cài thật thất bại (exit $failure)"
+          }
           $afterHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($afterHash -cne $testedHash) { throw 'Installer changed during acceptance testing' }
           Write-Host "Tested installer SHA-256: $testedHash"
