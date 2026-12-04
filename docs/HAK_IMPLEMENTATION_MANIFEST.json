@@ -344,6 +344,11 @@
         "sha": "c54ea381fcd75574047aa41f68d57cca53cd281a",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271248259",
         "status": "Integrated singleton and predecessor coverage; verify run requested. See exact run for results."
+      },
+      {
+        "sha": "c69258f35193d8f9442566300d80814fb5769616",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47271987055",
+        "status": "Full verify requested after Windows path-alias repair, exact production-EXE smoke and two QA predecessor lanes"
       }
     ],
     "artifacts": [
@@ -358,7 +363,7 @@
   },
   "progress": {
     "blockers": [
-      "Windows silent fresh installation exit 1117 and final installer checksum and acceptance",
+      "Windows gate on the integrated candidate and repeat exact installer acceptance after 1117 diagnosis",
       "Repeat APP singleton, Setup/APP fence, rollback and dataDir detach/reattach on the final installer",
       "Live TC-56 and production predecessor upgrade through activation with data and account verification",
       "TC-50 sanctioned production Install Admin recovery or approved disposition",
