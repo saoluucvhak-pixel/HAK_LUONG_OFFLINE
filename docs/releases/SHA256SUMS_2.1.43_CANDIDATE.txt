@@ -1,1 +1,1 @@
-d72a9dedbb020378458160115039b61956f18595c5134962133c93ceb318161a  TinhLuongHAK-V10.4-Setup-2.1.43.exe  # candidate b3ee256, CI #849 artifact 15827068080, NOT for release
+5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e  TinhLuongHAK-V10.4-Setup-2.1.43.exe

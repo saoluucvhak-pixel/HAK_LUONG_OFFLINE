@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "standardVersion": "3.3",
-  "status": "ACCEPTANCE_READY_FOR_KCS_AND_OWNER_REVIEW",
+  "status": "CHECKPOINT_REVIEW_PENDING_SECURITY_FIX_AND_PRODUCTION",
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
     "baseBranch": "main",
     "baseSha": "29060291e69b8fbaff17f9cab37792046876e1d6",
     "workBranch": "feat/ux01-v33-acceptance",
-    "headSha": "b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8",
+    "headSha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
     "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/237",
     "sourceVersion": "2.1.41",
     "targetVersion": "2.1.43",
@@ -131,15 +131,17 @@
     ],
     "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required",
     "candidate": {
-      "sha": "b3ee256e56d6c35c3ed5e04157bbbbf1984f62b8",
+      "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
       "ci": {
-        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305283701",
-        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47305313737",
+        "pullRequestRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767",
+        "verifyRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+        "guiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865",
         "versionGate": "success"
       },
-      "artifactId": 15827068080,
-      "exeSha256": "d72a9dedbb020378458160115039b61956f18595c5134962133c93ceb318161a",
-      "note": "Mốc kiểm định trên nhánh QA. EXE ban hành phải được dựng lại trên main và được chủ sở hữu duyệt SHA, run, artifact, checksum."
+      "artifactId": 15831447998,
+      "exeSha256": "5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e",
+      "note": "Checkpoint xác minh byte từ CI #850; chờ bản sửa bootstrap hết hạn và ứng viên kế tiếp. EXE ban hành phải được dựng trên main và được chủ sở hữu duyệt SHA, run, artifact, checksum.",
+      "zipSha256": "46a12367329c6ff2c037eadf9bf5addd87bc21a046afe028bbd7fa065eaa24ad"
     }
   },
   "business": {
@@ -385,6 +387,21 @@
         "sha": "9292578bd6c4c7500cf7593aea770652f7199255",
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47274061995",
         "status": "Full verify requested after RC-34 Install Admin password confirmation fix in RC2 QA"
+      },
+      {
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+        "status": "7/7 and version gate passed; production-policy EXE and QA predecessor lanes passed; publish skipped"
+      },
+      {
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767",
+        "status": "7/7 passed; publish skipped"
+      },
+      {
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865",
+        "status": "Setup GUI #39 passed"
       }
     ],
     "artifacts": [
@@ -394,16 +411,40 @@
         "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47037200964",
         "zipSha256": "a3fe53e2420d8dc06f269e04d48702ab4546f7a2c7dcba7acddf200263d06891",
         "exeSha256": "30e2819b01c500aff9fe233986e783626bfcc52e38203a256077deb26e2b5930"
+      },
+      {
+        "id": 15831447998,
+        "sha": "ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529",
+        "zipSha256": "46a12367329c6ff2c037eadf9bf5addd87bc21a046afe028bbd7fa065eaa24ad",
+        "exeSha256": "5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e"
       }
     ],
-    "harnessNote": "Harness QA ở claude/lucid-johnson-cbg4sg (6f77e69) kiểm EXE ghim theo run/artifact/SHA-256 của b3ee256."
+    "harnessNote": "Harness 773bcf9e041a051dbf99ccdb190c38a49526ed5f checks exact CI #850 EXE when applicable. QA-only Repair and RC2 runs bind to candidate source and use test keys.",
+    "currentVerification": {
+      "windowsUpgradeGates": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069",
+      "qaRepair": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051",
+      "qaRecovery": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724012",
+      "lc40Independent": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313587755",
+      "production": {
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128",
+        "status": "PENDING_LIVE_RESPONSE",
+        "scope": [
+          "TC-56",
+          "TC-66",
+          "LU-24",
+          "RC-59"
+        ]
+      }
+    }
   },
   "progress": {
     "blockers": [
-      "Independent human KCS confirmation and owner release approval (G5)",
-      "Repair/rollback on a production-activated install not exercised (production run stopped at a test parsing bug)",
-      "RC-59 recovery before/after upgrade on production-activated install; TC-64 interruption inside an open SQLite transaction",
-      "Official BUILD_INFO/SHA256SUMS must come from a build on main after owner approval"
+      "Independent KCS confirmation and owner acceptance (G5)",
+      "Current production activation, activated upgrade, repair/rollback and recovery evidence",
+      "Official BUILD_INFO/SHA256SUMS are bound to an approved main build",
+      "KCS expired-license bootstrap metadata finding (_inputReviews); narrow correction and exact verification pending",
+      "TC-56 requires successful official production Company Admin recovery, separate from activation and negative recovery probes"
     ],
     "decisions": [
       {
@@ -445,7 +486,7 @@
         "reference": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905"
       }
     ],
-    "nextAction": "KCS review of dossier at b3ee256; owner decision on merge/tag/release; rebuild on main via verify workflow and present SHA, run ID, artifact ID, checksum for approval."
+    "nextAction": "Close the distinct open technical and production checks, update evidence by exact SHA/artifact, then submit the dossier for owner acceptance. No merge, tag or publication is authorized in this work."
   },
   "notes": "Evidence entries bind to their own source SHAs. The earlier #822 EXE is excluded from release acceptance after the Windows failures. Production and publication require separate authorization.",
   "trackingBranch": "feat/ux01-v33-acceptance",
@@ -465,8 +506,8 @@
     "G0": "DONE",
     "G1": "DONE",
     "G2": "DONE_WITH_APPROVED_EXCEPTIONS",
-    "G3": "PARTIAL_REPAIR_ROLLBACK_ON_PRODUCTION_ACTIVATED_NOT_RUN",
-    "G4": "DONE_ON_b3ee256_CI_849_VERSION_GATE_PASS",
+    "G3": "PENDING_CURRENT_PRODUCTION_ACTIVATION_REPAIR_ROLLBACK_AND_RECOVERY",
+    "G4": "CHECKPOINT_ea2e0e8_CI_850_VERSION_GATE_PASS_FINAL_FIX_PENDING",
     "G5": "PENDING_INDEPENDENT_KCS_AND_OWNER_APPROVAL"
   },
   "approvedExceptions": [

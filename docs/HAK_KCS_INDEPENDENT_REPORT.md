@@ -1,5 +1,7 @@
 # HAK_LUONG_OFFLINE — Báo cáo Kiểm định KCS & Bàn giao Nghiệm thu V3.3
 
+> **Hồ sơ KCS hiện hành:** xem mục “Tiếp nhận bằng chứng ứng viên ea2e0e8” cuối tệp. Đây là bản tổng hợp chứng cứ để KCS độc lập xác nhận. Các mục đầu tệp là lịch sử kiểm định.
+
 - **Repository:** `saoluucvhak-pixel/HAK_LUONG_OFFLINE`
 - **Main Baseline (#802):** `29060291e69b8fbaff17f9cab37792046876e1d6` (CI Run `46830143036`, `publish-release` `skipped`)
 - **Candidate Branch:** `feat/ux01-v33-acceptance` (không ghi đè PR #233 `0e8d3e6cf62abcd67d89841665445db1440ca2b7`)
@@ -113,3 +115,15 @@ Hồ sơ này ghi bằng chứng để KCS và chủ sở hữu tiếp tục ki�
 ## Bổ sung 04/12/2026 — chờ KCS xác nhận độc lập
 
 Bằng chứng mới gồm: sửa LU-D07 trên `9268504`, EXE #844, ma trận 189/9/7. Đề nghị KCS kiểm lại TC-30, TC-64, TC-54, LC-23, RC-44 trên đúng EXE `6e4308e4062c9924e05001e17d553f5f615ab14469c63d49baef170bc7e4289f` và xem xét đề nghị DEFERRED cho TC-50 và batch của LC-26. Hồi quy cần chú ý: đường đăng nhập và `auth-recover` khi giấy phép hết hạn, kênh `hak-reset` và `o04-company` không còn bị chặn bởi giấy phép hết hạn (chỉ bởi Setup, thư mục dữ liệu và tác vụ nền). KCS độc lập chưa xác nhận trong phiên này.
+
+## Tiếp nhận bằng chứng ứng viên ea2e0e8
+
+- Checkpoint kiểm định `ea2e0e8252ab704acb4a7e0de444e5a8fe7bddb2`, Setup 2.1.43. [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529) và [CI #851](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767) đạt 7/7, cổng phiên bản đạt ở #850. [Setup GUI #39](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865) đạt. Artifact #850 `15831447998`, EXE SHA-256 `5616bd754635594c7aa21e0bbb0700e30803f193357bb5d631eebead99d4c80e`.
+- Electron E2E đạt 300/300 và quét 138 cầu IPC trên từng hồ sơ thử có tài khoản và có kho hỏng. Cổng Main giới hạn IPC cho đặt lại mật khẩu, không trả dữ liệu hoặc metadata sao lưu, không tạo bản sao lưu, không cấp phiên nghiệp vụ khi hết hạn. Unit/integration/regression Windows đạt 1.778/1.778. [Electron E2E](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144975266206) · [Windows CI, 1.778 ca](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149)
+- Windows kiểm đúng EXE #850, gồm Setup–APP fence, WAL chưa checkpoint và phục hồi khi dừng giữa cắt chuyển. CI #850 kiểm ba điểm ngắt SQLite giữa giao dịch, ngay trước và ngay sau COMMIT. Các ca xác minh `integrity_check`, tính nguyên tử, kỳ lương đã chốt và nhật ký, cùng khả năng ghi sau khi phục hồi. Lượt mở trùng bản stable lịch sử vẫn có `data_version unchanged=False`, hàng SQLite không đổi. [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069) · [Windows CI, 1.778 ca](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149)
+- Đạt trên ứng viên theo phạm vi từng lượt: [TC-08 Repair QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051), [RC2 QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724012), [LC-40 Windows Chrome và Edge](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313587755) và [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069). TC-08 và Recovery RC2 dùng khóa thử. LC-40 dùng issuer QA trên Chrome/Edge thật. Windows Upgrade Gates kiểm EXE #850 với dữ liệu giả lập, trước khi kích hoạt production.
+- Lượt production trên EXE #850 còn chờ phản hồi cho phiên hiện hành. Chưa có kết quả kích hoạt, nâng cấp đã cấp phép, Repair/rollback hoặc Recovery trên đúng EXE này. [Production TC-56/66/RC-59](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128)
+- Giữ hai ngoại lệ TC-50 và LC-26 theo quyết định chủ sở hữu. Ma trận 205 dòng nằm tại [HAK_ACCEPTANCE_MATRIX.md](./HAK_ACCEPTANCE_MATRIX.md). G5 chờ kết luận KCS và nghiệm thu của chủ sở hữu.
+- KCS đã đối chiếu TC-64 trên EXE ghim và ba điểm ngắt SQLite. TC-56 còn mở bước đặt lại mật khẩu bằng phản hồi production chính thức; ca kích hoạt và ca tạo yêu cầu/nhập phản hồi sai không thay cho bước đặt lại thành công. RC-59 chờ bằng chứng production.
+- Rà soát KCS phát hiện bootstrap khi hết hạn vẫn có thể đưa một phần siêu dữ liệu nghiệp vụ vào `_inputReviews`. Bản sửa hẹp đang được kiểm. Bằng chứng của checkpoint `ea2e0e8` được giữ theo phạm vi đã chạy. Cần ghim ứng viên, CI và checksum mới sau khi sửa.
+- LU-D07 cho phép khôi phục mật khẩu Company Admin khi giấy phép hết hạn, với nghiệp vụ vẫn khóa. LU-D08 hoãn cấp phép hàng loạt trong 2.1.43. Hai quyết định theo [sổ chủ sở hữu](./CAU_HOI_CHO_CHU_SO_HUU.md).

@@ -1,5 +1,15 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
+## 2.1.43 — Ứng viên kiểm định ea2e0e8 (04/12/2026)
+
+| Nhóm | Kết quả |
+|---|---|
+| CI, lint, kiểm thử tự động | 7/7 job và cổng phiên bản, 1.778/1.778 unit/integration/regression trên Windows. [CI #850](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529) · [CI #851](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529767) |
+| Electron | 300/300. IPC hết hạn quét 138 cầu trên mỗi hồ sơ có tài khoản và kho hỏng, không lộ metadata sao lưu. [Electron E2E](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144975266206) |
+| Bộ cài | 36/36 stable và 35/35 prerelease trên hai làn QA; GUI và Windows Upgrade Gates đạt. [Windows CI, 1.778 ca](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313517529/job/144982671149) · [Setup GUI #39](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313529865) · [Windows Upgrade Gates](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724069) |
+| Repair và Recovery | Repair giữ license/installationId QA; Company Admin RC2 khi hết hạn đạt; trình duyệt Chrome/Edge đạt độc lập. [TC-08 Repair QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724051) · [RC2 QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724012) · [LC-40 Windows Chrome và Edge](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47313587755) |
+| Production | Đang chờ kết quả kích hoạt, nâng cấp, Repair/rollback và Recovery trên EXE #850. [Production TC-56/66/RC-59](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47317724128) |
+
 ## 2.0.0-alpha.22 — OCR bảng chấm công tay: dấu x, ghi giờ, số ca (12/10/2026, nhánh `claude/v2-ocr-ky-hieu`)
 | Nhóm | Kết quả |
 |---|---|
