@@ -349,3 +349,9 @@ Nhận xét: "Dựng DS lương" tăng theo bình phương (PERF-01) — xử l�
 - `e402fda`: giữ chấm công và sản lượng; fail nếu baseline rỗng.
 - `4ecf54d`: thêm chứng từ thưởng và tạm ứng, yêu cầu cả bốn bảng có dữ liệu. So sánh snapshot hiện hữu kiểm tra bảo toàn các bảng qua upgrade/repair/rollback.
 - Chưa có bằng chứng chạy production mới; kỳ lương chốt, tiền cơm và reset hợp lệ trước/sau nâng cấp còn mở. Không nâng TC-56/RC-59 lên PASS. Candidate app không thay đổi.
+
+
+### Production harness expansion — checkpoint 25450b9
+- Harness branch `claude/lucid-johnson-cbg4sg`: nonempty attendance, production, bonus, advance and closed September payroll baseline. Closed payroll schema cross-checked against `tests/unit/sqlite-commit-points.test.js`; snapshot rows are JSON strings. Strict comparisons remain in place through upgrade, repair and rollback.
+- These changes are NOT executed production evidence. Meal records and successful authorized password reset before/after upgrade remain open. Do not substitute QA recovery for production evidence or enable HAKR1 production.
+- CI #854: seven groups passed. GUI #42 passed on candidate ae46332. Final candidate installer evidence and SHA256 must be verified independently before G4/G5 closure.
