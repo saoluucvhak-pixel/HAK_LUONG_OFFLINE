@@ -153,9 +153,6 @@ async function main() {
     assert.ok(result.osAlive && result.mainResponds && result.appAsarUnchanged, "Setup must leave the stable app intact and responsive");
     assert.ok(result.sqliteValid && !result.ipcError && result.committedWrites === result.observedWrites
       && result.overlappedWrites > 0, "Real IPC saves must commit to SQLite during the Setup attempt");
-    assert.ok(result.duplicateApp.code === 0 && result.duplicateApp.stableMainUnaffected
-      && result.duplicateApp.singleWindowSet && result.duplicateApp.sqliteUnchanged,
-    "Second app must exit without creating a second window set or writing SQLite");
   } finally {
     if (setup && setup.exitCode === null && setup.signalCode === null) setup.kill();
     await app.close();

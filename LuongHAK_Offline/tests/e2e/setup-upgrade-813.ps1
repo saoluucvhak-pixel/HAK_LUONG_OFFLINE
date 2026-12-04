@@ -122,6 +122,38 @@ function Probe-StartupAfterSetup([string]$label = 'after-setup') {
   }
 }
 
+function Probe-CandidateSingleton {
+  $before = Hash $database
+  $walBefore = Optional-Hash "$database-wal"
+  $secondBoot = Join-Path $OutDir 'sqlite-selftest-bypassed-singleton.json'
+  $first = Start-Process -FilePath $appExe -PassThru
+  $second = $null
+  try {
+    $deadline = (Get-Date).AddSeconds(30)
+    do {
+      Check (-not $first.HasExited) 'The first candidate app exited before reaching its initial window'
+      $windows = @(Controls $first.Id | Where-Object { $_.H -eq $_.Top })
+      if ($windows.Count -eq 0) { Start-Sleep -Milliseconds 250 }
+    } while ($windows.Count -eq 0 -and (Get-Date) -lt $deadline)
+    Check ($windows.Count -eq 1) 'Expected one initial packaged candidate window before duplicate launch'
+    $savedSelftest = $env:HAK_SQLITE_SELFTEST
+    try {
+      $env:HAK_SQLITE_SELFTEST = $secondBoot
+      $second = Start-Process -FilePath $appExe -PassThru
+    } finally {
+      $env:HAK_SQLITE_SELFTEST = $savedSelftest
+    }
+    Check ($second.WaitForExit(15000) -and $second.ExitCode -eq 0) 'Duplicate candidate app did not exit cleanly'
+    $afterWindows = @(Controls $first.Id | Where-Object { $_.H -eq $_.Top })
+    Check ((-not $first.HasExited) -and $afterWindows.Count -eq 1 -and $afterWindows[0].H -eq $windows[0].H) 'Duplicate launch displaced the first candidate process or window'
+    Check ((-not (Test-Path -LiteralPath $secondBoot)) -and (Hash $database) -eq $before -and (Optional-Hash "$database-wal") -eq $walBefore) 'Duplicate candidate crossed the singleton guard or changed SQLite'
+    'A second packaged candidate exited before SQLite startup. The first process, its initial window and the existing data remained intact.'
+  } finally {
+    if ($second -and -not $second.HasExited) { $second.Kill($true); [void]$second.WaitForExit(3000) }
+    if (-not $first.HasExited) { $first.Kill($true); [void]$first.WaitForExit(3000) }
+  }
+}
+
 function Probe-Abort([string]$mode, [string]$expectedAsar, [string]$expectedDb) {
   $beforeAsar = if ($expectedAsar) { $expectedAsar } else { Hash $asar }
   $beforeDb = if ($expectedDb) { $expectedDb } else { Hash $database }
@@ -233,6 +265,14 @@ Case 'TC-64-Stable-app-writing-while-Setup-starts' {
   'Setup refused while the previous release was running and its real IPC committed writes'
 }
 
+Case 'TC-64-Duplicate-launch-on-stable-baseline' {
+  $overlapResult = Get-Content -LiteralPath (Join-Path $OutDir 'simultaneous-write.json') -Raw | ConvertFrom-Json
+  $duplicate = $overlapResult.duplicateApp
+  Check ($duplicate.code -eq 0 -and $duplicate.stableMainUnaffected -and $duplicate.singleWindowSet) 'Duplicate stable launch did not preserve one app process and window set'
+  Check $duplicate.sqliteUnchanged 'Stable predecessor SQLite data_version changed during duplicate start; this is separate from the candidate fence'
+  'A second stable launch exited without opening another window or changing SQLite'
+}
+
 Case 'TC-30-Cancel-GUI-before-install' { Probe-Abort 'cancel' }
 
 Case 'TC-66-LU-24-Real-stable-to-candidate-GUI' {
@@ -287,6 +327,7 @@ Case 'TC-30-Uninstall-and-reinstall-preserves-fixture' {
 if ($VerifyLaunchBlocked) {
   Case 'TC-64-Installed-candidate-start-during-Setup' { Probe-Abort 'launch-app' }
   Case 'TC-64-Candidate-starts-after-Setup-fence-released' { Probe-StartupAfterSetup }
+  Case 'TC-64-Installed-candidate-refuses-duplicate-launch' { Probe-CandidateSingleton }
   Case 'TC-64-Second-Setup-refused' { Probe-Abort 'setup-twice' }
   Case 'TC-64-Legacy-stale-marker-does-not-trust-live-PID' {
     Check (-not (Setup-MutexPresent) -and -not (Test-Path -LiteralPath $guard)) 'Fixture must start without any live Setup'
