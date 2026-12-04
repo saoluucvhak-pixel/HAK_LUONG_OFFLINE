@@ -1,9 +1,23 @@
 name: LUONG HAK V10.4 Windows Setup
 # Luồng CI/phát hành duy nhất (v2.0.15 gộp build-exe.yml, build-windows.yml, luong-offline-quality-audit.yml vào đây).
 # Mọi PR chạy đủ bộ kiểm tra. Push lên main chỉ khi đổi mã/cấu hình (đổi riêng tài liệu thì không phát hành).
-# Thứ tự: check (cú pháp, lint, unit/integration/regression, ui-dom, phụ thuộc) -> E2E/visual/inherited-quality/consolidation -> build bộ cài -> phát hành (chỉ main).
+# Phát hành sau khi được duyệt: chạy workflow thủ công với release_mode=publish trên main.
 on:
   workflow_dispatch:
+    inputs:
+      release_mode:
+        description: Kiểm thử QA, kiểm tra phiên bản, hoặc phát hành đã được duyệt
+        type: choice
+        required: true
+        default: qa
+        options:
+          - qa
+          - verify
+          - publish
+      approved_commit:
+        description: SHA đầy đủ trên main đã được KCS và chủ sở hữu duyệt cho lệnh publish
+        type: string
+        required: false
   pull_request:
   push:
     branches:
@@ -47,17 +61,44 @@ jobs:
           node-version: '22'
       - name: Kiểm tra phiên bản trước khi phát hành
         id: release-preflight
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.release_mode != 'qa')
         shell: bash
+        env:
+          RELEASE_MODE: ${{ inputs.release_mode || 'qa' }}
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
         run: |
+          set -euo pipefail
+          if [[ "$RELEASE_MODE" == publish ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main || "$APPROVED_COMMIT" != "$GITHUB_SHA" ]]; then
+              echo "::error::Lệnh phát hành cần đúng SHA đã duyệt trên main."
+              exit 1
+            fi
+          fi
+
           tag="v$(node -p 'require("./package.json").version')"
           result=0
           git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null || result=$?
+          publish=false
           case "$result" in
-            0) echo "publish=false" >> "$GITHUB_OUTPUT"; echo "::notice::Tag $tag đã tồn tại. CI chỉ tạo artifact để kiểm thử." ;;
-            2) test -f "../docs/releases/$tag.md"; echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            0)
+              if [[ "$RELEASE_MODE" != qa ]]; then
+                echo "::error::Tag $tag đã tồn tại."
+                exit 1
+              fi
+              echo "::notice::Tag $tag đã tồn tại. CI chỉ tạo artifact để kiểm thử."
+              ;;
+            2)
+              if [[ ! -s "../docs/releases/$tag.md" ]]; then
+                echo "::error::Thiếu ghi chú phát hành cho $tag."
+                exit 1
+              fi
+              if [[ "$RELEASE_MODE" == publish ]]; then
+                publish=true
+              fi
+              ;;
             *) exit "$result" ;;
           esac
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - run: npm ci --no-audit --no-fund
       - name: Kiểm tra cú pháp
         shell: bash
@@ -487,7 +528,7 @@ jobs:
       - run: npm run test:kpi
 
   publish-release:
-    if: github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'publish' && github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
     needs: [check, windows-setup, electron-full-e2e, electron-e2e, workspace-visual, inherited-quality, consolidation]
     runs-on: windows-latest
     permissions:
