@@ -106,13 +106,15 @@ async function addEmployee(w, id) {
   let r = install(STABLE); ok("Cài bản production liền trước (stable 2.1.38) im lặng", r.status === 0, "exit " + r.status);
   let h = await launch(); const dir = await dataDir(h.app);
   await h.w.waitForSelector("#main > *", { timeout: 60000 }); await h.app.close().catch(() => {}); killAll(); await sleep(2000);
-  const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.psluong = [{"Ngày hạch toán":"2026-09-28","Mã NV":"A","Thưởng":"100000","Thu nhập khác":"0","Trừ khác":"0"}]; d.ungluong = [{"Ngày hạch toán":"2026-09-15","Mã NV":"A","Tạm ứng":"200000"}]; d.kyluong = [{ky:"2026-09",trangThai:"closed",kq:{bangluong:[{"Mã NV":"A","Thực lĩnh":1000000},{"Mã NV":"B","Thực lĩnh":1100000}]}}]; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
+  const d = fixture(); d.auditlog = []; d.baomat = []; d.schemaVersion = 2; d.psluong = [{"Ngày hạch toán":"2026-09-28","Mã NV":"A","Thưởng":"100000","Thu nhập khác":"0","Trừ khác":"0"}]; d.ungluong = [{"Ngày hạch toán":"2026-09-15","Mã NV":"A","Tạm ứng":"200000"}]; d.chamcong.push({"Kỳ":"2026-09","Mã NV":"A","Hình thức công":"CC","01":1}); d.kyluong = [{ky:"2026-09",trangThai:"closed",kq:{bangluong:[{"Mã NV":"A","Thực lĩnh":1000000},{"Mã NV":"B","Thực lĩnh":1100000}]}}]; d.nguoidung = [account("admin", "admin"), account("ketoan", "ketoanluong")];
   createStorage(dir).save(JSON.stringify(d));
   h = await launch(); await login(h.w); await h.app.close().catch(() => {}); killAll(); await sleep(2500);
   const S0 = snapshot(dir);
   for (const t of ["sanluong", "chamcong", "psluong", "ungluong", "kyluong"]) { if (!(S0[t] || []).length) throw new Error("Missing nonempty production baseline: " + t); ok("Baseline nghiệp vụ có dữ liệu: " + t, true); }
   if (!S0.kyluong.some(row => { const k = JSON.parse(row); return k.ky === "2026-09" && k.trangThai === "closed" && k.kq?.bangluong?.length === 2; })) throw new Error("Closed payroll baseline missing or altered");
   ok("Baseline kỳ lương đã chốt có bảng lương", true);
+  if (!S0.chamcong.some(row => { const k = JSON.parse(row); return k["Kỳ"] === "2026-09" && k["Mã NV"] === "A" && k["Hình thức công"] === "CC" && Number(k["01"]) === 1; })) throw new Error("Meal attendance baseline missing");
+  ok("Baseline công tính tiền cơm CC", true);
   ok("Stable: dữ liệu giả lập, đăng nhập được, baseline lập xong", Object.keys(S0).length > 3 && integrity(dir) === "ok", Object.keys(S0).join(","));
   fs.mkdirSync(path.join(OUT, "backup"), { recursive: true }); fs.copyFileSync(path.join(dir, "data.sqlite"), path.join(OUT, "backup", "baseline.sqlite"));
 
