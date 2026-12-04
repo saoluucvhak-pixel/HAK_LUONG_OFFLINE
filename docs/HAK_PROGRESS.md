@@ -113,3 +113,5 @@
 - **Phân loại bằng chứng:** QA = khóa thử và runner cô lập; production-mode = EXE phát hành với khóa HAK công khai nhưng dữ liệu giả lập; production thật = chỉ khi có phản hồi HAKA4 thật (chưa có).
 
 - **Cổng phiên bản (cập nhật tiếp):** CI #845 (`workflow_dispatch`, `release_mode=verify`) trên `9268504` đạt, bước kiểm tra phiên bản `success`, job ban hành bỏ qua. Artifact `15821037497`, EXE SHA-256 `2918fec13631f3fd265f9ca8d5a47eda6374c95256d780772018d4e4d3cb35fd`. TC-08 Repair có kích hoạt đạt trên cùng SHA (run 47291500961). Bản dựng chốt để ban hành vẫn phải dựng lại trên `main` và được chủ sở hữu duyệt SHA, run ID, artifact và checksum.
+
+- **KCS độc lập (04/12, agent riêng, chưa phải KCS con người):** xác nhận cổng phiên bản #845, TC-30, TC-64, TC-08 và số đếm ma trận. Không xác nhận TC-54/LC-23/RC-44: chế độ direct còn truy cập khi hết hạn (F1), `store-save` thiếu kiểm giấy phép (F2), test ghi dùng baseSig sai. Đã sửa trong `f66ac33`; ba tiêu chí về PARTIAL (187 PASS / 11 PARTIAL / 7 N/A) đến khi CI và bằng chứng mới được lặp lại. Các EXE #844/#845 và yêu cầu HAK4 cũ không còn là mốc; sẽ ghim lại EXE của `f66ac33`.
