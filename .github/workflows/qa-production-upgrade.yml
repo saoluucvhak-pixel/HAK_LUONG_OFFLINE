@@ -15,11 +15,10 @@ concurrency:
 jobs:
   upgrade:
     name: upgrade (${{ matrix.route }})
-    if: matrix.route == 'chain'
     strategy:
       fail-fast: false
       matrix:
-        route: [direct, chain]
+        route: [chain]
     runs-on: windows-latest
     timeout-minutes: 200
     steps:
