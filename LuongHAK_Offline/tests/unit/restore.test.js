@@ -301,3 +301,18 @@ test("TC-68 verify every document before finish, including the second document",
   t.v.read = originalRead;
   assert.equal(t.rs.finish(r.rid).ok, true);
 });
+
+test("TC-68 finish rejects corruption of a non-first OCR image", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  t.live = s.dataText;
+  const samples = t.lib.lib.list();
+  assert.ok(samples.length > 1);
+  const hash = samples[1].pngSha, read = t.lib.readImage.bind(t.lib);
+  t.lib.readImage = h => h === hash ? Buffer.from("corrupt") : read(h);
+  assert.equal(t.rs.postcheck(r.rid).ok, false);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  t.lib.readImage = read;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
