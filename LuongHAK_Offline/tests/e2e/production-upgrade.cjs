@@ -70,10 +70,20 @@ async function askOwner(title, wire, lines) {
   const note = [title, "", "Mã yêu cầu HAK4 (công khai, dùng một lần, chỉ đúng máy thử này). Yêu cầu này THAY THẾ mọi yêu cầu trước.", ...lines, "", "```", wire, "```", "",
     `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút (workflow: ${process.env.GITHUB_SERVER_URL}/${REPO}/actions/runs/${process.env.GITHUB_RUN_ID}). Dữ liệu thử là giả lập.`, "",
     "Cấp HAKA4 + file .haksetup từ License Center production. Niêm phong bằng `docs/tools/seal-response.html`, rồi đăng **đúng một bình luận** vào Issue này.", "", "Khóa niêm phong công khai:", "```", pub, "```"].join("\n");
-  fs.appendFileSync(path.join(OUT, "request.md"), note + "\n\n---\n\n");
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + "\n");
-  const posted = gh(["api", "-X", "POST", `repos/${REPO}/issues/${ISSUE}/comments`, "--input", "-"], JSON.stringify({ body: note }));
-  console.log("Đã đăng yêu cầu lên Issue #" + ISSUE + " (exit " + posted.status + "): " + title.slice(0, 80) + ". Chờ phản hồi niêm phong tối đa " + WAIT_MIN + " phút.");
+  if (process.env.HAK_REQUEST_CHANNEL === "chat") {
+    // Kênh riêng: KHÔNG đăng yêu cầu lên GitHub (không comment, không step summary, không artifact). Chỉ in ra log để chủ sở hữu nhận qua chat.
+    console.log("=== YÊU CẦU HAK4 (kênh riêng — không đăng GitHub) ===");
+    console.log("TIÊU ĐỀ: " + title);
+    console.log("MÃ YÊU CẦU: " + wire);
+    console.log("PHIÊN: " + session + " — hết hạn sau " + WAIT_MIN + " phút");
+    console.log("KHÓA NIÊM PHONG CÔNG KHAI: " + pub);
+    console.log("=== HẾT YÊU CẦU ===");
+  } else {
+    fs.appendFileSync(path.join(OUT, "request.md"), note + "\n\n---\n\n");
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + "\n");
+    const posted = gh(["api", "-X", "POST", `repos/${REPO}/issues/${ISSUE}/comments`, "--input", "-"], JSON.stringify({ body: note }));
+    console.log("Đã đăng yêu cầu lên Issue #" + ISSUE + " (exit " + posted.status + "): " + title.slice(0, 80) + ". Chờ phản hồi niêm phong tối đa " + WAIT_MIN + " phút.");
+  }
   const sealed = await pollSealed(session, privateKey);
   if (sealed) console.log("::add-mask::" + sealed.response);
   return sealed;

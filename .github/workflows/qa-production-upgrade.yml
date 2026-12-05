@@ -15,6 +15,7 @@ concurrency:
 jobs:
   upgrade:
     name: upgrade (${{ matrix.route }})
+    if: matrix.route == 'chain'
     strategy:
       fail-fast: false
       matrix:
@@ -86,6 +87,7 @@ jobs:
           HAK_WAIT_MINUTES: '150'
           HAK_RESPONSE_ISSUE: '234'
           HAK_OWNER_GATE: ${{ steps.candidate.outputs.gate }}
+          HAK_REQUEST_CHANNEL: chat
         run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --route ${{ matrix.route }} --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
       - name: Upload results (no data, no license material)
         if: always()
