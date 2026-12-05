@@ -17,6 +17,9 @@ $installKey = "Software\HAK-QA-Journal-$id"
 $uninstallKey = $installKey + '-Uninstall'
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 $link = Join-Path $desktop "hak-journal-fixture-$id.lnk"
+$junction = Join-Path $desktop "hak-journal-junction-$id"
+$separateDir = Join-Path $root 'separate-shortcut-directory'
+$separateLink = Join-Path $separateDir 'fixture.lnk'
 $pending = Join-Path $stateRoot 'install-pending'
 $helper = Join-Path $root 'setup-transaction.ps1'
 $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -85,6 +88,26 @@ try {
   $mutex = [Threading.Mutex]::new($false, 'Global\HAK_LuongOffline_Setup_Mutex')
   Seed-Old
   Set-InstallerHashes
+  [void][IO.Directory]::CreateDirectory($txn)
+  [void][IO.Directory]::CreateDirectory($stage)
+  $evidence = Join-Path $stage 'fixture.txt'
+  Put-Text $evidence 'keep staging evidence'
+  foreach ($invalid in @('null', '[]', '{')) {
+    Put-Text $journal $invalid
+    Run-Transaction Recover 1
+    Run-Transaction Prepare 1
+    Check ((Read-Text $journal) -ceq $invalid) 'Invalid journal content changed'
+    Check ((Read-Text $evidence) -eq 'keep staging evidence') 'Invalid journal lost staging evidence'
+  }
+  $large = [IO.File]::OpenWrite($journal)
+  try { $large.SetLength(16MB + 1) } finally { $large.Dispose() }
+  Run-Transaction Recover 1
+  Check ((Get-Item -LiteralPath $journal).Length -eq (16MB + 1)) 'Oversized journal changed'
+  Check ((Read-Text $evidence) -eq 'keep staging evidence') 'Oversized journal lost staging evidence'
+  [IO.File]::Delete($journal)
+  [IO.Directory]::Delete($stage, $true)
+  Assert-Old 'invalid journal rejection'
+
   Run-Transaction Prepare
   Put-Text (Join-Path $stage 'partial.bin') 'interrupted extraction'
   Run-Transaction Recover
@@ -108,6 +131,34 @@ try {
   Check ((Read-Text (Join-Path $target 'resources/app.asar')) -eq 'new asar') 'cutover did not select the verified payload'
   Put-Text $link 'new shortcut'
   Set-ItemProperty -Path "HKCU:\$uninstallKey" -Name DisplayVersion -Value '2.1.43'
+  $validCutover = Read-Text $journal
+  [void][IO.Directory]::CreateDirectory($separateDir)
+  Put-Text $separateLink 'unrelated shortcut fixture'
+  [void](New-Item -ItemType Junction -Path $junction -Target $separateDir)
+  $invalidMetadata = @(
+    { param($j) $j.links[0].path = Join-Path $root 'outside.lnk' },
+    { param($j) $j.links[0].path = Join-Path $junction 'fixture.lnk' },
+    { param($j) $j.links[0].snapshot = 'not base64' },
+    { param($j) $j.pending = 'not base64' },
+    { param($j) $j.installMeta.values[0].kind = 'Unknown' },
+    { param($j) $j.uninstallMeta.values[0].kind = 'Binary'; $j.uninstallMeta.values[0].value = @(256) }
+  )
+  foreach ($mutate in $invalidMetadata) {
+    $invalid = ConvertFrom-Json -InputObject $validCutover
+    & $mutate $invalid
+    $invalidText = ConvertTo-Json -InputObject $invalid -Depth 12 -Compress
+    Put-Text $journal $invalidText
+    Run-Transaction Recover 1
+    Check ((Read-Text $journal) -ceq $invalidText) 'Invalid activating journal bytes changed'
+    Check ((Read-Text (Join-Path $target 'resources/app.asar')) -eq 'new asar') 'Invalid activating journal moved the target'
+    Check ((Read-Text (Join-Path $backup 'resources/app.asar')) -eq 'old asar') 'Invalid activating journal moved the backup'
+    Check (-not (Test-Path -LiteralPath $stage)) 'Invalid activating journal changed staging'
+    Check ((Read-Text $pending) -eq 'update') 'Invalid activating journal changed activation metadata'
+    Check ((Read-Text $link) -eq 'new shortcut') 'Invalid activating journal changed the shortcut'
+    Check ((Read-Text $separateLink) -eq 'unrelated shortcut fixture') 'Invalid activating journal changed an unrelated shortcut'
+    Check ((Get-ItemProperty "HKCU:\$uninstallKey" DisplayVersion).DisplayVersion -eq '2.1.43') 'Invalid activating journal changed registry metadata'
+  }
+  Put-Text $journal $validCutover
   Run-Transaction Recover
   Assert-Old 'activating recovery'
 
@@ -142,5 +193,6 @@ try {
   if ($mutex) { $mutex.Dispose() }
   Remove-Item "HKCU:\$installKey","HKCU:\$uninstallKey" -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+  if ([IO.Directory]::Exists($junction)) { [IO.Directory]::Delete($junction) }
   Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

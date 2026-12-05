@@ -65,5 +65,25 @@ const breakStore = (D) => { const f = path.join(D, "data.sqlite"); fs.truncateSy
   ok("Không có bản nào để khôi phục (không bịa)", (await w.locator("[data-snapshot-candidates] [data-candidate]").count()) === 0);
   ok("Không tự tạo lại thư mục đã mất", !fs.existsSync(p2.SD));
   await app.close();
+  // Ca 3: nhật ký hỏng chặn lưu hồ sơ nhưng vẫn giữ kho, journal và staging.
+  const journal = path.join(D, "restore-journal.json"), staged = path.join(D, "restore-staging", "RS-20261204000000-TEST");
+  fs.mkdirSync(staged, { recursive: true });
+  const evidence = path.join(staged, "fixture");
+  fs.writeFileSync(journal, "{"); fs.writeFileSync(evidence, "staging evidence");
+  app = await launch(D, SD); w = await app.firstWindow(); w.on("dialog", (d) => d.accept());
+  await login(w);
+  const blocked = await w.evaluate(() => {
+    const before = window.hakStore.load();
+    const next = JSON.parse(before.text);
+    const employee = { ...next.nhanvien[0], "Họ và tên": "Nhân viên kiểm thử TC-68" };
+    next.nhanvien[0] = employee;
+    const full = window.hakStore.save(JSON.stringify(next), before.baseSig);
+    const delta = window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [employee] }, before.baseSig);
+    const after = window.hakStore.load();
+    return { full, delta: delta && delta.error, unchanged: before.text === after.text };
+  });
+  ok("TC-68: nhật ký không hợp lệ chặn lưu toàn phần và delta", /Nhật ký khôi phục không hợp lệ/.test(blocked.full) && /Nhật ký khôi phục không hợp lệ/.test(blocked.delta));
+  ok("TC-68: giữ nguyên SQLite, nhật ký và staging", blocked.unchanged && fs.readFileSync(journal, "utf8") === "{" && fs.readFileSync(evidence, "utf8") === "staging evidence");
+  app.process().kill(); // Hồ sơ bị khóa ghi không đi qua luồng tự lưu khi đóng.
   const pass = results.filter(Boolean).length; console.log("SQLite-restore-from-dir E2E: " + pass + "/" + results.length + " đạt"); process.exit(pass === results.length ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });
