@@ -165,6 +165,13 @@ function createRestorer(o) {
     if (journalBlocked) return { ok: false, error: journalError };
     const s = staged[rid]; if (!s) return { ok: false, error: "Không có phiên khôi phục " + rid + " (hãy kiểm tra gói lại)" };
     if (lock.busy) return { ok: false, error: "Đang có một lần khôi phục khác" };
+    // Revalidate staged data before any asset mutation, not only at finish.
+    try {
+      const file = path.join(s.dir, "data.json");
+      if (!fs.lstatSync(file).isFile() || shaFile(file) !== s.dataSha) throw Error("Dữ liệu staging không còn khớp SHA-256");
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
     const vault = o.getVault(), lib = o.getOcrLib(); lock = { busy: true, rid };
     const before = new Set(vault.list().map((d) => d.id));
     const j = { rid, state: "COMMITTING", at: new Date().toISOString(), dataSha: s.dataSha, candidateDocIds: (s.manifest.documents || []).map((d) => d.id).filter((id) => !before.has(id)), ocrPos: null, newImages: [] };
@@ -214,8 +221,9 @@ function createRestorer(o) {
   }
   /** POSTCHECK: mở thử các thành phần của dữ liệu SAU KHI giao diện đã thay dữ liệu lương. */
   function postcheck(rid) {
-    readJournal();
+    const j = readJournal();
     if (journalBlocked) return { ok: false, checks: [{ name: "nhật ký", ok: false, detail: journalError }] };
+    if (!j || j.rid !== rid || j.state !== "ASSETS_DONE" || !lock.busy || lock.rid !== rid) return { ok: false, checks: [{ name: "phiên", ok: false, detail: "Không thể kiểm tra phiên khôi phục sai trạng thái" }] };
     const s = staged[rid]; if (!s) return { ok: false, checks: [{ name: "phiên", ok: false, detail: "Không có phiên khôi phục" }] };
     const checks = [], add = (name, ok, detail) => checks.push({ name, ok, detail: detail || "" });
     let live = null;
