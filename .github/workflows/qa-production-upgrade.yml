@@ -88,7 +88,7 @@ jobs:
           HAK_RESPONSE_ISSUE: '234'
           HAK_OWNER_GATE: ${{ steps.candidate.outputs.gate }}
           HAK_REQUEST_CHANNEL: chat
-          HAK_CHANNEL_PUB: ${{ vars.HAK_CHANNEL_PUB }}
+          HAK_CHANNEL_PUB: 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAo4plVMCckmsgsLX01gVEDX97/ab63K36R3hCUUYTR2d3Jff+npZ3skPGS84f/osBK2ETqEn5QDkcWcUmn6yaiKHou/zhCcyeqiIEOY0VLEF8pPmowAaU4n8OzCHMp4tSpQ7wZUxPVyOugjpXItaUrdmpPVGFxb02FQWHjqITG0n2NT3bH5qLzfBYMRwjclL07HgcGBZ0ba50t2cQp+pre+pg/Vj+Xz02aE0B4NcZyfbxvkb6869eFZOOYiEfKqlKR76FvHccp8miirfj+l5o1El2qC4fQGgrT/yyniuX+vxsIX4O2gs29VbcyM+nXbJYXIoXKsDJUBH9dw7vM8F+WdJBD1uAI/nveyiIueuEJYRY01WSGUeazva37wnhgxWGydyXUVgqKt1NC8dVc/g5V8yuPLwAQH900z8iCQLVaqWKTjItpaSFv53sx64o213hGb/7tGrvxWpn6ImFCLdT8Y71shP+qYIrRSFgLnW5GfrJFpRIFkIu9GnPk+id0ESRAgMBAAE='   # khóa CÔNG KHAI kiểm thử kênh riêng (không phải bí mật); khóa riêng chỉ ở chủ kênh
         run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --route ${{ matrix.route }} --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
       - name: Upload results (no data, no license material)
         if: always()
