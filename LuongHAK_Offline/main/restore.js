@@ -202,7 +202,7 @@ function createRestorer(o) {
   function rollback(rid, journal) {
     const j = journal || readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
-    if (!j || j.rid !== rid) return { ok: false, error: "Không có nhật ký khôi phục " + rid };
+    if (!j || j.rid !== rid || !["COMMITTING", "ASSETS_DONE"].includes(j.state)) return { ok: false, error: "Không có giao dịch khôi phục đang ghi " + rid };
     try {
       const vault = o.getVault(), lib = o.getOcrLib();
       const dr = vault.rollbackRestore(rid, j.candidateDocIds || []);
@@ -237,12 +237,14 @@ function createRestorer(o) {
   function finish(rid) {
     const j = readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
-    if (j && j.rid === rid) { j.state = "DONE"; j.doneAt = new Date().toISOString(); setJournal(j); }
+    if (!j || j.rid !== rid || j.state !== "ASSETS_DONE" || !lock.busy || lock.rid !== rid || !staged[rid]) return { ok: false, error: "Không thể kết thúc phiên khôi phục sai trạng thái" };
+    j.state = "DONE"; j.doneAt = new Date().toISOString(); setJournal(j);
     releaseStage(rid); if (lock.rid === rid) lock = { busy: false, rid: "" }; return { ok: true };
   }
   function discard(rid) {
     readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
+    if (lock.busy && lock.rid === rid) return { ok: false, error: "Không thể hủy staging khi đang ghi khôi phục" };
     releaseStage(rid); return { ok: true };
   }
   /** Khi khởi động: dọn thư mục tạm; phiên dở dang → hoàn tác tài sản (nếu dữ liệu lương CHƯA được thay) hoặc giữ nguyên (đã thay: roll-forward). */
