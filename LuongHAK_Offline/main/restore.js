@@ -242,7 +242,9 @@ function createRestorer(o) {
     // tables intentionally follow the existing data-digest restore policy.
     try {
       const DD = require("./data-digest"), stage = staged[rid];
-      const src = JSON.parse(fs.readFileSync(path.join(stage.dir, "data.json"), "utf8"));
+      const stagedBytes = fs.readFileSync(path.join(stage.dir, "data.json"));
+      if (sha(stagedBytes) !== j.dataSha || j.dataSha !== stage.dataSha) throw Error("Dữ liệu staging không còn khớp SHA-256");
+      const src = JSON.parse(stagedBytes.toString("utf8"));
       const ld = o.readData();
       if (!ld || !ld.ok || !ld.text) throw Error("Không đọc được dữ liệu đã ghi");
       const bad = DD.compare(DD.digest(src), DD.digest(JSON.parse(ld.text)));
