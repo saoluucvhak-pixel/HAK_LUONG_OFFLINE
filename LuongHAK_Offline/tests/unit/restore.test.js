@@ -144,11 +144,11 @@ test("TC-68 journal quá giới hạn hoặc qua liên kết bị từ chối tr
 
 test("U-RS-09 dữ liệu đã có: chứng từ trùng → same; khác nội dung cùng mã → giữ bản cũ; mẫu OCR đã có không nhân đôi; chạy lại 2 lần không trùng", () => {
   const s = source(), t = target();
-  let r = t.rs.stage(s.pkg.file); t.rs.commitAssets(r.rid); t.rs.finish(r.rid);
-  r = t.rs.stage(s.pkg.file); const c = t.rs.commitAssets(r.rid); assert.equal(c.docs.added, 0); assert.equal(c.docs.same, 2); assert.equal(c.ocr.addedSamples, 0); t.rs.finish(r.rid);
+  let r = t.rs.stage(s.pkg.file); t.rs.commitAssets(r.rid); t.live = s.dataText; assert.equal(t.rs.finish(r.rid).ok, true);
+  r = t.rs.stage(s.pkg.file); const c = t.rs.commitAssets(r.rid); assert.equal(c.docs.added, 0); assert.equal(c.docs.same, 2); assert.equal(c.ocr.addedSamples, 0); assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(t.lib.lib.size(), 3); assert.equal(t.lib.lib.edits().length, 3);
   const m = t.v.find(s.b.id); fs.writeFileSync(t.v.pathOf(s.b.id), "KHAC"); m.sha256 = "0".repeat(64);
-  r = t.rs.stage(s.pkg.file); assert.deepEqual(r.conflicts, [s.b.id]); const c2 = t.rs.commitAssets(r.rid); assert.deepEqual(c2.docs.conflict, [s.b.id]); t.rs.finish(r.rid);
+  r = t.rs.stage(s.pkg.file); assert.deepEqual(r.conflicts, [s.b.id]); const c2 = t.rs.commitAssets(r.rid); assert.deepEqual(c2.docs.conflict, [s.b.id]); assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(fs.readFileSync(t.v.pathOf(s.b.id), "utf8"), "KHAC");
 });
 
@@ -162,7 +162,7 @@ test("U-RS-10 schema mới hơn app → từ chối; gói MỘT PHẦN cần xá
 
 test("U-RS-11 khôi phục sang thư mục/ổ khác (kho chứng từ & thư viện OCR ở đường dẫn tùy chọn): đủ và nguyên vẹn", () => {
   const s = source(), alt = tmp(), t = target(); t.v = createVault(path.join(alt, "D", "KhoChungTu")); t.lib = createStore(path.join(alt, "D", "ThuVienOCR"), { spoolDir: path.join(t.root, "sp") });
-  const r = t.rs.stage(s.pkg.file); assert.equal(r.ok, true, r.error); assert.equal(t.rs.commitAssets(r.rid).ok, true); t.rs.finish(r.rid);
+  const r = t.rs.stage(s.pkg.file); assert.equal(r.ok, true, r.error); assert.equal(t.rs.commitAssets(r.rid).ok, true); t.live = s.dataText; assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(t.v.list().length, 2); assert.ok(t.v.verify().every((x) => x.status === "ok")); assert.equal(t.lib.verify().ok, true);
 });
 
@@ -221,4 +221,20 @@ test("TC-68 restore phase guards preserve active staging and reject terminal rol
   assert.equal(t.rs.finish(r.rid).ok, false);
   assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), done);
   assert.equal(snap(t), assets);
+});
+
+test("TC-68 finish verifies persisted business data before DONE", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  const changed = JSON.parse(s.dataText);
+  changed.nhanvien[0]["Họ và tên"] = "Sai nội dung";
+  t.live = JSON.stringify(changed);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  t.live = s.dataText;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+  assert.equal(t.rs.busy(), false);
 });
