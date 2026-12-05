@@ -198,3 +198,27 @@ test("U-RS-14 (V9) không chạy 2 lần khôi phục đồng thời: stage th�
   t.live = s.dataText; assert.equal(t.rs.postcheck(r1.rid).ok, true); t.rs.finish(r1.rid);
   assert.equal(t.rs.busy(), false);
 });
+
+
+test("TC-68 restore phase guards preserve active staging and reject terminal rollback", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(r.ok, true);
+  const stagedJournal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.rollback(r.rid).ok, false);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), stagedJournal);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const activeJournal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.discard(r.rid).ok, false);
+  assert.equal(t.rs.finish("wrong-rid").ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), activeJournal);
+  t.live = s.dataText;
+  assert.equal(t.rs.postcheck(r.rid).ok, true);
+  assert.equal(t.rs.finish(r.rid).ok, true);
+  const done = fs.readFileSync(t.rs.journalFile, "utf8"), assets = snap(t);
+  assert.equal(t.rs.rollback(r.rid).ok, false);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), done);
+  assert.equal(snap(t), assets);
+});
