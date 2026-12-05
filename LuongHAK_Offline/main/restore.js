@@ -181,7 +181,13 @@ function createRestorer(o) {
       j.newImages = ((s.manifest.ocrLibrary && s.manifest.ocrLibrary.files) || []).filter((f) => /\.png$/.test(f.path)).map((f) => path.basename(f.path, ".png")).filter((h) => !lib.readImage(h));
       setJournal(j);
       commitStarted = true;
+      const expectedDocs = (s.manifest.documents || []).map(doc => {
+        const existing = before.has(doc.id) ? vault.read(doc.id) : null;
+        if (before.has(doc.id) && (!existing || !existing.ok)) throw Error("Không đọc được chứng từ đang có: " + doc.id);
+        return { id: doc.id, sha256: existing ? sha(existing.data) : doc.sha256 };
+      });
       const rd = FB.dirReader(s.dir), d = FB.importDocumentsFrom(rd, vault, { restoreId: rid });
+      s.expectedDocs = expectedDocs;
       // Immutable year files are added before data.json references them. On rollback,
       // unreferenced files are retained safely; an existing file is never overwritten.
       const yr=path.join(o.userData,'year-archives');
@@ -238,7 +244,10 @@ function createRestorer(o) {
       if ((src.kyluong || []).length) add("mở kỳ lương đã chốt", (live.kyluong || []).length === src.kyluong.length, src.kyluong.length + " bản ghi");
     }
     const m = s.manifest;
-    if ((m.documents || []).length) { const d0 = m.documents[0], r = o.getVault().read(d0.id); add("mở chứng từ gốc", !!(r.ok && sha(r.data) === d0.sha256), d0.id); }
+    for (const doc of s.expectedDocs || []) {
+      const r = o.getVault().read(doc.id);
+      add("kiểm SHA-256 chứng từ", !!(r.ok && sha(r.data) === doc.sha256), doc.id);
+    }
     if (m.ocrLibrary && m.ocrLibrary.samples) { const lib = o.getOcrLib(); lib.load(); const sm = lib.lib.list()[0]; add("mở mẫu OCR", !!(sm && lib.readImage(sm.pngSha)), sm ? sm.id : ""); add("mở lịch sử sửa OCR", lib.lib.edits().length >= (m.ocrLibrary.edits || 0), String(lib.lib.edits().length)); }
     return { ok: checks.every((c) => c.ok), checks };
   }
@@ -258,6 +267,11 @@ function createRestorer(o) {
       const expected = DD.digest(src), actual = DD.digest(JSON.parse(ld.text));
       const bad = DD.compare(expected, actual).concat(DD.compare(actual, expected));
       if (bad.length) throw Error(bad.slice(0, 6).join("; "));
+      if (!stage.expectedDocs) throw Error("Thiếu danh sách chứng từ đã xác minh");
+      for (const doc of stage.expectedDocs) {
+        const r = o.getVault().read(doc.id);
+        if (!r.ok || sha(r.data) !== doc.sha256) throw Error("Chứng từ không khớp SHA-256: " + doc.id);
+      }
     } catch (err) {
       return { ok: false, error: "Chưa xác minh dữ liệu khôi phục: " + String(err.message || err) };
     }
