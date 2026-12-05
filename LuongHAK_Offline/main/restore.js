@@ -238,6 +238,18 @@ function createRestorer(o) {
     const j = readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
     if (!j || j.rid !== rid || j.state !== "ASSETS_DONE" || !lock.busy || lock.rid !== rid || !staged[rid]) return { ok: false, error: "Không thể kết thúc phiên khôi phục sai trạng thái" };
+    // Verify persisted business data, not a renderer assertion. Audit and account
+    // tables intentionally follow the existing data-digest restore policy.
+    try {
+      const DD = require("./data-digest"), stage = staged[rid];
+      const src = JSON.parse(fs.readFileSync(path.join(stage.dir, "data.json"), "utf8"));
+      const ld = o.readData();
+      if (!ld || !ld.ok || !ld.text) throw Error("Không đọc được dữ liệu đã ghi");
+      const bad = DD.compare(DD.digest(src), DD.digest(JSON.parse(ld.text)));
+      if (bad.length) throw Error(bad.slice(0, 6).join("; "));
+    } catch (err) {
+      return { ok: false, error: "Chưa xác minh dữ liệu khôi phục: " + String(err.message || err) };
+    }
     j.state = "DONE"; j.doneAt = new Date().toISOString(); setJournal(j);
     releaseStage(rid); if (lock.rid === rid) lock = { busy: false, rid: "" }; return { ok: true };
   }
