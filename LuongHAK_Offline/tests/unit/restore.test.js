@@ -288,3 +288,16 @@ test("TC-68 finish rejects unexpected business tables in persisted data", () => 
   t.live = s.dataText;
   assert.equal(t.rs.finish(r.rid).ok, true);
 });
+
+test("TC-68 verify every document before finish, including the second document", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  t.live = s.dataText;
+  const originalRead = t.v.read.bind(t.v);
+  t.v.read = id => id === s.b.id ? { ok: true, data: Buffer.from("changed") } : originalRead(id);
+  assert.equal(t.rs.postcheck(r.rid).ok, false);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  t.v.read = originalRead;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
