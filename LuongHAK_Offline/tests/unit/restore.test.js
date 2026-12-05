@@ -144,11 +144,11 @@ test("TC-68 journal quá giới hạn hoặc qua liên kết bị từ chối tr
 
 test("U-RS-09 dữ liệu đã có: chứng từ trùng → same; khác nội dung cùng mã → giữ bản cũ; mẫu OCR đã có không nhân đôi; chạy lại 2 lần không trùng", () => {
   const s = source(), t = target();
-  let r = t.rs.stage(s.pkg.file); t.rs.commitAssets(r.rid); t.rs.finish(r.rid);
-  r = t.rs.stage(s.pkg.file); const c = t.rs.commitAssets(r.rid); assert.equal(c.docs.added, 0); assert.equal(c.docs.same, 2); assert.equal(c.ocr.addedSamples, 0); t.rs.finish(r.rid);
+  let r = t.rs.stage(s.pkg.file); t.rs.commitAssets(r.rid); t.live = s.dataText; assert.equal(t.rs.finish(r.rid).ok, true);
+  r = t.rs.stage(s.pkg.file); const c = t.rs.commitAssets(r.rid); assert.equal(c.docs.added, 0); assert.equal(c.docs.same, 2); assert.equal(c.ocr.addedSamples, 0); assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(t.lib.lib.size(), 3); assert.equal(t.lib.lib.edits().length, 3);
   const m = t.v.find(s.b.id); fs.writeFileSync(t.v.pathOf(s.b.id), "KHAC"); m.sha256 = "0".repeat(64);
-  r = t.rs.stage(s.pkg.file); assert.deepEqual(r.conflicts, [s.b.id]); const c2 = t.rs.commitAssets(r.rid); assert.deepEqual(c2.docs.conflict, [s.b.id]); t.rs.finish(r.rid);
+  r = t.rs.stage(s.pkg.file); assert.deepEqual(r.conflicts, [s.b.id]); const c2 = t.rs.commitAssets(r.rid); assert.deepEqual(c2.docs.conflict, [s.b.id]); assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(fs.readFileSync(t.v.pathOf(s.b.id), "utf8"), "KHAC");
 });
 
@@ -162,7 +162,7 @@ test("U-RS-10 schema mới hơn app → từ chối; gói MỘT PHẦN cần xá
 
 test("U-RS-11 khôi phục sang thư mục/ổ khác (kho chứng từ & thư viện OCR ở đường dẫn tùy chọn): đủ và nguyên vẹn", () => {
   const s = source(), alt = tmp(), t = target(); t.v = createVault(path.join(alt, "D", "KhoChungTu")); t.lib = createStore(path.join(alt, "D", "ThuVienOCR"), { spoolDir: path.join(t.root, "sp") });
-  const r = t.rs.stage(s.pkg.file); assert.equal(r.ok, true, r.error); assert.equal(t.rs.commitAssets(r.rid).ok, true); t.rs.finish(r.rid);
+  const r = t.rs.stage(s.pkg.file); assert.equal(r.ok, true, r.error); assert.equal(t.rs.commitAssets(r.rid).ok, true); t.live = s.dataText; assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(t.v.list().length, 2); assert.ok(t.v.verify().every((x) => x.status === "ok")); assert.equal(t.lib.verify().ok, true);
 });
 
@@ -197,4 +197,122 @@ test("U-RS-14 (V9) không chạy 2 lần khôi phục đồng thời: stage th�
   const st3 = t.rs.stage(s.pkg.file); assert.equal(st3.ok, false); assert.match(st3.error, /khác chưa kết thúc/);
   t.live = s.dataText; assert.equal(t.rs.postcheck(r1.rid).ok, true); t.rs.finish(r1.rid);
   assert.equal(t.rs.busy(), false);
+});
+
+
+test("TC-68 restore phase guards preserve active staging and reject terminal rollback", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(r.ok, true);
+  const stagedJournal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.rollback(r.rid).ok, false);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), stagedJournal);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const activeJournal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.discard(r.rid).ok, false);
+  assert.equal(t.rs.finish("wrong-rid").ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), activeJournal);
+  t.live = s.dataText;
+  assert.equal(t.rs.postcheck(r.rid).ok, true);
+  assert.equal(t.rs.finish(r.rid).ok, true);
+  const done = fs.readFileSync(t.rs.journalFile, "utf8"), assets = snap(t);
+  assert.equal(t.rs.rollback(r.rid).ok, false);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), done);
+  assert.equal(snap(t), assets);
+});
+
+test("TC-68 finish verifies persisted business data before DONE", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  const changed = JSON.parse(s.dataText);
+  changed.nhanvien[0]["Họ và tên"] = "Sai nội dung";
+  t.live = JSON.stringify(changed);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  t.live = s.dataText;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+  assert.equal(t.rs.busy(), false);
+});
+
+test("TC-68 finish rejects staging tampering even if live data matches tampered staging", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  const stagedFile = path.join(path.dirname(t.rs.journalFile), "restore-staging", r.rid, "data.json");
+  const original = fs.readFileSync(stagedFile);
+  const changed = JSON.parse(original.toString("utf8"));
+  changed.nhanvien[0]["Họ và tên"] = "Staging bị sửa";
+  t.live = JSON.stringify(changed);
+  fs.writeFileSync(stagedFile, t.live);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  fs.writeFileSync(stagedFile, original);
+  t.live = s.dataText;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
+
+test("TC-68 reject modified staging before asset commit and postcheck before commit", () => {
+  const s = source(), t = target(), before = snap(t), r = t.rs.stage(s.pkg.file);
+  assert.equal(r.ok, true);
+  assert.equal(t.rs.postcheck(r.rid).ok, false);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  const file = path.join(path.dirname(t.rs.journalFile), "restore-staging", r.rid, "data.json");
+  const original = fs.readFileSync(file);
+  fs.appendFileSync(file, " ");
+  assert.equal(t.rs.commitAssets(r.rid).ok, false);
+  assert.equal(snap(t), before);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  assert.equal(t.rs.busy(), false);
+  fs.writeFileSync(file, original);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  assert.equal(t.rs.rollback(r.rid).ok, true);
+  assert.equal(snap(t), before);
+});
+
+test("TC-68 finish rejects unexpected business tables in persisted data", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const changed = JSON.parse(s.dataText);
+  changed.unexpectedBusinessTable = [{ id: "unexpected" }];
+  t.live = JSON.stringify(changed);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  t.live = s.dataText;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
+
+test("TC-68 verify every document before finish, including the second document", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  t.live = s.dataText;
+  const originalRead = t.v.read.bind(t.v);
+  t.v.read = id => id === s.b.id ? { ok: true, data: Buffer.from("changed") } : originalRead(id);
+  assert.equal(t.rs.postcheck(r.rid).ok, false);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  t.v.read = originalRead;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
+
+test("TC-68 finish rejects corruption of a non-first OCR image", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  t.live = s.dataText;
+  const samples = t.lib.lib.list();
+  assert.ok(samples.length > 1);
+  const hash = samples[1].pngSha, read = t.lib.readImage.bind(t.lib);
+  t.lib.readImage = h => h === hash ? Buffer.from("corrupt") : read(h);
+  assert.equal(t.rs.postcheck(r.rid).ok, false);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  t.lib.readImage = read;
+  assert.equal(t.rs.finish(r.rid).ok, true);
 });

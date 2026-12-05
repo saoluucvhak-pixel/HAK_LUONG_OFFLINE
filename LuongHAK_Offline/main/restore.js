@@ -165,6 +165,13 @@ function createRestorer(o) {
     if (journalBlocked) return { ok: false, error: journalError };
     const s = staged[rid]; if (!s) return { ok: false, error: "Không có phiên khôi phục " + rid + " (hãy kiểm tra gói lại)" };
     if (lock.busy) return { ok: false, error: "Đang có một lần khôi phục khác" };
+    // Revalidate staged data before any asset mutation, not only at finish.
+    try {
+      const file = path.join(s.dir, "data.json");
+      if (!fs.lstatSync(file).isFile() || shaFile(file) !== s.dataSha) throw Error("Dữ liệu staging không còn khớp SHA-256");
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
     const vault = o.getVault(), lib = o.getOcrLib(); lock = { busy: true, rid };
     const before = new Set(vault.list().map((d) => d.id));
     const j = { rid, state: "COMMITTING", at: new Date().toISOString(), dataSha: s.dataSha, candidateDocIds: (s.manifest.documents || []).map((d) => d.id).filter((id) => !before.has(id)), ocrPos: null, newImages: [] };
@@ -174,7 +181,13 @@ function createRestorer(o) {
       j.newImages = ((s.manifest.ocrLibrary && s.manifest.ocrLibrary.files) || []).filter((f) => /\.png$/.test(f.path)).map((f) => path.basename(f.path, ".png")).filter((h) => !lib.readImage(h));
       setJournal(j);
       commitStarted = true;
+      const expectedDocs = (s.manifest.documents || []).map(doc => {
+        const existing = before.has(doc.id) ? vault.read(doc.id) : null;
+        if (before.has(doc.id) && (!existing || !existing.ok)) throw Error("Không đọc được chứng từ đang có: " + doc.id);
+        return { id: doc.id, sha256: existing ? sha(existing.data) : doc.sha256 };
+      });
       const rd = FB.dirReader(s.dir), d = FB.importDocumentsFrom(rd, vault, { restoreId: rid });
+      s.expectedDocs = expectedDocs;
       // Immutable year files are added before data.json references them. On rollback,
       // unreferenced files are retained safely; an existing file is never overwritten.
       const yr=path.join(o.userData,'year-archives');
@@ -202,7 +215,7 @@ function createRestorer(o) {
   function rollback(rid, journal) {
     const j = journal || readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
-    if (!j || j.rid !== rid) return { ok: false, error: "Không có nhật ký khôi phục " + rid };
+    if (!j || j.rid !== rid || !["COMMITTING", "ASSETS_DONE"].includes(j.state)) return { ok: false, error: "Không có giao dịch khôi phục đang ghi " + rid };
     try {
       const vault = o.getVault(), lib = o.getOcrLib();
       const dr = vault.rollbackRestore(rid, j.candidateDocIds || []);
@@ -214,8 +227,9 @@ function createRestorer(o) {
   }
   /** POSTCHECK: mở thử các thành phần của dữ liệu SAU KHI giao diện đã thay dữ liệu lương. */
   function postcheck(rid) {
-    readJournal();
+    const j = readJournal();
     if (journalBlocked) return { ok: false, checks: [{ name: "nhật ký", ok: false, detail: journalError }] };
+    if (!j || j.rid !== rid || j.state !== "ASSETS_DONE" || !lock.busy || lock.rid !== rid) return { ok: false, checks: [{ name: "phiên", ok: false, detail: "Không thể kiểm tra phiên khôi phục sai trạng thái" }] };
     const s = staged[rid]; if (!s) return { ok: false, checks: [{ name: "phiên", ok: false, detail: "Không có phiên khôi phục" }] };
     const checks = [], add = (name, ok, detail) => checks.push({ name, ok, detail: detail || "" });
     let live = null;
@@ -230,19 +244,67 @@ function createRestorer(o) {
       if ((src.kyluong || []).length) add("mở kỳ lương đã chốt", (live.kyluong || []).length === src.kyluong.length, src.kyluong.length + " bản ghi");
     }
     const m = s.manifest;
-    if ((m.documents || []).length) { const d0 = m.documents[0], r = o.getVault().read(d0.id); add("mở chứng từ gốc", !!(r.ok && sha(r.data) === d0.sha256), d0.id); }
+    for (const doc of s.expectedDocs || []) {
+      const r = o.getVault().read(doc.id);
+      add("kiểm SHA-256 chứng từ", !!(r.ok && sha(r.data) === doc.sha256), doc.id);
+    }
     if (m.ocrLibrary && m.ocrLibrary.samples) { const lib = o.getOcrLib(); lib.load(); const sm = lib.lib.list()[0]; add("mở mẫu OCR", !!(sm && lib.readImage(sm.pngSha)), sm ? sm.id : ""); add("mở lịch sử sửa OCR", lib.lib.edits().length >= (m.ocrLibrary.edits || 0), String(lib.lib.edits().length)); }
+    const fileErrors = verifyRestoredFiles(s);
+    add("SHA-256 ảnh OCR và hồ sơ năm", fileErrors.length === 0, fileErrors.slice(0, 6).join("; "));
     return { ok: checks.every((c) => c.ok), checks };
+  }
+  function verifyRestoredFiles(stage) {
+    const errors = [], m = stage.manifest;
+    if (m.ocrLibrary) {
+      const lib = o.getOcrLib();
+      lib.load();
+      for (const f of m.ocrLibrary.files || []) {
+        if (!/\.png$/.test(f.path)) continue;
+        const bytes = lib.readImage(path.basename(f.path, ".png"));
+        if (!bytes || sha(bytes) !== f.sha256) errors.push("Ảnh OCR sai SHA-256: " + f.path);
+      }
+    }
+    for (const f of m.yearArchives || []) {
+      const file = path.join(o.userData, "year-archives", path.basename(f.path));
+      try {
+        if (!fs.lstatSync(file).isFile() || shaFile(file) !== f.sha256) errors.push("Hồ sơ năm sai SHA-256: " + f.path);
+      } catch (err) { errors.push("Không đọc được hồ sơ năm: " + f.path); }
+    }
+    return errors;
   }
   function finish(rid) {
     const j = readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
-    if (j && j.rid === rid) { j.state = "DONE"; j.doneAt = new Date().toISOString(); setJournal(j); }
+    if (!j || j.rid !== rid || j.state !== "ASSETS_DONE" || !lock.busy || lock.rid !== rid || !staged[rid]) return { ok: false, error: "Không thể kết thúc phiên khôi phục sai trạng thái" };
+    // Verify persisted business data, not a renderer assertion. Audit and account
+    // tables intentionally follow the existing data-digest restore policy.
+    try {
+      const DD = require("./data-digest"), stage = staged[rid];
+      const stagedBytes = fs.readFileSync(path.join(stage.dir, "data.json"));
+      if (sha(stagedBytes) !== j.dataSha || j.dataSha !== stage.dataSha) throw Error("Dữ liệu staging không còn khớp SHA-256");
+      const src = JSON.parse(stagedBytes.toString("utf8"));
+      const ld = o.readData();
+      if (!ld || !ld.ok || !ld.text) throw Error("Không đọc được dữ liệu đã ghi");
+      const expected = DD.digest(src), actual = DD.digest(JSON.parse(ld.text));
+      const bad = DD.compare(expected, actual).concat(DD.compare(actual, expected));
+      if (bad.length) throw Error(bad.slice(0, 6).join("; "));
+      const fileErrors = verifyRestoredFiles(stage);
+      if (fileErrors.length) throw Error(fileErrors.slice(0, 6).join("; "));
+      if (!stage.expectedDocs) throw Error("Thiếu danh sách chứng từ đã xác minh");
+      for (const doc of stage.expectedDocs) {
+        const r = o.getVault().read(doc.id);
+        if (!r.ok || sha(r.data) !== doc.sha256) throw Error("Chứng từ không khớp SHA-256: " + doc.id);
+      }
+    } catch (err) {
+      return { ok: false, error: "Chưa xác minh dữ liệu khôi phục: " + String(err.message || err) };
+    }
+    j.state = "DONE"; j.doneAt = new Date().toISOString(); setJournal(j);
     releaseStage(rid); if (lock.rid === rid) lock = { busy: false, rid: "" }; return { ok: true };
   }
   function discard(rid) {
     readJournal();
     if (journalBlocked) return { ok: false, error: journalError };
+    if (lock.busy && lock.rid === rid) return { ok: false, error: "Không thể hủy staging khi đang ghi khôi phục" };
     releaseStage(rid); return { ok: true };
   }
   /** Khi khởi động: dọn thư mục tạm; phiên dở dang → hoàn tác tài sản (nếu dữ liệu lương CHƯA được thay) hoặc giữ nguyên (đã thay: roll-forward). */
