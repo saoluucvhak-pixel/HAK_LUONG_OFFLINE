@@ -10,6 +10,7 @@ const CLS = require("../../core/payroll-close.js");
 const { createStorage } = require("../../main/storage.js");
 const { makeCredential } = require("../../main/license/reset.js");
 const { DatabaseSync } = require("node:sqlite");
+const { encryptChannel } = require("./hak-channel.cjs");
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : ""; };
 const STABLE = path.resolve(arg("--stable")), PREV41 = path.resolve(arg("--prev41")), CAND = path.resolve(arg("--candidate")), OUT = path.resolve(arg("--out") || "production-upgrade-out");
@@ -91,13 +92,12 @@ async function askOwner(title, wire, lines) {
     `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút (workflow: ${process.env.GITHUB_SERVER_URL}/${REPO}/actions/runs/${process.env.GITHUB_RUN_ID}). Dữ liệu thử là giả lập.`, "",
     "Cấp HAKA4 + file .haksetup từ License Center production. Niêm phong bằng `docs/tools/seal-response.html`, rồi đăng **đúng một bình luận** vào Issue này.", "", "Khóa niêm phong công khai:", "```", pub, "```"].join("\n");
   if (process.env.HAK_REQUEST_CHANNEL === "chat") {
-    // Kênh riêng: KHÔNG đăng yêu cầu lên GitHub (không comment, không step summary, không artifact). Chỉ in ra log để chủ sở hữu nhận qua chat.
-    console.log("=== YÊU CẦU HAK4 (kênh riêng — không đăng GitHub) ===");
-    console.log("TIÊU ĐỀ: " + title);
-    console.log("MÃ YÊU CẦU: " + wire);
-    console.log("PHIÊN: " + session + " — hết hạn sau " + WAIT_MIN + " phút");
-    console.log("KHÓA NIÊM PHONG CÔNG KHAI: " + pub);
-    console.log("=== HẾT YÊU CẦU ===");
+    // Kênh riêng (LU-D09): KHÔNG in mã, KHÔNG đăng GitHub. Yêu cầu được mã hóa lai cho khóa công khai kiểm thử (HAK_CHANNEL_PUB)
+    // và ghi ra file; chỉ chủ kênh giữ khóa riêng mới mở được. Log chỉ ghi trạng thái.
+    if (!process.env.HAK_CHANNEL_PUB) throw new Error("Thiếu khóa công khai kênh riêng (HAK_CHANNEL_PUB)");
+    const env = encryptChannel({ title, wire, session, pub, waitMin: WAIT_MIN, run: process.env.GITHUB_RUN_ID || "", sha: process.env.GITHUB_SHA || "" }, process.env.HAK_CHANNEL_PUB);
+    fs.writeFileSync(path.join(OUT, "channel-request.json"), JSON.stringify(env));
+    console.log("Yêu cầu HAK4 đã mã hóa cho kênh riêng (fp " + env.fp + "), không hiển thị trong log. Chờ phản hồi niêm phong tối đa " + WAIT_MIN + " phút.");
   } else {
     fs.appendFileSync(path.join(OUT, "request.md"), note + "\n\n---\n\n");
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + "\n");

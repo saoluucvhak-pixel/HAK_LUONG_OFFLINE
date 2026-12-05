@@ -2,7 +2,7 @@ name: QA production license activation and upgrade (TC-56, TC-66)
 on:
   push:
     branches: [claude/lucid-johnson-cbg4sg]
-    paths: ['.github/workflows/qa-production-upgrade.yml', '.github/qa/production-upgrade.json', 'LuongHAK_Offline/tests/e2e/production-upgrade.cjs']
+    paths: ['.github/workflows/qa-production-upgrade.yml', '.github/qa/production-upgrade.json', 'LuongHAK_Offline/tests/e2e/production-upgrade.cjs', 'LuongHAK_Offline/tests/e2e/hak-channel.cjs']
 permissions:
   actions: read
   contents: read
@@ -88,6 +88,7 @@ jobs:
           HAK_RESPONSE_ISSUE: '234'
           HAK_OWNER_GATE: ${{ steps.candidate.outputs.gate }}
           HAK_REQUEST_CHANNEL: chat
+          HAK_CHANNEL_PUB: ${{ vars.HAK_CHANNEL_PUB }}
         run: node tests/e2e/production-upgrade.cjs --stable "$env:STABLE_SETUP" --prev41 "$env:PREV41_SETUP" --candidate "$env:CANDIDATE_SETUP" --route ${{ matrix.route }} --out "$env:GITHUB_WORKSPACE/production-upgrade-out"
       - name: Upload results (no data, no license material)
         if: always()
@@ -97,7 +98,7 @@ jobs:
           path: |
             production-upgrade-out/results.json
             production-upgrade-out/baseline.json
-            production-upgrade-out/request.md
+            production-upgrade-out/channel-request.json
             production-upgrade-out/preflight.txt
             production-upgrade-out/diag/*.json
           if-no-files-found: ignore
