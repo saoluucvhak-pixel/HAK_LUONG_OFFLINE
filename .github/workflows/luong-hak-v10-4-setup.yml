@@ -394,6 +394,8 @@ jobs:
         run: node tests/e2e/restore-first-run.cjs
       - name: Verify legacy payroll migration and first admin setup
         run: node tests/e2e/legacy-upgrade.cjs
+        env:
+          HAK_E2E_SHOTS: tests/e2e/screenshots
       - name: Verify production carry and period input replacement
         run: node tests/e2e/production-carry.cjs
         env:
@@ -459,6 +461,7 @@ jobs:
             LuongHAK_Offline/tests/e2e/year-archive-result.json
             LuongHAK_Offline/tests/e2e/document-review-result.json
             LuongHAK_Offline/tests/e2e/screenshots/*.png
+            LuongHAK_Offline/tests/e2e/screenshots/legacy-upgrade-FAIL-*.json
           retention-days: 7
   workspace-visual:
     if: inputs.release_mode != 'publish'
