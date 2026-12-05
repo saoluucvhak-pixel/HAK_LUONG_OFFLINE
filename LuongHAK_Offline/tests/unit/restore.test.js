@@ -274,3 +274,17 @@ test("TC-68 reject modified staging before asset commit and postcheck before com
   assert.equal(t.rs.rollback(r.rid).ok, true);
   assert.equal(snap(t), before);
 });
+
+test("TC-68 finish rejects unexpected business tables in persisted data", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const changed = JSON.parse(s.dataText);
+  changed.unexpectedBusinessTable = [{ id: "unexpected" }];
+  t.live = JSON.stringify(changed);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  t.live = s.dataText;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
