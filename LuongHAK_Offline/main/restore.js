@@ -255,7 +255,8 @@ function createRestorer(o) {
       const src = JSON.parse(stagedBytes.toString("utf8"));
       const ld = o.readData();
       if (!ld || !ld.ok || !ld.text) throw Error("Không đọc được dữ liệu đã ghi");
-      const bad = DD.compare(DD.digest(src), DD.digest(JSON.parse(ld.text)));
+      const expected = DD.digest(src), actual = DD.digest(JSON.parse(ld.text));
+      const bad = DD.compare(expected, actual).concat(DD.compare(actual, expected));
       if (bad.length) throw Error(bad.slice(0, 6).join("; "));
     } catch (err) {
       return { ok: false, error: "Chưa xác minh dữ liệu khôi phục: " + String(err.message || err) };
