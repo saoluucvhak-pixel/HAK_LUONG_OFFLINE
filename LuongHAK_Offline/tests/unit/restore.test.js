@@ -256,3 +256,21 @@ test("TC-68 finish rejects staging tampering even if live data matches tampered 
   t.live = s.dataText;
   assert.equal(t.rs.finish(r.rid).ok, true);
 });
+
+test("TC-68 reject modified staging before asset commit and postcheck before commit", () => {
+  const s = source(), t = target(), before = snap(t), r = t.rs.stage(s.pkg.file);
+  assert.equal(r.ok, true);
+  assert.equal(t.rs.postcheck(r.rid).ok, false);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  const file = path.join(path.dirname(t.rs.journalFile), "restore-staging", r.rid, "data.json");
+  const original = fs.readFileSync(file);
+  fs.appendFileSync(file, " ");
+  assert.equal(t.rs.commitAssets(r.rid).ok, false);
+  assert.equal(snap(t), before);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  assert.equal(t.rs.busy(), false);
+  fs.writeFileSync(file, original);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  assert.equal(t.rs.rollback(r.rid).ok, true);
+  assert.equal(snap(t), before);
+});
