@@ -316,3 +316,24 @@ test("TC-68 finish rejects corruption of a non-first OCR image", () => {
   t.lib.readImage = read;
   assert.equal(t.rs.finish(r.rid).ok, true);
 });
+
+test("TC-68 tệp chứng từ bị ngắt giữa chừng (có tệp, chưa có siêu dữ liệu) được khôi phục lại đúng, không bị EEXIST; tệp khác nội dung thì từ chối, không đè", () => {
+  const crypto = require("crypto");
+  const v = createVault(path.join(tmp(), "documents"), {});
+  const buf = Buffer.from("%PDF-1.4 noi dung day du");
+  const m = { id: "DOC-202610-13090000-R00009", sha256: crypto.createHash("sha256").update(buf).digest("hex"), name: "phieu.pdf", ext: "pdf", size: buf.length, addedAt: new Date().toISOString() };
+  assert.equal(v.importDoc(m, buf).status, "added");
+  // Dấu vết lần ghi bị ngắt ngay sau khi tạo tệp: tệp còn 0 byte, không có siêu dữ liệu
+  const info = v.filesOf(m.id); fs.unlinkSync(info.side); fs.truncateSync(info.file, 0);
+  const reopened = createVault(v.root(), {});   // mở lại kho như khi app khởi động
+  assert.equal(reopened.importDoc(m, buf).status, "added", "phải khôi phục được, không EEXIST");
+  assert.deepEqual(fs.readFileSync(reopened.filesOf(m.id).file), buf);
+  assert.ok(fs.existsSync(reopened.filesOf(m.id).side));
+  // Tệp khác nội dung, không có siêu dữ liệu → từ chối, giữ nguyên
+  const other = Buffer.from("noi dung khac han");
+  const m2 = Object.assign({}, m, { id: "DOC-202610-13090000-R00010", sha256: crypto.createHash("sha256").update(other).digest("hex"), size: other.length });
+  const f2 = path.join(v.root(), "202610", m2.id + ".pdf"); fs.mkdirSync(path.dirname(f2), { recursive: true }); fs.writeFileSync(f2, Buffer.from("KHAC"));
+  const r3 = reopened.importDoc(m2, other);
+  assert.equal(r3.ok, false); assert.match(r3.error, /không ghi đè/);
+  assert.equal(fs.readFileSync(f2, "utf8"), "KHAC");
+});

@@ -195,8 +195,9 @@ function createRestorer(o) {
       for(const f of s.manifest.yearArchives||[]){
         const target=path.join(yr,path.basename(f.path)),bytes=rd.buf(f.path);
         if(sha(bytes)!==f.sha256)throw Error('Hồ sơ năm sai SHA256');
-        if(fs.existsSync(target)){if(shaFile(target)!==f.sha256)throw Error('Hồ sơ năm trùng tên khác nội dung');}
-        else{let fd;try{fd=fs.openSync(target,'wx');fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{if(fd!==undefined)fs.closeSync(fd);}}
+        // TC-68: tệp đã có từ lần ghi bị ngắt giữa chừng (cắt cụt = tiền tố của chính gói) được thay bằng bản đủ; đã đủ thì giữ; khác thì từ chối, không đè.
+        if(fs.existsSync(target)){const cur=fs.readFileSync(target);if(cur.equals(bytes)){}else if(cur.length<bytes.length&&bytes.subarray(0,cur.length).equals(cur)){fs.unlinkSync(target);}else throw Error('Hồ sơ năm trùng tên khác nội dung');}
+        if(!fs.existsSync(target)){let fd;try{fd=fs.openSync(target,'wx');fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{if(fd!==undefined)fs.closeSync(fd);}}
         if(shaFile(target)!==f.sha256)throw Error('Ghi hồ sơ năm không khớp');
       }
       if (d.failed.length) throw new Error("Không nhập được chứng từ: " + d.failed.slice(0, 3).join("; "));
