@@ -249,7 +249,28 @@ function createRestorer(o) {
       add("kiểm SHA-256 chứng từ", !!(r.ok && sha(r.data) === doc.sha256), doc.id);
     }
     if (m.ocrLibrary && m.ocrLibrary.samples) { const lib = o.getOcrLib(); lib.load(); const sm = lib.lib.list()[0]; add("mở mẫu OCR", !!(sm && lib.readImage(sm.pngSha)), sm ? sm.id : ""); add("mở lịch sử sửa OCR", lib.lib.edits().length >= (m.ocrLibrary.edits || 0), String(lib.lib.edits().length)); }
+    const fileErrors = verifyRestoredFiles(s);
+    add("SHA-256 ảnh OCR và hồ sơ năm", fileErrors.length === 0, fileErrors.slice(0, 6).join("; "));
     return { ok: checks.every((c) => c.ok), checks };
+  }
+  function verifyRestoredFiles(stage) {
+    const errors = [], m = stage.manifest;
+    if (m.ocrLibrary) {
+      const lib = o.getOcrLib();
+      lib.load();
+      for (const f of m.ocrLibrary.files || []) {
+        if (!/\.png$/.test(f.path)) continue;
+        const bytes = lib.readImage(path.basename(f.path, ".png"));
+        if (!bytes || sha(bytes) !== f.sha256) errors.push("Ảnh OCR sai SHA-256: " + f.path);
+      }
+    }
+    for (const f of m.yearArchives || []) {
+      const file = path.join(o.userData, "year-archives", path.basename(f.path));
+      try {
+        if (!fs.lstatSync(file).isFile() || shaFile(file) !== f.sha256) errors.push("Hồ sơ năm sai SHA-256: " + f.path);
+      } catch (err) { errors.push("Không đọc được hồ sơ năm: " + f.path); }
+    }
+    return errors;
   }
   function finish(rid) {
     const j = readJournal();
@@ -267,6 +288,8 @@ function createRestorer(o) {
       const expected = DD.digest(src), actual = DD.digest(JSON.parse(ld.text));
       const bad = DD.compare(expected, actual).concat(DD.compare(actual, expected));
       if (bad.length) throw Error(bad.slice(0, 6).join("; "));
+      const fileErrors = verifyRestoredFiles(stage);
+      if (fileErrors.length) throw Error(fileErrors.slice(0, 6).join("; "));
       if (!stage.expectedDocs) throw Error("Thiếu danh sách chứng từ đã xác minh");
       for (const doc of stage.expectedDocs) {
         const r = o.getVault().read(doc.id);
