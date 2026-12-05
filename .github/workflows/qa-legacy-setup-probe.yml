@@ -1,5 +1,8 @@
 name: QA legacy setup probe (first admin, clean profile per round, Windows)
 on:
+  push:
+    branches: [integration/luong-2.1.43-tc68]
+    paths: ['.github/workflows/qa-legacy-setup-probe.yml', 'LuongHAK_Offline/tests/e2e/legacy-setup-probe.cjs', 'LuongHAK_Offline/tests/e2e/harness-env.cjs']
   workflow_dispatch:
 permissions:
   contents: read
