@@ -238,3 +238,21 @@ test("TC-68 finish verifies persisted business data before DONE", () => {
   assert.equal(t.rs.finish(r.rid).ok, true);
   assert.equal(t.rs.busy(), false);
 });
+
+test("TC-68 finish rejects staging tampering even if live data matches tampered staging", () => {
+  const s = source(), t = target(), r = t.rs.stage(s.pkg.file);
+  assert.equal(t.rs.commitAssets(r.rid).ok, true);
+  const journal = fs.readFileSync(t.rs.journalFile, "utf8");
+  const stagedFile = path.join(path.dirname(t.rs.journalFile), "restore-staging", r.rid, "data.json");
+  const original = fs.readFileSync(stagedFile);
+  const changed = JSON.parse(original.toString("utf8"));
+  changed.nhanvien[0]["Họ và tên"] = "Staging bị sửa";
+  t.live = JSON.stringify(changed);
+  fs.writeFileSync(stagedFile, t.live);
+  assert.equal(t.rs.finish(r.rid).ok, false);
+  assert.equal(t.rs.busy(), true);
+  assert.equal(fs.readFileSync(t.rs.journalFile, "utf8"), journal);
+  fs.writeFileSync(stagedFile, original);
+  t.live = s.dataText;
+  assert.equal(t.rs.finish(r.rid).ok, true);
+});
