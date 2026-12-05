@@ -55,4 +55,9 @@ function verifyPassword(pw, userOrHash, saltHex, iter) {
   }
 }
 
-module.exports = { isLegacyHash, hashScrypt, hashPbkdf2, hashPassword, verifyPassword };
+/** So trạng thái đã commit khi mở lại journal QA; không chứa mật khẩu hoặc salt/hash gốc. */
+function credentialFingerprint({ salt, hash, iter }) {
+  return crypto.createHash("sha256").update(JSON.stringify([salt, hash, iter])).digest("hex");
+}
+
+module.exports = { isLegacyHash, hashScrypt, hashPbkdf2, hashPassword, verifyPassword, credentialFingerprint };

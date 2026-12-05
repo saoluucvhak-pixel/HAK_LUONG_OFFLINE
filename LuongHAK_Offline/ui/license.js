@@ -17,6 +17,7 @@
       $("app-sub").textContent = s.mode === "install" ? "Bước kích hoạt khi cài đặt · " + s.product : "Ứng dụng cần được HAK cấp phép trên máy này · " + s.product;
       if (s.fatal) { $("fatal").textContent = s.fatal; show($("fatal"), true); show($("steps"), false); return; }
       fill(s);
+      show($("recovery"), !!s.recovery);
       if (s.reason === "expired") setError("Giấy phép trước đã hết hạn. Hãy xin HAK cấp phép mới bằng mã yêu cầu bên dưới.");
       else if (s.reason === "clock") setError("Đồng hồ hệ thống đang lùi so với lần chạy trước. Chỉnh lại ngày giờ của máy, hoặc xin HAK cấp lại giấy phép.");
       else if (s.reason === "reinstall") setError("Bộ cài mới cần được HAK phê duyệt lại. Hãy gửi mã yêu cầu bên dưới cho HAK.");
@@ -52,6 +53,7 @@
       setError((r && r.error) || "Không kích hoạt được.");
     }).then(function () { busy = false; $("activate").disabled = false; });
   });
+  $("recovery").addEventListener("click", function () { api.recovery(); });
   $("cancel").addEventListener("click", function () { api.cancel(); });
   init();
 })();

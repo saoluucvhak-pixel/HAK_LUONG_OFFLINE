@@ -2865,21 +2865,30 @@
           window.hakRecoveryO04.request("INSTALL_ADMIN", "").then(function (rq) {
             if (!rq || !rq.ok) { msg.textContent = "⚠ " + ((rq && rq.error) || "Không tạo được yêu cầu HAKR1"); msg.style.display = ""; return; }
             var ob = h("div");
-            var reqTa = h("textarea", { class: "i", rows: 3, readonly: "readonly", style: "width:100%;font-family:monospace", value: rq.request });
+            var reqTa = h("textarea", { class: "i", rows: 3, readonly: "readonly", style: "width:100%;font-family:monospace", text: rq.request });
             var tokInp = h("textarea", { class: "i", rows: 3, style: "width:100%;font-family:monospace", placeholder: "Dán phản hồi HAKRA1..." });
-            var pwInp = h("input", { class: "i", type: "password", style: "width:100%", placeholder: "Mật khẩu mới (≥ 8 ký tự)" });
+            var pwInp = h("input", { id: "o04-install-password", class: "i", type: "password", autocomplete: "new-password", style: "width:100%", placeholder: "Mật khẩu mới (≥ 8 ký tự)" });
+            var confirmInp = h("input", { id: "o04-install-confirmation", class: "i", type: "password", autocomplete: "new-password", style: "width:100%" });
             var errEl = h("div", { class: "warn", style: "display:none;margin-top:8px" });
             ob.appendChild(h("div", { class: "fld" }, [h("label", { text: "Mã yêu cầu HAKR1 (hiệu lực 24h)" }), reqTa]));
             ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { text: "Phản hồi HAKRA1 từ HAK" }), tokInp]));
-            ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { text: "Mật khẩu Install Admin mới" }), pwInp]));
+            ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { for: "o04-install-password", text: "Mật khẩu Install Admin mới" }), pwInp]));
+            ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { for: "o04-install-confirmation", text: "Nhập lại mật khẩu mới" }), confirmInp]));
             ob.appendChild(errEl);
             modal("Phục hồi Install Admin (O04)", ob, function (closeO04) {
               return [btn("Hủy", "ghost", closeO04), btn("Đặt lại mật khẩu", "pri", function () {
                 errEl.style.display = "none";
-                window.hakRecoveryO04.resetInstallAdmin(tokInp.value, uInp.value || (stAdm && stAdm.username) || "", pwInp.value).then(function (rr) {
+                if (pwInp.value !== confirmInp.value) {
+                  errEl.textContent = "⚠ Hai lần nhập mật khẩu không khớp";
+                  errEl.style.display = "";
+                  return;
+                }
+                window.hakRecoveryO04.resetInstallAdmin(tokInp.value, uInp.value || (stAdm && stAdm.username) || "", pwInp.value, confirmInp.value).then(function (rr) {
                   if (!rr || !rr.ok) { errEl.textContent = "⚠ " + ((rr && rr.error) || "Phục hồi O04 thất bại"); errEl.style.display = ""; return; }
                   closeO04();
-                  toast("Đã đặt lại mật khẩu Install Admin qua O04");
+                  toast(rr.cleanupPending
+                    ? "Đã đổi mật khẩu Install Admin. Nhật ký QA còn bước dọn tệp cần kiểm tra."
+                    : "Đã đặt lại mật khẩu Install Admin qua O04");
                 });
               })];
             });
@@ -3203,8 +3212,9 @@
           co.lastOpenedAt ? h("div", { class: "hint", style: "font-size:11px;margin-top:2px", text: "Mở gần nhất: " + fmtIso(co.lastOpenedAt) }) : null
         ]);
         var bar = h("div", { class: "bar", style: "margin:0;gap:6px;flex-wrap:wrap" }, [
-          btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
-          co.dirMissing ? btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }) : null,
+          co.dirMissing ? null : btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
+          co.dirMissing && co.externalData ? btn("Kiểm tra lại ổ dữ liệu", "", reload) : null,
+          co.dirMissing && !co.externalData ? btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }) : null,
           btn("Gia hạn", "", function () { openRenewCompanyModal(co, reload); }),
           btn("Gỡ", "ghost", function () { openTombstoneModal(co, reload); })
         ]);
@@ -3214,7 +3224,7 @@
           h("td", { class: "t", text: expLabel }),
           h("td", { class: "t", style: "max-width:170px;white-space:normal" }, [h("span", { class: licCls, style: "padding:2px 6px;display:inline-block", text: licStatus })]),
           h("td", { class: "t", text: modeText(co.accessMode) }),
-          h("td", { class: "t" }, [h("span", { class: co.dirMissing ? "warn" : "ok", style: "padding:2px 6px;display:inline-block", text: co.dirMissing ? "Thiếu thư mục" : "Sẵn sàng" })]),
+          h("td", { class: "t" }, [h("span", { class: co.dirMissing ? "warn" : "ok", style: "padding:2px 6px;display:inline-block", text: co.dirMissing ? (co.externalData ? "Kiểm tra ổ dữ liệu của công ty" : "Thiếu thư mục") : (co.previousLocation ? "Thư mục hồ sơ cũ" : "Sẵn sàng") })]),
           h("td", { class: "t" }, [bar])
         ]));
       });
@@ -7650,7 +7660,7 @@
       Promise.resolve().then(function () { return onOk(v); }).catch(function (e) { msg.textContent = "⚠ " + (e && e.message || e); msg.style.display = ""; })
         .then(function () { busy = false; okBtn.disabled = false; });
     });
-    c.appendChild(msg); c.appendChild(h("div", { class: "bar", style: "margin-top:12px" }, [okBtn].concat(extra || [])));
+    c.appendChild(msg); c.appendChild(h("div", { class: "bar", style: "margin-top:12px", "data-auth-actions": "1" }, [okBtn].concat(extra || [])));
     c.addEventListener("keydown", function (e) { if (e.key === "Enter") okBtn.click(); });
     w.appendChild(c);
     setTimeout(function () { var f0 = c.querySelector("input"); if (f0) f0.focus(); }, 0);
@@ -7801,7 +7811,21 @@
     dbRev++; st.kq = null; st.kqStale = true;
     return true;
   }
+  function expiredRecoveryScreen() {
+    var scr = authCard("Giấy phép đã hết hạn", "Chưa thể đăng nhập hay mở dữ liệu. Chỉ được đặt lại mật khẩu quản trị theo cơ chế HAK; việc này không gia hạn giấy phép. Hãy xin HAK cấp giấy phép mới để tiếp tục làm việc.",
+      [], "Đóng ứng dụng", function () { if (window.hakCompany && window.hakCompany.quitApp) window.hakCompany.quitApp(); },
+      window.hakReset ? [btn("Quên mật khẩu quản trị (HAK phục hồi)…", "ghost", openHakReset)] : []);
+    scr.setAttribute("data-expired-recovery", "1");
+    if (window.hakRecoveryO04 && window.hakRecoveryO04.companyStatus) {
+      window.hakRecoveryO04.companyStatus().then(function (r) {
+        if (!r || !r.enabled || !scr.isConnected) return;
+        scr.querySelector("[data-auth-actions]").appendChild(btn("Quên mật khẩu quản trị công ty (QA)", "ghost", function () { st.authView = "o04-company"; render(); }));
+      }).catch(function () { /* ngoài ngữ cảnh công ty QA */ });
+    }
+    return scr;
+  }
   function loginScreen() {
+    if (window.hakExpiredRecovery && window.hakExpiredRecovery.active()) return expiredRecoveryScreen();
     var scr = authCard("Đăng nhập", congTy()["Tên công ty"] || "", [{ k: "u", label: "Tên đăng nhập", ac: "username" }, { k: "p", label: "Mật khẩu", type: "password", ac: "current-password" }], "Đăng nhập", function (v) {
       if (store && store.login) {
         var r = store.login(v.u.trim(), v.p);
@@ -7829,9 +7853,48 @@
         render();
       });
     }, [btn("Quên mật khẩu Admin…", "ghost", function () { st.authView = "recover"; render(); })].concat(window.hakReset ? [btn("Quên mật khẩu quản trị (HAK phục hồi)…", "ghost", openHakReset)] : []));
+    if (window.hakRecoveryO04 && window.hakRecoveryO04.companyStatus) {
+      window.hakRecoveryO04.companyStatus().then(function (r) {
+        if (!r || !r.enabled || !scr.isConnected) return;
+        scr.querySelector("[data-auth-actions]").appendChild(btn("Quên mật khẩu quản trị công ty (QA)", "ghost", function () {
+          st.authView = "o04-company"; render();
+        }));
+      }).catch(function () { /* ngoài ngữ cảnh công ty QA */ });
+    }
     var box = typeof companySwitcherBox === "function" ? companySwitcherBox() : null;
     if (box && scr.firstChild) scr.firstChild.insertBefore(box, scr.firstChild.children[1] || null);
     return scr;
+  }
+  function companyRecoveryQaScreen() {
+    var qa = window.hakRecoveryO04, pending = st.o04CompanyRequest;
+    var back = btn("← Quay lại đăng nhập", "ghost", function () {
+      st.o04CompanyRequest = null; st.authView = ""; render();
+    });
+    if (!pending) {
+      return authCard("Khôi phục quản trị công ty (QA)", "Tạo mã yêu cầu HAKR1 từ hồ sơ công ty này.",
+        [{ k: "u", label: "Tên đăng nhập quản trị", ac: "username" }], "Tạo mã yêu cầu", function (v) {
+          return qa.requestCompany(v.u).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "Không tạo được mã yêu cầu QA");
+            st.o04CompanyRequest = { wire: r.request, username: v.u.trim() };
+            render();
+          });
+        }, [back]);
+    }
+    var screen = authCard("Đặt lại mật khẩu quản trị công ty (QA)", "Dán phản hồi HAKRA1 do License Center QA cấp cho yêu cầu này.",
+      [{ k: "r", label: "Mã phản hồi HAKRA1" }, { k: "p", label: "Mật khẩu mới", type: "password", ac: "new-password" },
+        { k: "p2", label: "Nhập lại mật khẩu", type: "password", ac: "new-password" }], "Đặt lại mật khẩu",
+      function (v) {
+        return qa.applyCompany({ response: v.r.trim(), username: pending.username, password: v.p, confirmPassword: v.p2 }).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "Không đặt lại được mật khẩu");
+          st.o04CompanyRequest = null; st.authView = "";
+          if (r.cleanupPending) alert("Mật khẩu đã đổi. Nhật ký QA còn bước dọn tệp cần kiểm tra.");
+          window.location.reload();
+        });
+      }, [back]);
+    var wire = h("textarea", { class: "i", readonly: "readonly", rows: "4", "data-o04-company-wire": "1", "aria-label": "Mã yêu cầu HAKR1", style: "width:100%;" });
+    wire.value = pending.wire;
+    screen.firstChild.insertBefore(wire, screen.firstChild.children[2]);
+    return screen;
   }
   /** Quên mật khẩu quản trị: tạo yêu cầu HAK4 MỚI (main lưu riêng, dùng một lần) rồi mở màn nhập phản hồi của HAK. */
   function openHakReset() {
@@ -8225,7 +8288,7 @@
   }
   var SNAP_TABS = { baocao: 1, baocaoluong: 1, rp_tonghop: 1, rp_pb: 1, rp_tncn: 1, rp_ctnv: 1, rp_thanhtoan: 1, rp_cttt: 1, rp_soct: 1, rp_ck: 1, rp_tm: 1, rp_ns: 1, rp_sl: 1, rp_bd: 1, rp_th: 1, rp_tu: 1, rp_com: 1 };
   var screenCache = SC ? SC.create({ maxEntries: 6 }) : null;
-  var SNAP_SKIP = { tab: 0, kqVirtual: 1, authView: 1, hakResetReq: 1, hakResetFile: 1 };
+  var SNAP_SKIP = { tab: 0, kqVirtual: 1, authView: 1, hakResetReq: 1, hakResetFile: 1, o04CompanyRequest: 1 };
   // Chế độ tự đối chiếu (chẩn đoán/kiểm thử): mỗi lần trúng bản chụp, dựng thêm một bản mới và so HTML; lệch → báo + dùng bản mới.
   // Chữ ký NỘI DUNG của một khung để so sánh: bỏ biểu tượng (khung đã nhớ đã được workspace đổi emoji → SVG, khung mới chưa) và MỌI khoảng trắng (khoảng trắng giữa nút đổi theo biểu tượng);
   // mỗi bảng chỉ lấy tiêu đề + 25 dòng đầu + dòng tổng (bảng ảo hóa dựng cửa sổ khác nhau tùy chiều cao khung lúc đo).
@@ -8274,7 +8337,7 @@
       // Chưa đăng nhập: không hiện menu, không hiện dữ liệu nào
       $("#nav").innerHTML = ""; var t0 = $("#top"); t0.innerHTML = ""; t0.appendChild(h("h2", { text: C.accessMode.mode(db) === "setup" ? "Thiết lập ban đầu" : "Đăng nhập" }));
       var m0 = $("#main"); m0.innerHTML = "";
-      m0.appendChild(C.accessMode.mode(db) === "setup" ? setupAdminScreen() : st.authView === "recover" ? recoverAdminScreen() : st.authView === "hak-reset" && st.hakResetReq ? hakResetScreen() : loginScreen());
+      m0.appendChild(C.accessMode.mode(db) === "setup" && !(window.hakExpiredRecovery && window.hakExpiredRecovery.active()) ? setupAdminScreen() : st.authView === "recover" ? recoverAdminScreen() : st.authView === "hak-reset" && st.hakResetReq ? hakResetScreen() : st.authView === "o04-company" ? companyRecoveryQaScreen() : loginScreen());
       sideFoot(""); return;
     }
     if (!readOnly && can("input.edit")) C.inputReview.initialize(db);

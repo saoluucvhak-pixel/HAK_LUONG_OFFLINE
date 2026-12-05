@@ -124,6 +124,9 @@ contextBridge.exposeInMainWorld("hakReset", {
   apply: (input) => ipcRenderer.invoke("hak-reset:apply", input)
 });
 
+// LU-D07: app mở ở chế độ chỉ đặt lại mật khẩu vì giấy phép hết hạn (không đăng nhập, không nghiệp vụ).
+contextBridge.exposeInMainWorld("hakExpiredRecovery", { active: () => ipcRenderer.sendSync("license-expired-recovery") === true });
+
 // Thông tin giấy phép (chỉ đọc) và cập nhật giấy phép khi HAK đổi thông tin công ty/gia hạn. Cập nhật: main tự xác minh, cần quyền quản trị.
 contextBridge.exposeInMainWorld("hakLicenseInfo", {
   get: () => ipcRenderer.sendSync("license-info"),
@@ -161,5 +164,8 @@ contextBridge.exposeInMainWorld("hakCompany", {
 contextBridge.exposeInMainWorld("hakRecoveryO04", {
   status: () => ipcRenderer.invoke("o04-status"),
   request: (scope, mst) => ipcRenderer.invoke("o04-request", scope, mst),
-  resetInstallAdmin: (responseToken, username, newPassword) => ipcRenderer.invoke("o04-reset-install-admin", responseToken, username, newPassword)
+  resetInstallAdmin: (responseToken, username, newPassword, confirmation) => ipcRenderer.invoke("o04-reset-install-admin", responseToken, username, newPassword, confirmation),
+  companyStatus: () => ipcRenderer.invoke("o04-company:status"),
+  requestCompany: (username) => ipcRenderer.invoke("o04-company:request", username),
+  applyCompany: (payload) => ipcRenderer.invoke("o04-company:apply", payload)
 });

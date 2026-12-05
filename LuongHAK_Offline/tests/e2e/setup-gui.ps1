@@ -93,15 +93,17 @@ function Run-Setup($label, $dir, [string]$choose, [string]$expectDefault) {
         $ids = $procs | ForEach-Object { [uint32]$_.Id }
         $wins = @(foreach ($t in [W]::Top()) { if ($ids -contains [W]::Pid($t) -and [W]::IsWindowVisible($t)) { [pscustomobject]@{ Pid = [W]::Pid($t); Cls = [W]::Cls($t); Title = [W]::Text($t) } } })
         if ($i % 5 -eq 0) { Write-Host "[chờ kích hoạt $i] tiến trình app: $(($procs | ForEach-Object { "$($_.Id)/$($_.ProcessName)" }) -join ', '); cửa sổ: $(($wins | ForEach-Object { "$($_.Pid)[$($_.Cls)]'$($_.Title)'" }) -join ' | ')" }
-        if ($wins.Count -gt 0) {
-          Start-Sleep -Seconds 4; Shot "$label-activation-window"
-          $titles = ($wins | ForEach-Object { $_.Title }) -join ' | '
+        # Chỉ chấp nhận cửa sổ kích hoạt thuộc tiến trình trong thư mục cài.
+        # Đọc lại mỗi vòng: snapshot title trước khi renderer sẵn sàng có thể rỗng.
+        $activation = @($wins | Where-Object { $_.Title -match 'Kích hoạt' -and $_.Title -match 'HAK' })
+        if ($activation.Count -gt 0) {
+          $titles = ($activation | ForEach-Object { $_.Title }) -join ' | '
           Write-Host "Cửa sổ kích hoạt của app: $titles"
-          if ($titles -notmatch 'HAK') { throw "${label}: cửa sổ kích hoạt không mang tên app (có: $titles)" }
+          Shot "$label-activation-window"
           $enrolled = $true; $procs | Stop-Process -Force -ErrorAction SilentlyContinue
         }
       }
-      if (-not $enrolled) { Shot "$label-no-activation-window"; throw "${label}: Setup không mở cửa sổ kích hoạt của app" }
+      if (-not $enrolled) { Shot "$label-no-activation-window"; throw "${label}: Setup không mở cửa sổ kích hoạt có tên HAK trong thời hạn chờ" }
       Start-Sleep -Seconds 2; continue
     }
     $cs = Controls $p.Id

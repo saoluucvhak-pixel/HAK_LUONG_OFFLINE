@@ -14,6 +14,9 @@
   - **Kiểm thử E2E & Golden Conformance:** thêm `tests/e2e/multi-company-v33.cjs` (Electron `A→B→C→A` cho CI) và `tests/unit/g1-g2-conformance.test.js` (last-admin, 7 vai trò, golden `tinhBangLuong`, atomic `.bak`).
   - **Hồ sơ triển khai:** bổ sung `docs/HAK_PROGRESS.md`, `docs/HAK_CONFORMANCE_REPORT.md`, `docs/HAK_IMPLEMENTATION_MANIFEST.json`, `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí), `docs/HAK_SOURCE_TREE_INVENTORY.json`.
 
+## [2.1.43] — Ứng viên kiểm định 03/12/2026
+- Chuẩn bị nghiệm thu Setup Windows, kiểm tra phiên bản trên candidate và kiểm thử phục hồi Install Admin RC2 trong QA. Xem [hồ sơ phiên bản](releases/v2.1.43.md).
+
 ## [2.1.41] — 30/11/2026
 - **Cấp phép:** cảnh báo khi mã số thuế trong giấy phép khác thông tin công ty trong dữ liệu: Cài mới đòi ô xác nhận; mở app khi MST khác thì không tự đè thông tin công ty và hiện cảnh báo lệch MST; Hồ sơ công ty cảnh báo MST vừa đổi theo giấy phép. Chi tiết: `docs/releases/v2.1.41.md`.
 

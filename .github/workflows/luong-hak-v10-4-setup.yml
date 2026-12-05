@@ -1,9 +1,31 @@
 name: LUONG HAK V10.4 Windows Setup
 # Luồng CI/phát hành duy nhất (v2.0.15 gộp build-exe.yml, build-windows.yml, luong-offline-quality-audit.yml vào đây).
 # Mọi PR chạy đủ bộ kiểm tra. Push lên main chỉ khi đổi mã/cấu hình (đổi riêng tài liệu thì không phát hành).
-# Thứ tự: check (cú pháp, lint, unit/integration/regression, ui-dom, phụ thuộc) -> E2E/visual/inherited-quality/consolidation -> build bộ cài -> phát hành (chỉ main).
+# Phát hành sau khi được duyệt: chạy workflow thủ công với release_mode=publish trên main.
 on:
   workflow_dispatch:
+    inputs:
+      release_mode:
+        description: Kiểm thử QA, kiểm tra phiên bản, hoặc phát hành đã được duyệt
+        type: choice
+        required: true
+        default: qa
+        options:
+          - qa
+          - verify
+          - publish
+      approved_commit:
+        description: SHA đầy đủ trên main đã được KCS và chủ sở hữu duyệt cho lệnh publish
+        type: string
+        required: false
+      approved_run:
+        description: ID lượt kiểm định thành công trên main chứa bộ cài được duyệt
+        type: string
+        required: false
+      approved_setup_sha256:
+        description: SHA-256 của đúng EXE đã được KCS và chủ sở hữu duyệt
+        type: string
+        required: false
   pull_request:
   push:
     branches:
@@ -47,17 +69,47 @@ jobs:
           node-version: '22'
       - name: Kiểm tra phiên bản trước khi phát hành
         id: release-preflight
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.release_mode != 'qa')
         shell: bash
+        env:
+          RELEASE_MODE: ${{ inputs.release_mode || 'qa' }}
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+          APPROVED_RUN: ${{ inputs.approved_run }}
+          APPROVED_SETUP_SHA256: ${{ inputs.approved_setup_sha256 }}
         run: |
+          set -euo pipefail
+          if [[ "$RELEASE_MODE" == publish ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main || "$APPROVED_COMMIT" != "$GITHUB_SHA" ||
+              ! "$APPROVED_RUN" =~ ^[1-9][0-9]*$ || ! "$APPROVED_SETUP_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+              echo "::error::Lệnh phát hành cần đúng SHA trên main, lượt kiểm định và SHA-256 EXE đã duyệt."
+              exit 1
+            fi
+          fi
+
           tag="v$(node -p 'require("./package.json").version')"
           result=0
           git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null || result=$?
+          publish=false
           case "$result" in
-            0) echo "publish=false" >> "$GITHUB_OUTPUT"; echo "::notice::Tag $tag đã tồn tại. CI chỉ tạo artifact để kiểm thử." ;;
-            2) test -f "../docs/releases/$tag.md"; echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            0)
+              if [[ "$RELEASE_MODE" != qa ]]; then
+                echo "::error::Tag $tag đã tồn tại."
+                exit 1
+              fi
+              echo "::notice::Tag $tag đã tồn tại. CI chỉ tạo artifact để kiểm thử."
+              ;;
+            2)
+              if [[ ! -s "../docs/releases/$tag.md" ]]; then
+                echo "::error::Thiếu ghi chú phát hành cho $tag."
+                exit 1
+              fi
+              if [[ "$RELEASE_MODE" == publish ]]; then
+                publish=true
+              fi
+              ;;
             *) exit "$result" ;;
           esac
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - run: npm ci --no-audit --no-fund
       - name: Kiểm tra cú pháp
         shell: bash
@@ -79,8 +131,7 @@ jobs:
         run: npm audit --audit-level=high || echo "::warning::Có lỗ hổng trong công cụ build — xem báo cáo"
         continue-on-error: true
   windows-setup:
-    # Giai đoạn 1 bàn giao qua PR; đóng gói lại ở giai đoạn phát hành.
-    if: github.event_name != 'pull_request' || github.head_ref != 'feature/multi-period-and-smart-filter'
+    if: inputs.release_mode != 'publish' && (github.event_name != 'pull_request' || github.head_ref != 'feature/multi-period-and-smart-filter')
     name: Build bộ cài Windows
     outputs:
       tested-artifact-id: ${{ steps.upload-tested-installer.outputs.artifact-id }}
@@ -120,7 +171,7 @@ jobs:
         run: |
           node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
           if ($LASTEXITCODE -ne 0) { throw 'Không tạo được chính sách QA' }
-          npx electron-builder --win nsis --x64 --config.directories.output=dist-qa
+          npm run dist -- --output-dir=dist-qa
           $build = $LASTEXITCODE
           node scripts/license-policy.cjs --release
           if ($build -ne 0) { throw 'Dựng bản QA thất bại' }
@@ -148,6 +199,14 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "SQLite selftest thất bại (exit $($p.ExitCode))" }
           $r = Get-Content sqlite-selftest.json -Raw | ConvertFrom-Json
           if (-not $r.packaged) { throw "SQLite selftest không chạy trong bản đóng gói" }
+      - name: Recovery khi giấy phép hết hạn trên bản đóng gói Windows (bản QA, khóa thử, DPAPI thật)
+        shell: pwsh
+        run: |
+          npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
+          $env:HAK_QA_ISSUER_PEM = Join-Path $env:RUNNER_TEMP 'qa-issuer.pem'
+          $exe = Get-ChildItem dist-qa/win-unpacked -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          node tests/e2e/license-reset-expired.cjs --exe $exe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Recovery hết hạn trên bản đóng gói thất bại (exit $LASTEXITCODE)" }
       - name: Cài, chạy, nâng cấp đè và gỡ bằng BỘ CÀI THẬT (NSIS im lặng; dữ liệu giả)
         id: installer-test
         shell: pwsh
@@ -155,25 +214,48 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
-          # Kiểm chức năng đầy đủ chạy trên bản QA (khóa thử); bản PHÁT HÀNH (dist/) được giữ nguyên, tính SHA-256 trước/sau để chứng minh không bị đổi.
+          # Kiểm cài và luồng kích hoạt trên đúng EXE phát hành. Kiểm nghiệp vụ đầy đủ chạy trên bản QA với khóa thử.
           $release = (Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1).FullName
           $setup = (Get-ChildItem dist-qa -Filter '*Setup*.exe' | Select-Object -First 1).FullName
           $env:HAK_QA_ISSUER_PEM = Join-Path $env:RUNNER_TEMP 'qa-issuer.pem'
           $currentTag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $releases = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 20 --json tagName
+          $releases = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 20 --json tagName,isPrerelease
           if ($LASTEXITCODE -ne 0) { throw 'Could not list previous Windows releases' }
-          $tag = ($releases | ConvertFrom-Json | Where-Object { $_.tagName -ne $currentTag } | Select-Object -First 1).tagName
-          if (-not $tag) { throw 'A different published version is required for the upgrade test' }
-          New-Item -ItemType Directory -Force prev | Out-Null
-          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*Setup*.exe' --dir prev
-          if ($LASTEXITCODE -ne 0) { throw "Could not download the previous installer ($tag)" }
-          $previous = @(Get-ChildItem prev -Filter '*Setup*.exe' -File)
-          if ($previous.Count -ne 1) { throw "Expected exactly one previous installer ($tag)" }
-          $prevArgs = @('--prev', $previous[0].FullName)
+          $available = @($releases | ConvertFrom-Json | Where-Object { $_.tagName -ne $currentTag })
+          $stable = ($available | Where-Object { -not $_.isPrerelease } | Select-Object -First 1).tagName
+          if (-not $stable) { throw 'A previous stable release is required for the upgrade test' }
+          $controlled = ($available | Where-Object { $_.isPrerelease } | Select-Object -First 1).tagName
+          $tags = @($stable)
+          if ($controlled) { $tags += $controlled }
           $testedHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
-          Write-Host "Setup QA: $setup; bản phát hành: $release; bản trước: $($prevArgs -join ' ')"
-          node tests/e2e/installed-setup.cjs --setup $setup @prevArgs
-          if ($LASTEXITCODE -ne 0) { throw "Kiểm bộ cài thật thất bại (exit $LASTEXITCODE)" }
+          function Write-SetupDiagnostic {
+            $diagnostic = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline\setup-transaction-error.txt'
+            if (Test-Path -LiteralPath $diagnostic) {
+              Get-Content -LiteralPath $diagnostic -Encoding Unicode -Tail 12 | Out-Host
+            }
+          }
+          node tests/e2e/installed-setup.cjs --setup $release --production-smoke
+          if ($LASTEXITCODE -ne 0) {
+            Write-SetupDiagnostic
+            throw 'Production installer smoke failed'
+          }
+          foreach ($tag in $tags) {
+            $previousDir = Join-Path prev $tag
+            New-Item -ItemType Directory -Force $previousDir | Out-Null
+            gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*Setup*.exe' --dir $previousDir
+            if ($LASTEXITCODE -ne 0) { throw "Could not download the previous installer ($tag)" }
+            $previous = @(Get-ChildItem $previousDir -Filter '*Setup*.exe' -File)
+            if ($previous.Count -ne 1) { throw "Expected exactly one previous installer ($tag)" }
+            $argsForTest = @('--setup', $setup, '--prev', $previous[0].FullName)
+            if ($tag -eq $stable) { $argsForTest += '--verify-recovery' }
+            Write-Host "Setup QA đối chiếu với bản trước $tag"
+            node tests/e2e/installed-setup.cjs @argsForTest
+            $testExit = $LASTEXITCODE
+            if ($testExit -ne 0) {
+              Write-SetupDiagnostic
+              throw "Kiểm bộ cài thật thất bại với $tag (exit $testExit)"
+            }
+          }
           $afterHash = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($afterHash -cne $testedHash) { throw 'Installer changed during acceptance testing' }
           Write-Host "Tested installer SHA-256: $testedHash"
@@ -181,14 +263,28 @@ jobs:
       - name: Upload installer EXE
         id: upload-tested-installer
         uses: actions/upload-artifact@v7
-        continue-on-error: ${{ needs.check.outputs.publish != 'true' }} # release requires the tested installer
+        continue-on-error: ${{ github.ref != 'refs/heads/main' && inputs.release_mode != 'verify' }}
         with:
           name: HAK-LUONG-V10.4-Windows-Setup-${{ github.run_number }}
           path: LuongHAK_Offline/dist/*Setup*.exe
           overwrite: true
           if-no-files-found: error
           retention-days: 7 # v2.1.17: bộ cài ~142 MB/lần chạy; bản chính thức nằm ở Releases — giữ ngắn để không đầy hạn mức lưu trữ Actions
+      - name: Record the installer and checksum for review
+        if: steps.upload-tested-installer.outcome == 'success'
+        shell: pwsh
+        env:
+          SETUP_SHA256: ${{ steps.installer-test.outputs.sha256 }}
+          SETUP_ARTIFACT: ${{ steps.upload-tested-installer.outputs.artifact-id }}
+        run: |
+          @(
+            '### Bộ cài Windows đã kiểm định'
+            "- Commit $env:GITHUB_SHA"
+            "- Run $env:GITHUB_RUN_ID, artifact $env:SETUP_ARTIFACT"
+            "- SHA-256 $env:SETUP_SHA256"
+          ) >> $env:GITHUB_STEP_SUMMARY
   electron-full-e2e:
+    if: inputs.release_mode != 'publish'
     name: E2E trên Electron thật
     needs: check
     runs-on: ubuntu-latest
@@ -215,6 +311,14 @@ jobs:
         run: xvfb-run -a node tests/e2e/license.cjs
       - name: Verify admin password recovery by HAK license response (forgotten password, one-time, audit AUTH_RESET_BY_LICENSE)
         run: xvfb-run -a node tests/e2e/license-reset.cjs
+      - name: Verify password recovery while the license is expired (no login, no business access, no renewal)
+        run: xvfb-run -a node tests/e2e/license-reset-expired.cjs
+      - name: Verify expired license in single-user (direct) mode exposes no business data
+        run: xvfb-run -a node tests/e2e/license-expired-direct.cjs
+      - name: Verify expired license with a damaged data store exposes no backups (KCS 1b)
+        run: xvfb-run -a node tests/e2e/license-expired-corrupt-store.cjs
+      - name: Sweep every IPC bridge function under an expired license (trusted-layer allowlist, no data or backup metadata)
+        run: xvfb-run -a node tests/e2e/license-expired-ipc-sweep.cjs
       - name: Verify company information carried in the license (setup, sync on start, locked fields, in-app license update)
         run: xvfb-run -a node tests/e2e/license-company.cjs
       - name: Verify license flow with the shared HAK admin HTML (real WebCrypto issuer, test key only)
@@ -256,6 +360,7 @@ jobs:
           retention-days: 7
 
   electron-e2e:
+    if: inputs.release_mode != 'publish'
     needs: check
     runs-on: windows-latest
     timeout-minutes: 35
@@ -356,6 +461,7 @@ jobs:
             LuongHAK_Offline/tests/e2e/screenshots/*.png
           retention-days: 7
   workspace-visual:
+    if: inputs.release_mode != 'publish'
     needs: check
     runs-on: windows-latest
     timeout-minutes: 15
@@ -396,6 +502,7 @@ jobs:
           path: visual-evidence/
           retention-days: 7
   inherited-quality:
+    if: inputs.release_mode != 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -474,6 +581,7 @@ jobs:
           retention-days: 7
 
   consolidation:
+    if: inputs.release_mode != 'publish'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -487,26 +595,48 @@ jobs:
       - run: npm run test:kpi
 
   publish-release:
-    if: github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
-    needs: [check, windows-setup, electron-full-e2e, electron-e2e, workspace-visual, inherited-quality, consolidation]
+    if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'publish' && github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
+    needs: check
     runs-on: windows-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Download installer from the successful Windows acceptance job
-        if: needs.windows-setup.outputs.tested-artifact-id != ''
+      - name: Resolve the approved Windows acceptance artifact on main
+        id: approved-build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_RUN: ${{ inputs.approved_run }}
+        run: |
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:APPROVED_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:GITHUB_SHA -or $run.head_branch -cne 'main' -or
+            $run.event -cnotin @('push', 'workflow_dispatch') -or $run.head_repository.full_name -ine $env:GITHUB_REPOSITORY -or
+            $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml' -or $run.conclusion -cne 'success') {
+            throw 'The approved run must be a successful verification of the exact SHA on main'
+          }
+          $name = "HAK-LUONG-V10.4-Windows-Setup-$($run.run_number)"
+          $listing = gh api --method GET "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:APPROVED_RUN/artifacts" -f name=$name | ConvertFrom-Json
+          $artifacts = @($listing.artifacts | Where-Object { $_.name -ceq $name -and -not $_.expired })
+          if ($LASTEXITCODE -ne 0 -or $artifacts.Count -ne 1) { throw 'The approved installer artifact is missing or expired' }
+          "artifact-id=$($artifacts[0].id)" >> $env:GITHUB_OUTPUT
+      - name: Download the approved Windows installer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.windows-setup.outputs.tested-artifact-id }}
+          artifact-ids: ${{ steps.approved-build.outputs.artifact-id }}
+          run-id: ${{ inputs.approved_run }}
+          github-token: ${{ github.token }}
           path: release
       - name: Publish tested versioned Windows release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          TESTED_SETUP_SHA256: ${{ needs.windows-setup.outputs.tested-sha256 }}
+          APPROVED_RUN: ${{ inputs.approved_run }}
+          APPROVED_ARTIFACT: ${{ steps.approved-build.outputs.artifact-id }}
+          TESTED_SETUP_SHA256: ${{ inputs.approved_setup_sha256 }}
         run: |
           $appVersion = (Get-Content -LiteralPath LuongHAK_Offline/package.json -Raw | ConvertFrom-Json).version
           $releaseTag = "v$appVersion"
@@ -524,9 +654,9 @@ jobs:
             throw 'Release installer does not match the SHA-256 verified by Windows acceptance'
           }
           "$setupHash  $($setupFiles[0].Name)" | Set-Content -LiteralPath release/SHA256SUMS.txt -Encoding utf8
-          @{version=$appVersion; commit=$env:GITHUB_SHA; run=$env:GITHUB_RUN_ID; installer=$setupFiles[0].Name; sha256=$setupHash} | ConvertTo-Json | Set-Content -LiteralPath release/BUILD_INFO.json -Encoding utf8
+          @{version=$appVersion; commit=$env:GITHUB_SHA; run=$env:APPROVED_RUN; artifact=$env:APPROVED_ARTIFACT; installer=$setupFiles[0].Name; sha256=$setupHash} | ConvertTo-Json | Set-Content -LiteralPath release/BUILD_INFO.json -Encoding utf8
           Copy-Item -LiteralPath $notesPath -Destination release/RELEASE_NOTES.md
-          Add-Content -LiteralPath release/RELEASE_NOTES.md -Value "`nCommit: $env:GITHUB_SHA`nBuild: https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          Add-Content -LiteralPath release/RELEASE_NOTES.md -Value "`nCommit: $env:GITHUB_SHA`nBuild: https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:APPROVED_RUN"
           $releaseArgs = @('release', 'create', $releaseTag, $setupFiles[0].FullName, 'release/SHA256SUMS.txt', 'release/BUILD_INFO.json',
             '--repo', $env:GITHUB_REPOSITORY, '--target', $env:GITHUB_SHA, '--title', "HAK Luong V10.4 - $appVersion", '--notes-file', 'release/RELEASE_NOTES.md')
           if ($appVersion -match '-' -or (Select-String -LiteralPath $notesPath -Pattern '^Trạng thái: thử nghiệm có kiểm soát' -Quiet)) { $releaseArgs += '--prerelease' }
