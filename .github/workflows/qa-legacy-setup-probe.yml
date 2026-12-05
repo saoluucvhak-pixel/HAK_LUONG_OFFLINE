@@ -1,4 +1,4 @@
-name: QA legacy setup probe (first admin, clean profile per round, Windows)
+name: QA legacy setup probe (first admin; job a clean license per round, job b shared license as legacy-upgrade)
 on:
   push:
     branches: [integration/luong-2.1.43-tc68]
@@ -29,10 +29,11 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: npm install --no-save --package-lock=false playwright@${{ env.PLAYWRIGHT_VERSION }} --no-audit --no-fund
-      - name: Setup-probe, 12 rounds, clean data and license per round
+      - name: Setup-probe, 12 rounds, clean data per round (license clean for a, shared for b)
         shell: bash
         env:
           HAK_PROBE_ROUNDS: '12'
+          HAK_PROBE_SHARED_LICENSE: ${{ matrix.job == 'b' && '1' || '0' }}
           HAK_PROBE_OUT: ${{ runner.temp }}/probe-${{ matrix.job }}
         run: |
           set -o pipefail

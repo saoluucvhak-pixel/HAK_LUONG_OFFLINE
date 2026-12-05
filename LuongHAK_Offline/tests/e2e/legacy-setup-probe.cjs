@@ -19,13 +19,15 @@ function provisionLicense(dir) {
   if (!env.HAK_LICENSE_DIR || !env.HAK_LICENSE_TEST_PUBKEY) throw new Error('provisioning không trả đủ biến môi trường');
   return env;
 }
+const sharedLic = {};
 const mask = (s) => String(s || '').replace(/\d{6,}/g, '######');
 async function round(k) {
   const tag = 'round-' + k, dir = path.join(OUT, tag), dbg = path.join(dir, 'save-debug.jsonl');
   fs.mkdirSync(dir, { recursive: true });
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-data-')), lic = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-lic-'));
   fs.writeFileSync(path.join(data, 'data.json'), JSON.stringify(legacy));
-  const licEnv = provisionLicense(lic);
+  // HAK_PROBE_SHARED_LICENSE=1: như legacy-upgrade.cjs (một thư mục giấy phép dùng chung cho mọi vòng, đặt một lần từ CI)
+  const licEnv = process.env.HAK_PROBE_SHARED_LICENSE === '1' ? (sharedLic.env || (sharedLic.env = provisionLicense(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-shared-lic-'))))) : provisionLicense(lic);
   const events = [], procOut = [];
   let app;
   try {
