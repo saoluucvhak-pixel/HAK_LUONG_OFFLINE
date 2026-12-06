@@ -304,8 +304,7 @@ async function verifyInstalledData(exe, dir) {
       const movedOk = rc.status === 0 && !!installedExe(C) && !installedExe(B);
       ok("Cài sang thư mục khác (bản mới sang C): xóa bản cũ ở thư mục trước", movedOk, "exit=" + rc.status + " B_con=" + installedExe(B));
       if (movedOk) lastDir = C;
-      const ua = uninstaller(A);
-      if (ua) cp.spawnSync(ua, ["/S", "_?=" + A], { windowsHide: true, timeout: 60000 });
+      try { fs.rmSync(A, { recursive: true, force: true }); } catch (e) { /* dọn thư mục cũ của bản phát hành trước */ }
     }
   }
   const un = uninstaller(lastDir);
