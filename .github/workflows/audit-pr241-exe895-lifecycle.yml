@@ -1,0 +1,74 @@
+name: Audit candidate EXE #895 Windows lifecycle (unlicensed)
+on:
+  push:
+    branches: ['fix/luong-2143-mid-session-read-block']
+    paths:
+      - '.github/workflows/audit-pr241-exe895-lifecycle.yml'
+      - 'LuongHAK_Offline/tests/e2e/audit-candidate-lifecycle.cjs'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [direct, chain]
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Download pinned predecessors (v2.1.38, v2.1.41)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $hashes = @{
+            '2.1.38' = '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c'
+            '2.1.41' = 'da72d0f6279ccc282ac4877de08ea3d83b949feda62ec341a7dcc7e240a11918'
+          }
+          foreach ($v in $hashes.Keys) {
+            $name = "TinhLuongHAK-V10.4-Setup-$v.exe"
+            gh release download "v$v" --repo $env:GITHUB_REPOSITORY --dir audit-installers --pattern $name
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash (Join-Path audit-installers $name) -Algorithm SHA256).Hash -ne $hashes[$v]) { throw "Unexpected installer for $v" }
+          }
+      - name: Download pinned candidate EXE #895 (run 47627477133, artifact 15979042797)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: 15979042797
+          run-id: 47627477133
+          github-token: ${{ github.token }}
+          path: audit-candidate
+      - name: Verify candidate EXE #895 SHA-256
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem audit-candidate -Recurse -Filter 'TinhLuongHAK-V10.4-Setup-2.1.43.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Candidate EXE #895 missing' }
+          $h = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($h -cne 'c6c19d12e2d6f3b3946efe74c58fe168be24700f1b8a15c4a50932f81bd47c98') { throw "Candidate EXE #895 SHA256 mismatch: $h" }
+          Copy-Item -LiteralPath $exe.FullName -Destination audit-installers/TinhLuongHAK-V10.4-Setup-2.1.43.exe -Force
+      - name: Install only test dependencies
+        working-directory: LuongHAK_Offline
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm install --no-save playwright@1.64.1
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright install failed' }
+      - name: Run Windows lifecycle on EXE #895
+        working-directory: LuongHAK_Offline
+        shell: pwsh
+        run: |
+          node tests/e2e/audit-candidate-lifecycle.cjs --stable ../audit-installers/TinhLuongHAK-V10.4-Setup-2.1.38.exe --prev41 ../audit-installers/TinhLuongHAK-V10.4-Setup-2.1.41.exe --candidate ../audit-installers/TinhLuongHAK-V10.4-Setup-2.1.43.exe --route ${{ matrix.route }} --out ../audit-results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: candidate-895-lifecycle-${{ matrix.route }}
+          path: audit-results/results.json
+          if-no-files-found: warn
