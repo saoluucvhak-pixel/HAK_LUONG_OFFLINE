@@ -43,7 +43,7 @@ async function run() {
   const admin = { id: "ADMIN", tenDangNhap: "admin", hoTen: "Quản trị thử", vaiTro: "admin", khoa: false, salt, iter,
     hash: crypto.pbkdf2Sync(password, Buffer.from(salt, "hex"), iter, 32, "sha256").toString("hex") };
   fs.writeFileSync(path.join(data, "data.json"), JSON.stringify({
-    schemaVersion: 5, nhanvien: [{ "Mã NV": staff, "Họ và tên": "Nhân viên kiểm đọc" }],
+    schemaVersion: 5, _inputReviews: [], nhanvien: [{ "Mã NV": staff, "Họ và tên": "Nhân viên kiểm đọc" }],
     congty: [{ "Tên công ty": company.TenCty, "Mã công ty": company.MaCty, "Mã số thuế": company.MST }],
     nguoidung: [admin], auditlog: [], baomat: []
   }));
