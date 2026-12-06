@@ -1,5 +1,8 @@
 # KCS RELEASE FINAL REPORT — HAK_LUONG_OFFLINE V10.4, Setup 2.1.43
 
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+
+
 **Ngày lập:** 06/12/2026  
 **Kết luận kỹ thuật:** `KCS_PASS — READY_FOR_REVIEW_AND_OWNER_RELEASE_APPROVAL`  
 **Phạm vi:** Tổng hợp nghiệm thu cuối cùng cho **PR #240** (`integration/luong-2.1.43-tc68`), ứng viên **EXE #882**, làm căn cứ trình chủ sở hữu phê duyệt bước **O07** (hợp nhất PR #240 vào `main`) và **O08** (chạy workflow phát hành thủ công `release_mode=publish`).

@@ -1,5 +1,8 @@
 # HAK_LUONG_OFFLINE — Báo cáo Tuân thủ Chuẩn V3.3 (G0–G5)
 
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+
+
 > **Hiện hành (06/12/2026)** Xem phần “Tiếp quản và đối chiếu EXE #882 (PR #240)” cuối tệp. Các mốc trước áp dụng theo đúng SHA và artifact ghi ở từng phần.
 
 - **Baseline trên `main`** — `29060291e69b8fbaff17f9cab37792046876e1d6`. [CI #802](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46830143036)

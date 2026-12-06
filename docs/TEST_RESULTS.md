@@ -1,5 +1,8 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+
+
 ## 2.1.43 — Ứng viên EXE #882 (`5cdc211` / `44baf4d`, PR #240 — 06/12/2026)
 
 | Nhóm | Kết quả |

@@ -1,5 +1,8 @@
 # HAK_LUONG_OFFLINE — Ma trận Đối chiếu 205 Tiêu chí (TC / LC / LU / RC)
 
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+
+
 - **Base Main Checkpoint:** `30d0e8f3713c44de6ebc27ffe71b3e135a2f33e4` (`2.1.43` / `V10.4` trước PR #240)
 - **Working Branch:** `integration/luong-2.1.43-tc68` (PR #240)
 - **Ứng viên hiện hành (EXE #882):** nguồn sản phẩm `5cdc211` (tương đương mã sản phẩm tại `44baf4d`, chỉ khác `docs/`), Setup `2.1.43`. [CI #882](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520892999) (7/7 job đạt, `publish-release` skipped), [CI #881](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520889263), [CI #883 trên 44baf4d](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47603075408), [GUI #51](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520895260) đạt. Artifact #882 `15934150279` (142.412.993 byte, ZIP SHA-256 `68953c6b9cb7e52ad42878d2719e38e3f1abe0454e25603aa1cf2fe46f924b6d`, EXE SHA-256 `c0d21cc921dae62ad766371cce32120807c54c7984cb9ecab678585c7ae4a54e`). Production run [47598553768](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47598553768) (harness `302d78c`, artifact `15966617064`): 106 PASS, 0 FAIL trên đúng EXE #882. Các mốc #813, #816, #822, #850 (`ea2e0e8`), #855 (`ae46332`) bên dưới là lịch sử theo từng SHA.

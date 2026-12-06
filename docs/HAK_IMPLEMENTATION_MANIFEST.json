@@ -651,5 +651,24 @@
     ],
     "integrationBuildExeSha256": "c0d21cc921dae62ad766371cce32120807c54c7984cb9ecab678585c7ae4a54e",
     "integrationBuildNote": "EXE #882 dựng từ 5cdc211 trên integration/luong-2.1.43-tc68 đã qua 106/106 ca production (47598553768). Bản phát hành chính thức sẽ được build trên main theo quy trình O07/O08."
+  },
+  "publicReleasePostAudit": {
+    "version": "2.1.43",
+    "state": "IN_PROGRESS",
+    "sourceSha": "26334c67440dbb33a9523eb9b8b0ef6c8c464471",
+    "windowsRunId": "47608855892",
+    "artifactId": "15971505962",
+    "exeSha256": "1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b",
+    "independentByteCompare": "PASS",
+    "referenceMetadata": "PASS",
+    "production106": "NOT_RUN_ON_RELEASE_EXE",
+    "exactWindowsSmokeAuditRunId": "47612284561",
+    "matrixScope": "Historical statuses are not independent release results",
+    "deferredUnchanged": [
+      "TC-50",
+      "LC-26"
+    ],
+    "productionRecoveryInstallAdminEnabled": false,
+    "report": "docs/AUDIT_RELEASE_2.1.43_EXE885.md"
   }
 }

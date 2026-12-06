@@ -1,5 +1,8 @@
 # HAK_LUONG_OFFLINE — Tiến độ Triển khai Chuẩn V3.3 (G0–G5)
 
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+
+
 > **Hiện hành (06/12/2026)** Ứng viên EXE #882 (`5cdc211` / `44baf4d`, nhánh `integration/luong-2.1.43-tc68`, PR #240), Setup 2.1.43. Xem “Tiến độ tiếp quản PR #240 — EXE #882” ở cuối tệp. Các bảng cổng bên dưới là lịch sử theo từng SHA.
 
 - **Nhánh nghiệm thu** `feat/ux01-v33-acceptance`, xuất phát từ `main` tại `29060291e69b8fbaff17f9cab37792046876e1d6`. Candidate chỉ định `2a891abc5e1edeea70a5e466ec45a47059427df5` là bản cài `2.1.41` của CI #813. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
