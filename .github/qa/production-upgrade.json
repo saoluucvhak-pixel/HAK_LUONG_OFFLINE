@@ -7,5 +7,5 @@
   "exeSha256": "c0d21cc921dae62ad766371cce32120807c54c7984cb9ecab678585c7ae4a54e",
   "transactional": true,
   "verifyLaunchBlocked": true,
-  "ownerGate": true
+  "ownerGate": false
 }

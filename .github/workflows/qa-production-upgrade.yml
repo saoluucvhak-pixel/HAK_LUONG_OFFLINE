@@ -20,7 +20,7 @@ jobs:
       matrix:
         route: [chain]
     runs-on: windows-latest
-    timeout-minutes: 200
+    timeout-minutes: 340   # trần job: 3 lần chờ cấp phép x 90 phút + kỹ thuật ~40 phút (xem README harness)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -80,11 +80,11 @@ jobs:
           npm ci --no-audit --no-fund
           npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
       - name: Upgrade stable to 2.1.41, activate with the owner-sealed production response, then upgrade the activated install to the candidate
-        timeout-minutes: 45
+        timeout-minutes: 330   # bước dài nhất (cài, kích hoạt, recovery, nâng cấp, chờ cấp phép); mỗi lần chờ có hạn riêng HAK_WAIT_MINUTES
         working-directory: LuongHAK_Offline
         env:
           GH_TOKEN: ${{ github.token }}
-          HAK_WAIT_MINUTES: '150'
+          HAK_WAIT_MINUTES: '90'   # hạn chờ MỖI yêu cầu cấp phép (không kéo dài TTL giao thức)
           HAK_RESPONSE_ISSUE: '234'
           HAK_OWNER_GATE: ${{ steps.candidate.outputs.gate }}
           HAK_REQUEST_CHANNEL: chat
