@@ -7,7 +7,7 @@
 - Main `26334c67440dbb33a9523eb9b8b0ef6c8c464471`, Windows `47608855892` (#885), artifact `15971505962`. EXE tải từ Release và EXE trích riêng từ ZIP artifact đều **142.413.029 byte**, so từng byte giống nhau. SHA-256 cả hai: `1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b`. SHA-256 ZIP: `66630e5f21dc480e654088f67d861170b14797ea96c31be9179ef93a1352df3f`.
 - Tải riêng BUILD_INFO.json và SHA256SUMS.txt. Đối chiếu tên EXE, digest, commit, run, artifact: **PASS**.
 - [Windows #885](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892/job/145956819450) dùng đúng EXE công khai cho cài NSIS im lặng, mở màn kích hoạt, từ chối khóa thử, gỡ executable. Bộ kiểm đầy đủ 36/36 và 35/35 dùng dist-qa; không kế thừa sang production.
-- [Lượt Windows hậu kiểm](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612284561) dùng đúng EXE công khai, không build hoặc phát hành lại. Đây là smoke không kích hoạt, không thay cho 106 assertion.
+- [Lượt Windows hậu kiểm](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612284561) dùng đúng EXE công khai, không build hoặc phát hành lại. Job `145964428842` **PASS**: New NSIS, mở màn kích hoạt, từ chối khóa thử, Uninstall. Không thay cho 106 assertion.
 - [Unit/source #885](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892/job/145953646618), [Windows Electron/source](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892/job/145953946990), [IPC source](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892/job/145953947080). Mã ca unit trong sổ bên dưới là thứ tự assertion trong log, không phải ID tiêu chí.
 
 ## Cổng chưa đạt bằng chứng
@@ -143,31 +143,31 @@ Cột lịch sử chép từ ma trận tại main (196 PASS, 7 N/A, 2 DEFERRED),
 | LC-46 | Renewal thất bại ở từng pha ghi license/metadata — Giữ license cũ | PASS | Chưa đối chiếu assertion độc lập. |
 | LC-47 | Issuer và verifier khác phiên bản — Golden V4 đạt; capability lạ bị chặn | PASS | Chưa đối chiếu assertion độc lập. |
 | LC-48 | Thiếu/khôi phục clock trên máy đã kích hoạt — Fail closed theo policy | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-01 | Cách ly dữ liệu lương A/B/C | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-02 | Cách ly hồ sơ nhân sự/hợp đồng | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-03 | Bảo vệ CCCD/MST cá nhân/STK | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-04 | Bảy vai trò | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-05 | Quyền đọc từng phân hệ | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-06 | Chấm công | PASS | SOURCE #885: attendance-review 20/20; công lễ bù theo Đại Hiệp/tổ, unit 220–221. |
-| LU-07 | Sản lượng và phân bổ | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-08 | Lương thời gian | PASS | SOURCE #885: ca có lương sản phẩm, thời gian chỉ tính phép, unit 331; phạm vi hẹp. |
-| LU-09 | Lương sản phẩm | PASS | SOURCE #885: lương sản phẩm và ngưỡng bậc thang, unit 203–219 và 331. |
-| LU-10 | Tăng ca | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-11 | Công thức tùy chỉnh | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-12 | Thưởng/phụ cấp/phúc lợi | PASS | SOURCE #885: tiền cơm MEAL-01/03 và điều kiện kỳ chốt, unit 805/807/1035; không đại diện cả nhóm. |
-| LU-13 | Tạm ứng | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-14 | Thuế TNCN | PASS | SOURCE #885: các chế độ thuế, unit 342–343; không đại diện toàn bộ biểu mẫu/đối chiếu. |
-| LU-15 | Bảo hiểm | PASS | SOURCE #885: BH 10,5%, unit 341; không đại diện mọi trường hợp. |
-| LU-16 | Kỳ đã chốt | PASS | SOURCE #885: unit 201–202 kiểm snapshot/rollback; Windows 5/5 xem công kỳ chốt. |
-| LU-17 | Mở lại kỳ | PASS | SOURCE #885: unit 201–202 kiểm snapshot/rollback; Windows 7/7 bảo vệ phụ lục kỳ chốt. |
-| LU-18 | Nhập Excel | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-19 | OCR | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-20 | Thanh toán lương | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-21 | Phiếu/bảng lương/báo cáo | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-22 | Lưu trữ/khôi phục năm | PASS | SOURCE #885: Windows year-archive 13/13 (phục hồi có kiểm soát và kỳ chốt bất biến). |
-| LU-23 | Backup mã hóa và binding | PASS | Chưa đối chiếu assertion độc lập. |
-| LU-24 | Cài đè production | PASS | Chưa kiểm hoạt hóa trên EXE phát hành. Bằng chứng #882 không chuyển phạm vi. |
-| LU-25 | Đối chiếu tổng lương | PASS | Test mang tên LU-01..25 không đối chiếu đủ giá trị gross/BH/TNCN/net; cần mapping expected riêng. |
+| LU-01 | Cách ly dữ liệu lương A/B/C | PASS | U #838 A→B→C→A và DB identity, W Launcher đối chiếu MST và thư mục A/B/C; chưa đối chiếu nội dung bộ lương giữa các công ty. |
+| LU-02 | Cách ly hồ sơ nhân sự/hợp đồng | PASS | U #837–838 tách storage và từ chối alias/databaseId lệch; chưa có ca riêng hồ sơ nhân sự/hợp đồng liên công ty. |
+| LU-03 | Bảo vệ CCCD/MST cá nhân/STK | PASS | U #1097 chặn đọc HR/lương trước đăng nhập; #1544 không xuất CCCD/lương khi phạm vi hạn chế. Chưa đủ toàn bộ MST/STK. |
+| LU-04 | Bảy vai trò | PASS | U #455 giữ đủ bảy vai trò; chưa đối chiếu từng quyền của cả bảy. |
+| LU-05 | Quyền đọc từng phân hệ | PASS | U #1098 nhân sự không đọc lương và thao tác hợp lệ không thay phần bị ẩn; chưa đủ mọi phân hệ × vai trò. |
+| LU-06 | Chấm công | PASS | W attendance-review 20/20, kỳ chốt 5/5; U #220–221 công lễ bù theo Đại Hiệp/tổ. |
+| LU-07 | Sản lượng và phân bổ | PASS | U #1013–1019 phân bổ và bảo toàn khối lượng, xử lý nhập nhằng, tổ/hợp đồng theo ngày cân. |
+| LU-08 | Lương thời gian | PASS | U #315 số công TG1 nguyên/nửa ngày, #331 ngày không có sản lượng và chỉ tính phép trong ca lương SP, #332 công lễ/tăng ca. |
+| LU-09 | Lương sản phẩm | PASS | U #320 và #203–221 tính lương sản phẩm, bậc thang, ngày/tổ, công lễ, làm tròn. |
+| LU-10 | Tăng ca | PASS | U #316–319 hệ số thực tế và phương án dự phòng, #325/327/328 công thức cấu hình và thiếu cấu hình. |
+| LU-11 | Công thức tùy chỉnh | PASS | U #328/#338 tính lại công thức; #400–402 từ chối biểu thức sai không tự thay bằng công thức khác. |
+| LU-12 | Thưởng/phụ cấp/phúc lợi | PASS | U #330/#333–340 phụ cấp; #805/#807 tiền cơm, chống trùng, #1035 đối chiếu kỳ chốt. |
+| LU-13 | Tạm ứng | PASS | U #32–33 tổng hợp tạm ứng đúng kỳ, không tự chuyển kỳ; #185 cập nhật phiếu lặp không nhân đôi. |
+| LU-14 | Thuế TNCN | PASS | U #342–343 kết quả thuế fixture và thời điểm đổi biểu thuế; #1674 chỉ khấu trừ một lần. |
+| LU-15 | Bảo hiểm | PASS | U #341 mức fixture 10,5%, #53–54 tách mức trần, thiếu BHTN chặn chốt. |
+| LU-16 | Kỳ đã chốt | PASS | U #201–202 checksum, chốt trùng, rollback; #1693 từ chối bảng thay đổi hoặc thiếu người; W 5/5 kỳ chốt. |
+| LU-17 | Mở lại kỳ | PASS | U #201 giữ lịch sử và tăng phiên bản khi mở kỳ, #1685 kiểm quyền; W 7/7 chống ghi đè phụ lục đã chốt. |
+| LU-18 | Nhập Excel | PASS | U #532/#540 tiêu đề di chuyển, lỗi không ghi dở dang; W input-safety và QA kiểm không thay kỳ đã chốt. |
+| LU-19 | OCR | PASS | U #16–28 OCR offline ảnh xoay/nhiễu, pool/serial; #885 kiểm OCR pack, không xác nhận chứng từ người dùng. |
+| LU-20 | Thanh toán lương | PASS | W payment-voucher 4/4 PDF một trang/tiền bằng chữ; U #1708 phân vai/chống trùng và #1691 trạng thái không hợp lệ. |
+| LU-21 | Phiếu/bảng lương/báo cáo | PASS | U #1305 số net fixture 8.950.000 và ký; W snapshot-cache 21/21. Không xét mẫu chứng từ thật của công ty. |
+| LU-22 | Lưu trữ/khôi phục năm | PASS | W year-archive 13/13 kiểm tra Excel số đã khóa, không tự ghi lại hồ sơ, phục hồi có kiểm soát; U #1783 thứ tự restore Full Backup. |
+| LU-23 | Backup mã hóa và binding | PASS | U #103 binding product/company/database/MST; #1530–1531 tròn byte và sai mật khẩu không sinh đầu ra; #802 SQLite không đổi khi gói hỏng. |
+| LU-24 | Cài đè production | PASS | CHƯA CÓ kết quả nâng cấp đã kích hoạt trên EXE phát hành; không dùng EXE #882 thay. |
+| LU-25 | Đối chiếu tổng lương | PASS | U #29 fixture số Gross/BH/TNCN/Net, #1010/#1012 phát hiện tổng sai, #1711 khớp theo người/phòng; chưa đối chiếu bảng lương gốc. |
 | RC-01 | Request hợp lệ | PASS | Chưa đối chiếu assertion độc lập. |
 | RC-02 | Response hợp lệ | PASS | Chưa đối chiếu assertion độc lập. |
 | RC-03 | Sai chữ ký | PASS | Chưa đối chiếu assertion độc lập. |
@@ -228,3 +228,12 @@ Cột lịch sử chép từ ma trận tại main (196 PASS, 7 N/A, 2 DEFERRED),
 | RC-58 | Production artifact | PASS | Chưa đối chiếu assertion độc lập. |
 | RC-59 | Nâng cấp từ bản production trước | PASS | Bằng chứng production lịch sử #882; chưa có trên đúng EXE phát hành. |
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | PASS | Chưa đối chiếu assertion độc lập. |
+
+## KCS phạm vi nghiệp vụ và PR cũ
+
+- Các dòng LU đã được đối chiếu độc lập với [U: TAP SOURCE #885](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892/job/145953646618) và [W: Windows Electron SOURCE #885](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892/job/145953946990). Các số \# là thứ tự assertion trong log. Chỉ xác nhận từng phạm vi đã nêu; không tuyên bố 25 PASS production. Mốc nguồn của hai job là main `26334c6`.
+- #238 (1ff27528) và #239 (47ce6ddc): đã đi qua #240. Cây nguồn của 504b53d và main 26334c6 khớp 1.330 mục sau squash, không cần nhập lại.
+- #237 (ae463321): tổ tiên trực tiếp của main; 44/51 tệp từng sửa còn nguyên, 7 tệp đã được cập nhật tiếp.
+- #236: thao tác release đã được thay bằng kiểm tra chặt hơn theo SHA nguồn, run đã duyệt và SHA EXE; #886 áp dụng. Không lấy lại workflow cũ.
+- #233: 5/30 đường dẫn còn đúng byte, 8 đã đổi, 17 không còn. CSS của ô xác nhận đã có trên main; sai MST hiện dùng tạo công ty riêng, không dùng chỉ dẫn cài đè cũ. Ba assertion giao diện và harness đáng xem riêng; không mang theo workflow/truyền mã cũ. Không merge hoặc đóng PR nào.
+- [Lượt lifecycle Windows](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/5bcc78c3e41fcdf06cdf9793b850f8d2b00c1706) chỉ dùng dữ liệu giả SQLite, chạy đường nâng cấp thẳng và chuỗi có 2.1.41. Ca không có giấy phép không được tính vào 106 assertion đã kích hoạt.
