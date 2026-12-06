@@ -1,0 +1,28 @@
+name: Audit mid-session expiry read block (SOURCE QA)
+on:
+  push:
+    branches: ['audit/luong-2.1.43-exe885']
+    paths:
+      - '.github/workflows/audit-luong-2143-mid-expiry.yml'
+      - 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mid-expiry-read:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save playwright@1.64.1
+      - name: Test mid-session read & write block after license expiry
+        run: node tests/e2e/audit-mid-session-read-check.cjs
