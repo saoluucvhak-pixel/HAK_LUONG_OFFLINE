@@ -23,6 +23,8 @@ const password = "FixtureAdmin2026a";
 const company = { TenCty: "HAK Test Fixture", MaCty: "HAKQA", MST: "4000123456" };
 const staff = "QA-EXPIRY";
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const watchdog = setTimeout(() => { console.error("Timed out in source QA harness"); process.exit(1); }, 115000);
+watchdog.unref();
 
 function recordsDigest() {
   const db = new DatabaseSync(path.join(data, "data.sqlite"), { readOnly: true });
@@ -65,6 +67,7 @@ async function run() {
     await page.click("#main button.big");
     await page.waitForSelector("#nav button[data-k=home]", { timeout: 20000 });
     assert.equal((await page.evaluate(() => window.hakStore.authState())).ok, true);
+    console.log("Source QA: active synthetic account and window established");
     const before = await page.evaluate(() => window.hakStore.load());
     assert.equal(before.ok, true);
     assert.ok(before.baseSig, "Use the normal live save signature");
@@ -75,6 +78,7 @@ async function run() {
     const pid = app.process().pid;
     const left = expiresAt * 1000 - Date.now();
     assert.ok(left > 1000, "The test must observe a valid active session before expiry");
+    console.log("Source QA: waiting for natural test-license expiry");
     await wait(left + 1200);
     assert.equal(app.process().pid, pid, "Same app process across expiry");
     assert.equal(page.isClosed(), false, "Same renderer across expiry");
@@ -91,8 +95,16 @@ async function run() {
     }
     assert.equal(recordsDigest(), beforeDigest, "No persisted record changed after expired saves");
     console.log("PASS source Electron QA: live expiry denied full and delta saves, SQLite integrity and logical digest unchanged");
-  } finally { await app.close(); }
+  } finally {
+    await Promise.race([app.close().catch(() => {}), wait(5000)]);
+    const child = app.process();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  }
 }
 run().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
+  clearTimeout(watchdog);
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) {
+    if (!["EBUSY", "EPERM"].includes(error.code)) throw error;
+  }
+  process.exit(process.exitCode || 0);
 });
