@@ -117,25 +117,36 @@ function registerIpc() {
   // LU-D07: khi giấy phép hết hạn, tầng tin cậy (main) chỉ mở danh sách kênh tối thiểu cho việc đặt lại mật khẩu; mọi kênh khác bị từ chối TRƯỚC khi vào handler (không dựa vào giao diện).
   const EXPIRED_ON = new Set(["auth-login", "auth-recover", "auth-state", "auth-logout", "auth-activity", "license-expired-recovery", "store-load", "app-quit"]);
   const EXPIRED_HANDLE = new Set(["hak-reset:request", "hak-reset:apply", "o04-company:status", "o04-company:request", "o04-company:apply"]);
-  const _on = ipcMain.on.bind(ipcMain);
-  ipcMain.on = (ch, fn) => _on(ch, (e, ...a) => { if (!guard.trusted(e) || (expiredRecovery && !EXPIRED_ON.has(ch))) { e.returnValue = null; return; } return fn(e, ...a); });
-  // Mọi lệnh bất đồng bộ (ipcMain.handle) cũng phải đúng nguồn (lớp dưới guarded: thêm đăng nhập + quyền)
-  const _handle = ipcMain.handle.bind(ipcMain);
-  ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => (expiredRecovery && !EXPIRED_HANDLE.has(ch) ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị." } : yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
   // Kiểm tra giấy phép giữa phiên & hàng rào Setup<->App cho mọi thao tác ghi/xuất/chốt/sao lưu (§17, TC-64)
   let _licCache = { at: 0, res: { ok: true } };
-  const licenseWriteBlocked = () => {
-    const setupError = setupLockError();
-    if (setupError) return setupError;
-    const dataError = dataDirectoryError();
-    if (dataError) return dataError;
-    if (!licenseRuntime || !licenseRuntime.service) return "";
+  const refreshLicenseStatus = () => {
+    if (!licenseRuntime || !licenseRuntime.service) return { ok: true };
     const now = Date.now();
     const cachedExpiry = _licCache.res.expiresAt * 1000;
     if (!_licCache.at || now < _licCache.at || now - _licCache.at > 5000 || !_licCache.res.ok || now >= cachedExpiry) {
       _licCache = { at: now, res: licenseRuntime.service.status() };
     }
-    return _licCache.res.ok ? "" : (_licCache.res.message || "Giấy phép không còn hiệu lực — vui lòng gia hạn trước khi ghi hoặc xuất dữ liệu.");
+    return _licCache.res;
+  };
+  const isMidSessionLicenseBlocked = () => !expiredRecovery && refreshLicenseStatus().ok === false;
+  const _on = ipcMain.on.bind(ipcMain);
+  ipcMain.on = (ch, fn) => _on(ch, (e, ...a) => {
+    if (!guard.trusted(e) || (expiredRecovery && !EXPIRED_ON.has(ch)) ||
+      (isMidSessionLicenseBlocked() && !EXPIRED_ON.has(ch) && ch !== "store-save" && ch !== "store-save-delta")) {
+      e.returnValue = null; return;
+    }
+    return fn(e, ...a);
+  });
+  // Mọi lệnh bất đồng bộ (ipcMain.handle) cũng phải đúng nguồn (lớp dưới guarded: thêm đăng nhập + quyền)
+  const _handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => _handle(ch, (e, ...a) => ((expiredRecovery || isMidSessionLicenseBlocked()) && !EXPIRED_HANDLE.has(ch) ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị.", licenseBlocked: true } : yearBusy && ch.startsWith("rs-") ? {ok:false,error:"Đang xử lý hồ sơ năm, chờ hoàn tất trước khi khôi phục"} : guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
+  const licenseWriteBlocked = () => {
+    const setupError = setupLockError();
+    if (setupError) return setupError;
+    const dataError = dataDirectoryError();
+    if (dataError) return dataError;
+    const st = refreshLicenseStatus();
+    return st.ok ? "" : (st.message || "Giấy phép không còn hiệu lực — vui lòng gia hạn trước khi ghi hoặc xuất dữ liệu.");
   };
   // Lệnh nhạy cảm: kiểm nguồn + đăng nhập + quyền trước khi chạy
   const wl = (fn) => async (e, ...a) => {
@@ -151,7 +162,7 @@ function registerIpc() {
   const syncWriteBusy = () => (licenseWriteBlocked() || (yearBusy ? "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất" : fbJob ? "Đang sao lưu Full Backup — chờ sao lưu xong (hoặc bấm Hủy) rồi thử lại" : restorer && restorer.busy() ? "Đang khôi phục dữ liệu — vui lòng chờ khôi phục kết thúc rồi thử lại" : ""));
   const inRecovery = () => { try { const ld = storage.load(); return !ld || !ld.ok || !!(storage.needsRecovery && storage.needsRecovery()); } catch (err) { return true; } };
   // V9: phiên do TIẾN TRÌNH CHÍNH tạo sau khi tự kiểm mật khẩu với tài khoản trên đĩa; renderer không gửi được danh sách quyền
-  ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = expiredRecovery ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị, chưa được đăng nhập." } : guard.login(e, name, pw); });
+  ipcMain.on("auth-login", (e, name, pw) => { e.returnValue = (expiredRecovery || isMidSessionLicenseBlocked()) ? { ok: false, error: "Giấy phép đã hết hạn: chỉ được đặt lại mật khẩu quản trị, chưa được đăng nhập." } : guard.login(e, name, pw); });
   ipcMain.on("license-expired-recovery", (e) => { e.returnValue = guard.trusted(e) && expiredRecovery; });
   ipcMain.on("auth-configure-access", (e, request, baseSig) => {
     const fail = error => ({ ok: false, error });
@@ -196,7 +207,7 @@ function registerIpc() {
   // Gia hạn phiên hiện có khi người dùng thao tác; deny vẫn kiểm nguồn, hạn phiên và thu hồi quyền.
   ipcMain.on("auth-activity", (e) => { const error = guard.deny(e); e.returnValue = error ? { ok: false, error } : { ok: true }; });
   ipcMain.on("store-load", (e) => {
-    if (expiredRecovery) {
+    if (expiredRecovery || isMidSessionLicenseBlocked()) {
       const unavailable = { ok: false, error: "Giấy phép đã hết hạn: không xử lý kho dữ liệu ở chế độ đặt lại mật khẩu." };
       try {
         const ld = storage.load();
@@ -412,9 +423,9 @@ function registerIpc() {
   ipcMain.on("store-info", (e) => { e.returnValue = storage.info(); });
   ipcMain.on("store-backup", (e, tag) => { if (tag !== "truoc-nang-cap" && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.backup(tag); } catch (err) { e.returnValue = null; } });
   ipcMain.on("store-has-data-file", (e) => { try { e.returnValue = storage.hasDataFile(); } catch (err) { e.returnValue = false; } });
-  ipcMain.on("store-list", (e) => { if (expiredRecovery) { e.returnValue = []; return; } if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.list(); } catch (err) { e.returnValue = []; } });
+  ipcMain.on("store-list", (e) => { if (expiredRecovery || isMidSessionLicenseBlocked()) { e.returnValue = []; return; } if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.list(); } catch (err) { e.returnValue = []; } });
   ipcMain.on("store-verify", (e) => { if (syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.verifyAll(); } catch (err) { e.returnValue = []; } });
-  ipcMain.on("store-read", (e, name) => { if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không đọc bản sao lưu ở chế độ đặt lại mật khẩu." }; return; } if (!inRecovery()) { const d = syncGuard(e, "backup.restore"); if (d) { e.returnValue = { ok: false, error: d }; return; } } try { e.returnValue = storage.readBackup(name); } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
+  ipcMain.on("store-read", (e, name) => { if (expiredRecovery || isMidSessionLicenseBlocked()) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không đọc bản sao lưu ở chế độ đặt lại mật khẩu." }; return; } if (!inRecovery()) { const d = syncGuard(e, "backup.restore"); if (d) { e.returnValue = { ok: false, error: d }; return; } } try { e.returnValue = storage.readBackup(name); } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
   // Khôi phục từ bản chụp SQLite: CHỈ khi kho không mở được (màn hình khôi phục, chưa đăng nhập — cùng quy ước với khôi phục từ file khi dữ liệu hỏng); kho đang mở bình thường thì từ chối
   // store-snapshot-status / store-snapshot-info: màn khôi phục gọi trước khi đăng nhập
   ipcMain.on("store-snapshot-status", (e) => { try { e.returnValue = storage.snapshotStatus ? storage.snapshotStatus() : null; } catch (err) { e.returnValue = { lastError: String(err && err.message || err), history: [] }; } }); // quy trình sao lưu SQLite: bản chụp mới nhất, lịch sử, lỗi gần nhất
