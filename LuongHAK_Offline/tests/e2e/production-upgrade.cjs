@@ -97,7 +97,10 @@ async function askOwner(title, wire, lines) {
     if (!process.env.HAK_CHANNEL_PUB) throw new Error("Thiếu khóa công khai kênh riêng (HAK_CHANNEL_PUB)");
     const env = encryptChannel({ title, wire, session, pub, waitMin: WAIT_MIN, run: process.env.GITHUB_RUN_ID || "", sha: process.env.GITHUB_SHA || "" }, process.env.HAK_CHANNEL_PUB);
     fs.writeFileSync(path.join(OUT, "channel-request.json"), JSON.stringify(env));
-    console.log("Yêu cầu HAK4 đã mã hóa cho kênh riêng (fp " + env.fp + "), không hiển thị trong log. Chờ phản hồi niêm phong tối đa " + WAIT_MIN + " phút.");
+    // Artifact chỉ có sau khi job kết thúc, nên bản mã được đăng NGAY lên Issue (tiền tố HAKCHAN1, đã mã hóa, không đọc được nếu thiếu khóa riêng).
+    const cb = "HAKCHAN1." + Buffer.from(JSON.stringify(env), "utf8").toString("base64url");
+    const cp2 = gh(["api", "-X", "POST", `repos/${REPO}/issues/${ISSUE}/comments`, "--input", "-"], JSON.stringify({ body: cb }));
+    console.log("Yêu cầu HAK4 đã mã hóa cho kênh riêng (fp " + env.fp + ", đăng bản mã exit " + cp2.status + "), nội dung không hiển thị trong log. Chờ phản hồi niêm phong tối đa " + WAIT_MIN + " phút.");
   } else {
     fs.appendFileSync(path.join(OUT, "request.md"), note + "\n\n---\n\n");
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + "\n");
