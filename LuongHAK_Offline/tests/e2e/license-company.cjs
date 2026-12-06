@@ -159,6 +159,8 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   await submitLicense(g.page, CO_B);
   await g.page.waitForSelector("#error:not([hidden])");
   assert.match(await g.page.locator("#error").innerText(), /Mã số thuế trong giấy phép \(0999888777\) khác mã số thuế của dữ liệu hiện có \(4000123456\)/);
+  assert.equal(await g.page.locator("#confirm-box").isVisible(), false, "Cập nhật không hiện ô xác nhận đổi công ty");
+  assert.match(await g.page.locator("#error").innerText(), /Tạo công ty mới riêng biệt.*giữ nguyên dữ liệu công ty cũ.*Công ty & Sao lưu/i, "Cập nhật hướng dẫn tạo hồ sơ công ty riêng, không cài đè dữ liệu");
   assert.equal(fs.existsSync(path.join(LIC, "license.haklic")), false, "giấy phép của công ty khác không được lưu");
   assert.equal(g.app.windows().filter((x) => /index\.html$/.test(x.url())).length, 0);
   await submitLicense(g.page, { ...CO1, MST: "4000 123 456" });
@@ -172,6 +174,7 @@ const openCompanyTab = async (page, sub) => { await page.locator("#nav button[da
   fs.writeFileSync(path.join(DATA, "data.json"), JSON.stringify(existing("4000123456")));
   fs.writeFileSync(path.join(LIC, "install-pending"), "new");
   g = await launchGate(LIC, DATA);
+  assert.equal(await g.page.locator("#confirm-box").isVisible(), false, "Cài mới chỉ hiện ô xác nhận sau khi phát hiện MST lệch");
   await submitLicense(g.page, CO_B);
   // Cảnh báo (không từ chối): MST giấy phép khác dữ liệu cũ → hiện cảnh báo + ô xác nhận, chưa lưu giấy phép
   await g.page.waitForSelector("#error:not([hidden])");

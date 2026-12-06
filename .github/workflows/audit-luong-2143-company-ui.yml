@@ -1,0 +1,29 @@
+name: LƯƠNG QA legacy PR #233 UI checks
+on:
+  push:
+    branches: ['audit/luong-2.1.43-exe885']
+    paths: ['.github/workflows/audit-luong-2143-company-ui.yml']
+permissions:
+  contents: read
+jobs:
+  company-ui-source:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm install --no-save playwright@1.64.1
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright install failed' }
+      - name: Run existing company workflow with the three selective assertions
+        run: node tests/e2e/license-company.cjs
