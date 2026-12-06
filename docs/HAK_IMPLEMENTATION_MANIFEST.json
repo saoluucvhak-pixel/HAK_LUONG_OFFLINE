@@ -96,7 +96,7 @@
       "MST",
       "SDT (target policy; verify mapping and legacy payload)"
     ],
-    "expiryPolicy": "hết hạn: main chỉ mở các kênh đặt lại mật khẩu (EXPIRED_ON/EXPIRED_HANDLE trong main.js), store-load chỉ trả bootstrap rỗng, nghiệp vụ khóa, không gia hạn qua reset (LU-D07)",
+    "expiryPolicy": "hết hạn (khởi động lẫn giữa phiên, LU-D07): main thu hồi toàn bộ phiên, vô hiệu hóa localUser direct, hủy OCR/Full Backup (dọn tệp dở dang), chặn commit year-job, nạp lại renderer sang chế độ đặt lại mật khẩu, chặn mọi IPC đọc/ghi nghiệp vụ ngoài EXPIRED_ON/EXPIRED_HANDLE, hủy will-download và chặn tickSchedule/backupOnClose; store-load chỉ trả bootstrap rỗng, không gia hạn qua reset",
     "goldenFixtures": [],
     "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
@@ -651,5 +651,25 @@
     ],
     "integrationBuildExeSha256": "c0d21cc921dae62ad766371cce32120807c54c7984cb9ecab678585c7ae4a54e",
     "integrationBuildNote": "EXE #882 dựng từ 5cdc211 trên integration/luong-2.1.43-tc68 đã qua 106/106 ca production (47598553768). Bản phát hành chính thức sẽ được build trên main theo quy trình O07/O08."
+  },
+  "postReleaseAuditPr241": {
+    "branch": "fix/luong-2143-mid-session-read-block",
+    "productionExe885Sha256": "1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b",
+    "productionExe885Run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892",
+    "productionExe885ArtifactId": "15971505962",
+    "productionTc47Status": "FAIL",
+    "productionExe885WindowsSuite": { "pass": 79, "fail": 0, "blocked": 2, "blockedReason": "32 assertions Recovery HAKA4 before/after upgrade" },
+    "candidateCommit": "44476ae236579ea17725c730159c3f273fc7dae4",
+    "candidateCiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633380150",
+    "candidateArtifactId": "15981508412",
+    "candidateExeSha256": "22c8860d1115eea870c76b1fb033d3968502be073622805be354944cdae98829",
+    "candidateExe898WindowsSuite": { "pass": 79, "fail": 0, "blocked": 0 },
+    "candidateExe898Recovery32Suite": { "pass": 40, "fail": 0, "blocked": 0 },
+    "localSuitePass": "1801/1801",
+    "kcsVerdict": "KCS_PASS",
+    "pendingOwnerActions": [
+      "O07: Approve and merge PR #241 into main",
+      "O08: Trigger manual release publish on main"
+    ]
   }
 }

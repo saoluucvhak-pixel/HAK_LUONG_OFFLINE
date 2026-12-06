@@ -1,5 +1,15 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
+## 2.1.43 — Hậu kiểm Production (#885) & Ứng viên PR #241 (`44476ae`, EXE `#898` — 06/12/2026)
+
+| Phạm vi / Nhóm | Kết quả |
+|---|---|
+| Production `2.1.43` (EXE `#885`, `26334c6`, SHA-256 `1283771b…f1b`) | Windows `HAKA4` + `.haksetup` + `TC-68` qua SQLite thật: **79 PASS / 0 FAIL / 2 nhóm BLOCKED** (`32` assertion Recovery `HAKA4`); **`TC-47` FAIL** (thiếu chặn đọc/ghi/job nền khi hết hạn giữa phiên). |
+| Ứng viên PR `#241` — CI `#898` (`44476ae`, `pull_request`) | **7/7 job đạt** (`publish-release` skipped), artifact `15981508412`, EXE SHA-256 `22c8860d1115eea870c76b1fb033d3968502be073622805be354944cdae98829`. [CI #898](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633380150) |
+| Ứng viên PR `#241` — Windows `HAKA4` + `TC-68` + `TC-56/RC-59` trên đúng EXE `#898` | **79/79 PASS** (`direct`, `chain`, Repair, Rollback `2.1.41`, Reinstall, Uninstall/Reinstall, `TC-68` Full Restore) **+ 40/40 PASS** Recovery `TC-56`/`RC-59` trước & sau nâng cấp (`0 FAIL`, `0 BLOCKED`) |
+| Kiểm thử tự động cục bộ & `TC-47 / LU-D07` (`44476ae`) | **1.801/1.801 PASS** (`0` fail, `0` skip); `npm run lint` (`0` errors, `0` warnings); `QA mid-session expiry` ([47633376083](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633376083), [47633380126](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633380126)) **PASS**. |
+| Bằng chứng riêng EXE `#897` (`6bafd3b`, `d61f33bc…`) | CI `#897` ([47630623462](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623462)) đạt `7/7`, `Audit candidate EXE` ([47633376007](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633376007)) đạt `34/34` & `57/57` (giữ riêng, không gộp sang `#898`). |
+
 ## 2.1.43 — Ứng viên EXE #882 (`5cdc211` / `44baf4d`, PR #240 — 06/12/2026)
 
 | Nhóm | Kết quả |

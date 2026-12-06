@@ -21,6 +21,7 @@
   Var HakTxnStage
   Var HakTxnTarget
   Var HakTxnEnroll
+  Var HakOldInstallDir
 
   Function HakReleaseSetupLock
     ${If} $HakSetupHandle != ""
@@ -84,6 +85,7 @@
   !macroend
 
   !macro HakStagePayload
+    ReadRegStr $HakOldInstallDir SHCTX "${INSTALL_REGISTRY_KEY}" "InstallLocation"
     StrCpy $HakTxnTarget "$INSTDIR"
     System::Call 'kernel32::GetCurrentProcessId() i .r0'
     StrCpy $HakTxnStage "$HakTxnTarget.hak-stage-$0"
@@ -126,6 +128,13 @@
     ${If} $0 != 0
       SetOutPath "$TEMP"
       !insertmacro HakFailPayload
+    ${EndIf}
+    ${If} $HakOldInstallDir != ""
+    ${AndIf} $HakOldInstallDir != $HakTxnTarget
+    ${AndIf} ${FileExists} "$HakOldInstallDir\${APP_EXECUTABLE_FILENAME}"
+    ${AndIfNot} ${FileExists} "$HakOldInstallDir\data.sqlite"
+    ${AndIfNot} ${FileExists} "$HakOldInstallDir\data.json"
+      RMDir /r "$HakOldInstallDir"
     ${EndIf}
   !macroend
 
