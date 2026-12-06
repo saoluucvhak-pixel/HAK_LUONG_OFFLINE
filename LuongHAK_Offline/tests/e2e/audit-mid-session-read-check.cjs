@@ -19,6 +19,8 @@ const data = path.join(dir, "data");
 const lic = path.join(dir, "test-license");
 fs.mkdirSync(data);
 fs.mkdirSync(lic);
+const exportsOut = path.join(dir, "exports");
+fs.mkdirSync(exportsOut);
 const password = "FixtureAdmin2026a";
 const company = { TenCty: "HAK Audit Fixture", MaCty: "HAKAU", MST: "4000123456" };
 const staff = "AUDIT-EXPIRY";
@@ -57,7 +59,7 @@ async function run() {
     args: ["--no-sandbox", path.resolve(__dirname, "../..")],
     env: { ...process.env, HAK_USER_DATA: data, HAK_LICENSE_DIR: lic, HAK_NO_SHELL: "1",
       HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain",
-      HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_SCHEDULE_TICK_MS: "300000" }
+      HAK_DOWNLOAD_DIR: exportsOut, HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_SCHEDULE_TICK_MS: "300000" }
   });
   try {
     const page = await app.firstWindow();
@@ -73,6 +75,35 @@ async function run() {
 
     const left = expiresAt * 1000 - Date.now();
     if (left > 0) await wait(left + 6000);
+    // LU-D07: ngay khi hết hạn giữa phiên, main thu hồi phiên và nạp lại giao diện → dữ liệu đã tải trước đó không còn trong renderer
+    await page.waitForSelector("#main [data-expired-recovery]", { timeout: 20000 });
+    const domText = await page.evaluate(() => document.body.innerText + JSON.stringify(Object.keys(window.__hakData || {})));
+    assert.ok(!domText.includes("Nhân viên kiểm đọc") && !domText.includes(staff), "Giao diện sau hết hạn không còn dữ liệu nhân viên đã tải");
+    assert.equal((await page.evaluate(() => window.hakStore.authState())).ok, false, "phiên bị thu hồi khi hết hạn");
+    // Quét TOÀN BỘ hàm cầu IPC: không hàm nào ngoài danh sách đặt lại mật khẩu được trả dữ liệu nghiệp vụ
+    const ALLOW = ["hakReset.", "hakExpiredRecovery.", "hakRecoveryO04.companyStatus", "hakRecoveryO04.requestCompany", "hakRecoveryO04.applyCompany", "hakStore.login", "hakStore.logout", "hakStore.authState", "hakStore.recover", "hakStore.load", "hakStore.activity"];
+    const sweep = await page.evaluate(async () => {
+      const out = {};
+      for (const n of Object.keys(window).filter((k) => /^hak[A-Z]/.test(k))) {
+        const o = window[n]; if (!o || typeof o !== "object") continue;
+        for (const f of Object.keys(o)) {
+          if (typeof o[f] !== "function" || /^on[A-Z]/.test(f) || n + "." + f === "hakCompany.quitApp") continue;
+          let r; try { r = o[f]({}, "x", "x"); if (r && typeof r.then === "function") r = await Promise.race([r, new Promise((res) => setTimeout(() => res("<timeout>"), 4000))]); } catch (e) { r = "<throw>"; }
+          try { out[n + "." + f] = String(JSON.stringify(r === undefined ? null : r)); } catch (e) { out[n + "." + f] = "<unserializable>"; }
+        }
+      }
+      return out;
+    });
+    const leaked = Object.entries(sweep).filter(([, v]) => v.includes(staff) || v.includes("Nhân viên kiểm đọc") || v.includes(data));
+    assert.deepEqual(leaked, [], "Lộ dữ liệu/đường dẫn qua: " + leaked.map((x) => x[0]).join(","));
+    const open = Object.entries(sweep).filter(([id, v]) => !ALLOW.some((p) => id === p || (p.endsWith(".") && id.startsWith(p))) && !/ok":false|^null$|^\[\]$|^false$|^\{\}$|<throw>|<timeout>/.test(v));
+    assert.deepEqual(open, [], "Kênh không bị từ chối sau hết hạn giữa phiên: " + open.map((x) => x[0] + "=" + x[1].slice(0, 80)).join(" | "));
+    console.log("MID_EXPIRY_SWEEP=" + Object.keys(sweep).length + " hàm cầu IPC được quét");
+    // Tải/xuất tệp từ giao diện bị hủy (không có tệp nào ra thư mục xuất)
+    const dlBefore = fs.readdirSync(exportsOut).length;
+    await page.evaluate(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["BI-MAT-XUAT"], { type: "text/plain" })); a.download = "xuat-trai-phep.txt"; document.body.appendChild(a); a.click(); });
+    await wait(1500);
+    assert.equal(fs.readdirSync(exportsOut).length, dlBefore, "Không xuất tệp sau khi hết hạn");
 
     const after = await page.evaluate(async () => {
       const saveRes = window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "AUDIT-EXPIRY", "Họ và tên": "Blocked" }] });
