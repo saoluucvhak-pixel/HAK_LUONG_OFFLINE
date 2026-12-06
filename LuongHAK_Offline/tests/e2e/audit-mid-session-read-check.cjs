@@ -159,8 +159,8 @@ async function run() {
       const reloaded = await p2.evaluate(() => window.hakStore.load());
       assert.equal(reloaded.ok, true);
       assert.ok(JSON.parse(reloaded.text).nhanvien.some(x => x["Mã NV"] === staff), "Dữ liệu trước hết hạn còn nguyên sau tái kích hoạt");
-      const saveAgain = await p2.evaluate(() => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "AUDIT-EXPIRY", "Họ và tên": "Nhân viên tái kích hoạt" }] }));
-      assert.equal(saveAgain && saveAgain.ok, true, "Ghi được bình thường sau tái kích hoạt");
+      const saveAgain = await p2.evaluate((sig) => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "AUDIT-EXPIRY", "Họ và tên": "Nhân viên tái kích hoạt" }] }, sig), reloaded.baseSig);
+      assert.equal(saveAgain && saveAgain.ok, true, "Ghi được bình thường sau tái kích hoạt: " + JSON.stringify(saveAgain));
     } finally {
       await Promise.race([app2.close().catch(() => {}), wait(5000)]);
       try { const child2 = app2.process(); if (child2.exitCode === null && child2.signalCode === null) child2.kill(); } catch (e) { /* đã đóng */ }
