@@ -22,7 +22,17 @@ async function once(k) {
     const sig0 = await w.evaluate(() => window.hakStore.sig());
     for (const [f, v] of [['cty', 'Test'], ['ma', 'TEST'], ['u', 'admin'], ['n', 'Admin'], ['p', 'Admin2026test'], ['p2', 'Admin2026test']]) await w.fill('#main input[data-f=' + f + ']', v);
     await w.click('#main button.big');
-    await w.waitForSelector('[data-recovery]');
+    try { await w.waitForSelector('[data-recovery]', { timeout: 30000 }); }
+    catch (e) { // lỗi kiểm thử hay lỗi ứng dụng? ghi chẩn đoán TRƯỚC khi đóng app (ảnh đã che dữ liệu, trạng thái, log)
+      const st = await w.evaluate(() => { const o = {}; try { const l = window.hakStore.load(); o.loadOk = !!(l && l.ok); o.sig = window.hakStore.sig(); const d = l && l.text ? JSON.parse(l.text) : {}; o.accounts = (d.nguoidung || []).length; o.mode = d.accessSettings ? d.accessSettings.mode : null; } catch (x) { o.err = String(x.message).slice(0, 160); } o.h2 = (document.querySelector('#top h2') || {}).innerText || ''; o.text = (document.querySelector('#main') || document.body).innerText.slice(0, 600); return o; }).catch((x) => ({ evalError: String(x.message).slice(0, 160) }));
+      await w.evaluate(() => { document.querySelectorAll('input').forEach((i) => { i.value = '••••'; }); document.querySelectorAll('#main, #top, #nav').forEach((x) => { x.style.filter = 'blur(8px)'; }); }).catch(() => {});
+      const shots = process.env.HAK_E2E_SHOTS || os.tmpdir();
+      await w.screenshot({ path: path.join(shots, 'legacy-upgrade-FAIL-round-' + Date.now() + '.png') }).catch(() => {});
+      const logFile = path.join(shots, 'legacy-upgrade-FAIL-' + Date.now() + '.json');
+      fs.writeFileSync(logFile, JSON.stringify({ state: st.text ? { ...st, text: st.text.replace(/\d{6,}/g, '######') } : st, dialogs: dialogs.map((x) => x.replace(/\d{6,}/g, '######')), errors, saves: fs.existsSync(dbg) ? fs.readFileSync(dbg, 'utf8').slice(-4000) : '' }, null, 1));
+      console.log('[CHẨN ĐOÁN] ' + logFile + ' ' + JSON.stringify(st).replace(/\d{6,}/g, '######').slice(0, 700));
+      throw e;
+    }
     await w.click('.dlg footer button.pri');
     const t0 = Date.now();
     let homeMs = -1;

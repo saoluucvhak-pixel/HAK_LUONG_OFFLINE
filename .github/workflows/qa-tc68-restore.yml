@@ -1,0 +1,44 @@
+name: QA TC-68 full restore with real process kill (Windows and Ubuntu)
+on:
+  push:
+    branches: [integration/luong-2.1.43-tc68]
+    paths: ['.github/workflows/qa-tc68-restore.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/main/restore.js', 'LuongHAK_Offline/main/documents.js', 'LuongHAK_Offline/main/fullbackup.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tc68:
+    name: TC-68 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Unit regression (restore, documents, data safety)
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test tests/unit/restore.test.js tests/unit/data-safety-v33.test.js tests/unit/sqlite-restore-from-dir.test.js 2>&1 | tee tc68-unit.txt
+      - name: Full restore with real SIGKILL at every phase (dữ liệu giả)
+        shell: bash
+        run: |
+          set -o pipefail
+          node tests/e2e/tc68-full-restore-kill.cjs 2>&1 | tee tc68-results.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tc68-restore-${{ matrix.os }}
+          path: |
+            LuongHAK_Offline/tc68-results.txt
+            LuongHAK_Offline/tc68-unit.txt
+          if-no-files-found: ignore

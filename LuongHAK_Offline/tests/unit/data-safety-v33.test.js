@@ -347,19 +347,27 @@ test("Backup Manifest V2 + fullbackup.inspect + restore: cross-company/db, ENOSP
     assert.equal(noSpaceStage.ok, false);
     assert.equal(noSpaceStage.phase, "PRECHECK");
 
-    // Corrupt restore-journal.json + orphan staging dir -> recover() cleans up cleanly
-    const restorer = createRestorer({
+    // Nhật ký hỏng phải chặn giao dịch và giữ bản ghi cùng staging để kiểm tra.
+    const createForData = () => createRestorer({
       userData: ud,
       getVault: () => dstVault,
       getOcrLib: () => dstOcr,
       readData: () => (liveText ? { ok: true, text: liveText } : { ok: false }),
       maxSchema: 5
     });
-    fs.writeFileSync(restorer.journalFile, "{corrupt-json", "utf8");
-    const orphanStage = path.join(ud, "restore-staging", "RS-ORPHAN");
+    const blocked = createForData();
+    fs.writeFileSync(blocked.journalFile, "{corrupt-json", "utf8");
+    const orphanStage = path.join(ud, "restore-staging", "RS-20261201123000-ABCDE");
     fs.mkdirSync(orphanStage, { recursive: true });
-    const rec = restorer.recover();
-    assert.equal(rec.note, "");
+    assert.equal(blocked.recover().ok, false);
+    assert.equal(blocked.stage(created.file).ok, false);
+    assert.equal(fs.readFileSync(blocked.journalFile, "utf8"), "{corrupt-json");
+    assert.equal(fs.existsSync(orphanStage), true);
+
+    // Dữ liệu thử chưa có nhật ký, thư mục staging do app tạo có thể dọn.
+    fs.unlinkSync(blocked.journalFile);
+    const restorer = createForData();
+    assert.equal(restorer.recover().note, "");
     assert.equal(fs.existsSync(orphanStage), false);
 
     // Full restore preserves license, credentials, clock, and closed payroll periods

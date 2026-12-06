@@ -114,7 +114,18 @@ function createVault(root, opts) {
     ["dept", "company", "ky", "storedName"].forEach((k) => { if (meta[k]) m[k] = String(meta[k]).slice(0, 120); });
     if (!EXT_OK.includes(m.ext)) return { ok: false, error: "Loại file không được hỗ trợ: ." + m.ext };
     fs.mkdirSync(dirFor(m.id), { recursive: true });
-    fs.writeFileSync(fileFor(m), buf, { flag: "wx" }); fs.writeFileSync(sideFor(m), JSON.stringify(m, null, 1), { flag: "wx" });
+    // TC-68: tệp đã có mà CHƯA có siêu dữ liệu là dấu vết của lần khôi phục bị ngắt giữa chừng (tạo tệp xong, chưa ghi siêu dữ liệu).
+    // Không tự sửa nếu có siêu dữ liệu (đã là chứng từ hợp lệ, không đè). Chỉ tự xử lý hai trường hợp an toàn: tệp đã đủ đúng nội dung,
+    // hoặc là bản cắt cụt (tiền tố của chính nội dung gói). Mọi trường hợp khác → từ chối, không đè, báo để kiểm tra thủ công.
+    if (fs.existsSync(sideFor(m))) return { ok: false, error: "Siêu dữ liệu chứng từ " + m.id + " đã có nhưng chưa đọc được — không ghi đè" };
+    if (fs.existsSync(fileFor(m))) {
+      const cur = fs.readFileSync(fileFor(m));
+      if (cur.equals(buf)) { /* đã đủ: chỉ cần ghi siêu dữ liệu */ }
+      else if (cur.length < buf.length && buf.subarray(0, cur.length).equals(cur)) fs.unlinkSync(fileFor(m)); // bản cắt cụt do ghi dở
+      else return { ok: false, error: "Tệp chứng từ " + m.id + " đã có trên đĩa, khác nội dung gói và không có siêu dữ liệu — không ghi đè, cần kiểm tra thủ công" };
+    }
+    if (!fs.existsSync(fileFor(m))) fs.writeFileSync(fileFor(m), buf, { flag: "wx" });
+    fs.writeFileSync(sideFor(m), JSON.stringify(m, null, 1), { flag: "wx" });
     byId[m.id] = m; { const bk = m.sha256 + (m.docType === "HDLD" ? "|HDLD" : ""); if (!bySha[bk]) bySha[bk] = m; }
     return { ok: true, id: m.id, status: "added" };
   }

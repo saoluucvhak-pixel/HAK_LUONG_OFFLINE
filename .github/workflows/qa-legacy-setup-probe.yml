@@ -1,0 +1,46 @@
+name: QA legacy setup probe (first admin; job a clean license per round, job b shared license as legacy-upgrade)
+on:
+  push:
+    branches: [integration/luong-2.1.43-tc68]
+    paths: ['.github/workflows/qa-legacy-setup-probe.yml', 'LuongHAK_Offline/tests/e2e/legacy-setup-probe.cjs', 'LuongHAK_Offline/tests/e2e/harness-env.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_VERSION: '1.64.1'
+  HAK_SQLITE_EXPORT_SYNC: "1"
+  HAK_SQLITE_ADOPT_EXTERNAL: "1"
+jobs:
+  probe:
+    name: probe ${{ matrix.job }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [a, b]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false playwright@${{ env.PLAYWRIGHT_VERSION }} --no-audit --no-fund
+      - name: Setup-probe, 12 rounds, clean data per round (license clean for a, shared for b)
+        shell: bash
+        env:
+          HAK_PROBE_ROUNDS: '12'
+          HAK_PROBE_SHARED_LICENSE: ${{ matrix.job == 'b' && '1' || '0' }}
+          HAK_PROBE_OUT: ${{ runner.temp }}/probe-${{ matrix.job }}
+        run: |
+          set -o pipefail
+          node tests/e2e/legacy-setup-probe.cjs 2>&1 | tee "$HAK_PROBE_OUT.txt"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: legacy-setup-probe-${{ matrix.job }}
+          path: ${{ runner.temp }}/probe-${{ matrix.job }}*
+          if-no-files-found: ignore

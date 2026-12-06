@@ -394,6 +394,8 @@ jobs:
         run: node tests/e2e/restore-first-run.cjs
       - name: Verify legacy payroll migration and first admin setup
         run: node tests/e2e/legacy-upgrade.cjs
+        env:
+          HAK_E2E_SHOTS: tests/e2e/screenshots
       - name: Verify production carry and period input replacement
         run: node tests/e2e/production-carry.cjs
         env:
@@ -459,6 +461,7 @@ jobs:
             LuongHAK_Offline/tests/e2e/year-archive-result.json
             LuongHAK_Offline/tests/e2e/document-review-result.json
             LuongHAK_Offline/tests/e2e/screenshots/*.png
+            LuongHAK_Offline/tests/e2e/screenshots/legacy-upgrade-FAIL-*.json
           retention-days: 7
   workspace-visual:
     if: inputs.release_mode != 'publish'
@@ -548,7 +551,8 @@ jobs:
         # core/smart-filter.js: đồng bộ với HAK_SMART_FILTER e99bb7e (không ghi đè kho bộ lọc đã lưu bị lỗi), chủ sở hữu đồng ý 15/11/2026; nội dung bị khóa bởi shared-modules.lock.json.
         # v2.0.21: quyền lập/duyệt, quy trình phê duyệt và danh sách quyền IPC được kiểm tra bởi các test phân quyền.
         # Hai mô-đun nghiệp vụ mới có kiểm thử riêng cho xác nhận ca dài và định mức phúc lợi.
-        run: git diff --exit-code c389ef4ffcfd13a4f867cb070db2069314617dc7 -- LuongHAK_Offline/engine.js LuongHAK_Offline/hr.js LuongHAK_Offline/core LuongHAK_Offline/main LuongHAK_Offline/main.js LuongHAK_Offline/preload.js ":(exclude)LuongHAK_Offline/engine.js" ":(exclude)LuongHAK_Offline/hr.js" ":(exclude)LuongHAK_Offline/core/integrity.js" ":(exclude)LuongHAK_Offline/core/ocr-learning/rules.js" ":(exclude)LuongHAK_Offline/core/timesheet-parse.js" ":(exclude)LuongHAK_Offline/core/timesheet-ocr.js" ":(exclude)LuongHAK_Offline/core/page-rectify.js" ":(exclude)LuongHAK_Offline/main/write-policy.js" ":(exclude)LuongHAK_Offline/core/identity.js" ":(exclude)LuongHAK_Offline/main/umi-ocr.js" ":(exclude)LuongHAK_Offline/main/ocr-service.js" ":(exclude)LuongHAK_Offline/main/ocr-control.js" ":(exclude)LuongHAK_Offline/main/handwritten-digits.js" ":(exclude)LuongHAK_Offline/core/schema.js" ":(exclude)LuongHAK_Offline/main.js" ":(exclude)LuongHAK_Offline/preload.js" ":(exclude)LuongHAK_Offline/main/fullbackup.js" ":(exclude)LuongHAK_Offline/main/fullbackup-worker.js" ":(exclude)LuongHAK_Offline/main/restore.js" ":(exclude)LuongHAK_Offline/main/pdf.js" ":(exclude)LuongHAK_Offline/main/year-archive.js" ":(exclude)LuongHAK_Offline/main/year-archive-worker.js" ":(exclude)LuongHAK_Offline/main/year-archive-export.js" ":(exclude)LuongHAK_Offline/core/input-batch.js" ":(exclude)LuongHAK_Offline/core/bandam-entry.js" ":(exclude)LuongHAK_Offline/core/input-review.js" ":(exclude)LuongHAK_Offline/core/input-safety.js" ":(exclude)LuongHAK_Offline/core/repository.js" ":(exclude)LuongHAK_Offline/core/payroll-gate.js" ":(exclude)LuongHAK_Offline/core/production-carry.js" ":(exclude)LuongHAK_Offline/core/production-alloc.js" ":(exclude)LuongHAK_Offline/core/validate.js" ":(exclude)LuongHAK_Offline/core/payroll-close.js" ":(exclude)LuongHAK_Offline/main/payroll-gate.js" ":(exclude)LuongHAK_Offline/main/window-close.js" ":(exclude)LuongHAK_Offline/core/bh-report.js" ":(exclude)LuongHAK_Offline/core/pre-close-checklist.js" ":(exclude)LuongHAK_Offline/core/importer.js" ":(exclude)LuongHAK_Offline/core/reporting/payroll-reports.js" ":(exclude)LuongHAK_Offline/core/payment-ledger.js" ":(exclude)LuongHAK_Offline/core/reporting/ops-reports.js" ":(exclude)LuongHAK_Offline/core/reporting/report-html.js" ":(exclude)LuongHAK_Offline/core/reporting/period-reports.js" ":(exclude)LuongHAK_Offline/core/leave-reconciliation.js" ":(exclude)LuongHAK_Offline/core/smart-filter.js" ":(exclude)LuongHAK_Offline/core/reconcile.js" ":(exclude)LuongHAK_Offline/core/payroll-steps.js" ":(exclude)LuongHAK_Offline/core/permissions.js" ":(exclude)LuongHAK_Offline/core/workflow-approval.js" ":(exclude)LuongHAK_Offline/main/ipc-guard.js" ":(exclude)LuongHAK_Offline/core/access-mode.js" ":(exclude)LuongHAK_Offline/main/access-mode.js" ":(exclude)LuongHAK_Offline/core/production-attendance.js" ":(exclude)LuongHAK_Offline/core/benefits.js" ":(exclude)LuongHAK_Offline/core/benefits-rules.js" ":(exclude)LuongHAK_Offline/core/benefits-ledger.js" ":(exclude)LuongHAK_Offline/core/benefits-import.js" ":(exclude)LuongHAK_Offline/main/sqlite-store.js" ":(exclude)LuongHAK_Offline/main/sqlite-migrate.js" ":(exclude)LuongHAK_Offline/main/sqlite-changeset.js" ":(exclude)LuongHAK_Offline/main/sqlite-mirror.js" ":(exclude)LuongHAK_Offline/main/sqlite-storage.js" ":(exclude)LuongHAK_Offline/main/sqlite-selftest.js" ":(exclude)LuongHAK_Offline/main/year-job.js" ":(exclude)LuongHAK_Offline/core/reporting/total-row.js" ":(exclude)LuongHAK_Offline/core/reporting/report-filter.js" ":(exclude)LuongHAK_Offline/core/reporting/internal-payroll.js" ":(exclude)LuongHAK_Offline/main/license"
+        # PR #240 (TC-68): chủ sở hữu duyệt ngoại lệ giới hạn cho main/documents.js, CHỈ trong importDoc (xử lý tệp ghi dở khi Full Restore bị ngắt). Bình luận duyệt: Issue #234 comment 7437631625. Kiểm thêm bên dưới: mọi thay đổi trong documents.js phải nằm trong importDoc.
+        run: git diff --exit-code c389ef4ffcfd13a4f867cb070db2069314617dc7 -- LuongHAK_Offline/engine.js LuongHAK_Offline/hr.js LuongHAK_Offline/core LuongHAK_Offline/main LuongHAK_Offline/main.js LuongHAK_Offline/preload.js ":(exclude)LuongHAK_Offline/engine.js" ":(exclude)LuongHAK_Offline/hr.js" ":(exclude)LuongHAK_Offline/core/integrity.js" ":(exclude)LuongHAK_Offline/core/ocr-learning/rules.js" ":(exclude)LuongHAK_Offline/core/timesheet-parse.js" ":(exclude)LuongHAK_Offline/core/timesheet-ocr.js" ":(exclude)LuongHAK_Offline/core/page-rectify.js" ":(exclude)LuongHAK_Offline/main/write-policy.js" ":(exclude)LuongHAK_Offline/core/identity.js" ":(exclude)LuongHAK_Offline/main/umi-ocr.js" ":(exclude)LuongHAK_Offline/main/ocr-service.js" ":(exclude)LuongHAK_Offline/main/ocr-control.js" ":(exclude)LuongHAK_Offline/main/handwritten-digits.js" ":(exclude)LuongHAK_Offline/core/schema.js" ":(exclude)LuongHAK_Offline/main.js" ":(exclude)LuongHAK_Offline/preload.js" ":(exclude)LuongHAK_Offline/main/fullbackup.js" ":(exclude)LuongHAK_Offline/main/documents.js" ":(exclude)LuongHAK_Offline/main/fullbackup-worker.js" ":(exclude)LuongHAK_Offline/main/restore.js" ":(exclude)LuongHAK_Offline/main/pdf.js" ":(exclude)LuongHAK_Offline/main/year-archive.js" ":(exclude)LuongHAK_Offline/main/year-archive-worker.js" ":(exclude)LuongHAK_Offline/main/year-archive-export.js" ":(exclude)LuongHAK_Offline/core/input-batch.js" ":(exclude)LuongHAK_Offline/core/bandam-entry.js" ":(exclude)LuongHAK_Offline/core/input-review.js" ":(exclude)LuongHAK_Offline/core/input-safety.js" ":(exclude)LuongHAK_Offline/core/repository.js" ":(exclude)LuongHAK_Offline/core/payroll-gate.js" ":(exclude)LuongHAK_Offline/core/production-carry.js" ":(exclude)LuongHAK_Offline/core/production-alloc.js" ":(exclude)LuongHAK_Offline/core/validate.js" ":(exclude)LuongHAK_Offline/core/payroll-close.js" ":(exclude)LuongHAK_Offline/main/payroll-gate.js" ":(exclude)LuongHAK_Offline/main/window-close.js" ":(exclude)LuongHAK_Offline/core/bh-report.js" ":(exclude)LuongHAK_Offline/core/pre-close-checklist.js" ":(exclude)LuongHAK_Offline/core/importer.js" ":(exclude)LuongHAK_Offline/core/reporting/payroll-reports.js" ":(exclude)LuongHAK_Offline/core/payment-ledger.js" ":(exclude)LuongHAK_Offline/core/reporting/ops-reports.js" ":(exclude)LuongHAK_Offline/core/reporting/report-html.js" ":(exclude)LuongHAK_Offline/core/reporting/period-reports.js" ":(exclude)LuongHAK_Offline/core/leave-reconciliation.js" ":(exclude)LuongHAK_Offline/core/smart-filter.js" ":(exclude)LuongHAK_Offline/core/reconcile.js" ":(exclude)LuongHAK_Offline/core/payroll-steps.js" ":(exclude)LuongHAK_Offline/core/permissions.js" ":(exclude)LuongHAK_Offline/core/workflow-approval.js" ":(exclude)LuongHAK_Offline/main/ipc-guard.js" ":(exclude)LuongHAK_Offline/core/access-mode.js" ":(exclude)LuongHAK_Offline/main/access-mode.js" ":(exclude)LuongHAK_Offline/core/production-attendance.js" ":(exclude)LuongHAK_Offline/core/benefits.js" ":(exclude)LuongHAK_Offline/core/benefits-rules.js" ":(exclude)LuongHAK_Offline/core/benefits-ledger.js" ":(exclude)LuongHAK_Offline/core/benefits-import.js" ":(exclude)LuongHAK_Offline/main/sqlite-store.js" ":(exclude)LuongHAK_Offline/main/sqlite-migrate.js" ":(exclude)LuongHAK_Offline/main/sqlite-changeset.js" ":(exclude)LuongHAK_Offline/main/sqlite-mirror.js" ":(exclude)LuongHAK_Offline/main/sqlite-storage.js" ":(exclude)LuongHAK_Offline/main/sqlite-selftest.js" ":(exclude)LuongHAK_Offline/main/year-job.js" ":(exclude)LuongHAK_Offline/core/reporting/total-row.js" ":(exclude)LuongHAK_Offline/core/reporting/report-filter.js" ":(exclude)LuongHAK_Offline/core/reporting/internal-payroll.js" ":(exclude)LuongHAK_Offline/main/license"
       - uses: actions/cache/restore@v6
         with:
           path: hak-project-memory.jsonl
@@ -557,6 +561,28 @@ jobs:
       - name: Execute inherited quality gate and library tests
         run: python ci/quality-python/quality_gate.py --config ci/quality-python/config/luong-hak.json --root . --out hak-quality-results.json
       # Quét mã đi vào bộ cài (bỏ thư mục tests). Bắt buộc: có phát hiện mức high (eval, new Function, child_process.exec...) thì job đỏ.
+      - name: Verify documents.js changes stay inside importDoc (approved exception PR #240)
+        run: |
+          set -euo pipefail
+          base=c389ef4ffcfd13a4f867cb070db2069314617dc7
+          f=LuongHAK_Offline/main/documents.js
+          if git diff --quiet "$base" -- "$f"; then echo "documents.js không đổi so với mốc"; exit 0; fi
+          python3 - "$base" "$f" <<'PY'
+          import re, subprocess, sys
+          base, f = sys.argv[1], sys.argv[2]
+          hunks = subprocess.run(['git', 'diff', '-U0', base, '--', f], capture_output=True, text=True, check=True).stdout
+          new = open(f, encoding='utf8').read().split('\n')
+          start = next(i for i, l in enumerate(new) if re.match(r'\s*function importDoc\(', l)) + 1
+          end = next(i for i in range(start, len(new)) if re.match(r'\s*function ', new[i])) + 1
+          changed = []
+          for m in re.finditer(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@', hunks, re.M):
+              a = int(m.group(1)); n = int(m.group(2) or 1)
+              changed += list(range(a, a + max(n, 1)))
+          bad = [x for x in changed if not (start <= x <= end)]
+          if bad:
+              print('documents.js đổi ngoài importDoc tại các dòng', bad[:20]); sys.exit(1)
+          print('documents.js: mọi thay đổi nằm trong importDoc (dòng %d–%d)' % (start, end))
+          PY
       - name: Static security scan of shipped code (high findings fail the job)
         run: python ci/quality-python/security_audit.py --root LuongHAK_Offline --exclude tests --out hak-security-results.json
       - name: Analyze dependencies with inherited analyzer
