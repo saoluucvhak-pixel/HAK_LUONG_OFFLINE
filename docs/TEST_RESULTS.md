@@ -1,5 +1,15 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
+## 2.1.43 — Hậu kiểm Production (#885) & Ứng viên PR #241 (`6bafd3b`, EXE `#897` — 06/12/2026)
+
+| Phạm vi / Nhóm | Kết quả |
+|---|---|
+| Production `2.1.43` (EXE `#885`, SHA-256 `1283771b…f1b`) | Đã qua nâng cấp Windows chưa kích hoạt (`47612858813`: 34/34 & 57/57); **TC-47 FAIL** (chưa chặn đầy đủ đọc/ghi/job nền khi hết hạn giữa phiên). Pha 106 assertion production & `TC-68` qua EXE `qa=false` chờ giấy phép `HAKA4`. |
+| CI `#897` (`6bafd3b`, `pull_request`) | **7/7 job đạt** (`publish-release` skipped), artifact `15979969979`, EXE SHA-256 `d61f33bc4e77edba71f8f3c112d10dba50fbb7959badace18fec91508d2a679c`. [CI #897](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623462) |
+| Kiểm thử tự động cục bộ trên `6bafd3b` | **1.801/1.801 PASS** (0 fail, 0 skip); `npm run lint` (0 errors, 0 warnings); `check-consolidation`, `verify-shared-modules`, `license-policy.cjs --check` (`qa=false`) PASS |
+| QA mid-session expiry read & write block (`6bafd3b`) | **PASS** (gồm `backupOnClose` và kích hoạt lại). [47630619499](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630619499) · [47630623495](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623495) |
+| Windows lifecycle chưa kích hoạt (`#895` → `#897`) | **34/34** (`direct` từ `v2.1.38`) & **57/57** (`chain` qua `v2.1.41`) PASS trên `#895` ([47630328789](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630328789)), tái chạy trên `#897` |
+
 ## 2.1.43 — Ứng viên EXE #882 (`5cdc211` / `44baf4d`, PR #240 — 06/12/2026)
 
 | Nhóm | Kết quả |

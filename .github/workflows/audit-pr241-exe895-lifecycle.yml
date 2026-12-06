@@ -1,4 +1,4 @@
-name: Audit candidate EXE #895 Windows lifecycle (unlicensed)
+name: Audit candidate EXE #897 Windows lifecycle (unlicensed)
 on:
   push:
     branches: ['fix/luong-2143-mid-session-read-block']
@@ -38,20 +38,20 @@ jobs:
             gh release download "v$v" --repo $env:GITHUB_REPOSITORY --dir audit-installers --pattern $name
             if ($LASTEXITCODE -ne 0 -or (Get-FileHash (Join-Path audit-installers $name) -Algorithm SHA256).Hash -ne $hashes[$v]) { throw "Unexpected installer for $v" }
           }
-      - name: Download pinned candidate EXE #895 (run 47627477133, artifact 15979042797)
+      - name: Download pinned candidate EXE #897 (run 47630623462, artifact 15979969979)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: 15979042797
-          run-id: 47627477133
+          artifact-ids: 15979969979
+          run-id: 47630623462
           github-token: ${{ github.token }}
           path: audit-candidate
-      - name: Verify candidate EXE #895 SHA-256
+      - name: Verify candidate EXE #897 SHA-256
         shell: pwsh
         run: |
           $exe = Get-ChildItem audit-candidate -Recurse -Filter 'TinhLuongHAK-V10.4-Setup-2.1.43.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'Candidate EXE #895 missing' }
+          if (-not $exe) { throw 'Candidate EXE #897 missing' }
           $h = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($h -cne 'c6c19d12e2d6f3b3946efe74c58fe168be24700f1b8a15c4a50932f81bd47c98') { throw "Candidate EXE #895 SHA256 mismatch: $h" }
+          if ($h -cne 'd61f33bc4e77edba71f8f3c112d10dba50fbb7959badace18fec91508d2a679c') { throw "Candidate EXE #897 SHA256 mismatch: $h" }
           Copy-Item -LiteralPath $exe.FullName -Destination audit-installers/TinhLuongHAK-V10.4-Setup-2.1.43.exe -Force
       - name: Install only test dependencies
         working-directory: LuongHAK_Offline
@@ -61,7 +61,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
           npm install --no-save playwright@1.64.1
           if ($LASTEXITCODE -ne 0) { throw 'Playwright install failed' }
-      - name: Run Windows lifecycle on EXE #895
+      - name: Run Windows lifecycle on EXE #897
         working-directory: LuongHAK_Offline
         shell: pwsh
         run: |
@@ -69,6 +69,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: candidate-895-lifecycle-${{ matrix.route }}
+          name: candidate-897-lifecycle-${{ matrix.route }}
           path: audit-results/results.json
           if-no-files-found: warn

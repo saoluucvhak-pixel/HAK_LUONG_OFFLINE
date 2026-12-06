@@ -651,5 +651,20 @@
     ],
     "integrationBuildExeSha256": "c0d21cc921dae62ad766371cce32120807c54c7984cb9ecab678585c7ae4a54e",
     "integrationBuildNote": "EXE #882 dựng từ 5cdc211 trên integration/luong-2.1.43-tc68 đã qua 106/106 ca production (47598553768). Bản phát hành chính thức sẽ được build trên main theo quy trình O07/O08."
+  },
+  "postReleaseAuditPr241": {
+    "branch": "fix/luong-2143-mid-session-read-block",
+    "productionExe885Sha256": "1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b",
+    "productionTc47Status": "FAIL",
+    "candidateCommit": "6bafd3b90350d24593bb605f1f0149afeddb972c",
+    "candidateCiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623462",
+    "candidateArtifactId": "15979969979",
+    "candidateExeSha256": "d61f33bc4e77edba71f8f3c112d10dba50fbb7959badace18fec91508d2a679c",
+    "localSuitePass": "1801/1801",
+    "pendingHaka4": [
+      "106 production assertions on #885 / #897",
+      "TC-68 Full Restore through installed qa=false EXE",
+      "Activated Windows upgrade/repair/rollback on #897"
+    ]
   }
 }

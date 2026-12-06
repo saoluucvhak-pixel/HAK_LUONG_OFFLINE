@@ -68,3 +68,20 @@
 3. **O08 (Ban hành thủ công):** Chủ sở hữu / người có quyền chạy workflow `LUONG HAK V10.4 Windows Setup` với `release_mode=publish`, điền đúng `approved_commit`, `approved_run` và `approved_setup_sha256`.
 4. **Xác minh sau phát hành:** Kiểm tra GitHub Release `v2.1.43`, đính kèm EXE, `BUILD_INFO.json`, `SHA256SUMS.txt` và trạng thái `Latest` theo phê duyệt.
 5. **Rollback Plan:** Giữ nguyên bản production liền trước `v2.1.38` (`7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c`) và `v2.1.41`. Nếu phát sinh sự cố, đóng ứng dụng và chạy lại bộ cài `2.1.38` / `2.1.41` (đã kiểm thực tế trong `47598553768`: `data.sqlite`, kỳ chốt và giấy phép được giữ nguyên). Chi tiết xem [HUONG_DAN_NANG_CAP_VA_ROLLBACK_2_1_43.md](./HUONG_DAN_NANG_CAP_VA_ROLLBACK_2_1_43.md).
+
+---
+
+## 6. Hậu kiểm sau phát hành & Bản vá PR #241 (`06/12/2026` — 3 phạm vi tách biệt)
+
+1. **Phạm vi Production `2.1.43` (EXE `#885`, SHA-256 `1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b`):**
+   - Đã phát hành trên `main` (`26334c6`), đạt kiểm định Windows chưa kích hoạt (`47612858813`: `34/34` nâng cấp thẳng từ `2.1.38`, `57/57` qua `2.1.41`).
+   - **TC-47: `FAIL` trên Production `2.1.43`:** Khi giấy phép hết hạn giữa phiên, bản phát hành chưa chặn đầy đủ các luồng đọc/ghi/job chạy nền (`yearJob`, `fbJob`, `auth-recover`, `store-load`...).
+   - **Chờ giấy phép QA `HAKA4` (kênh riêng `HAKSEAL1`):** Các ca production có giấy phép trên `#885` (106 assertion production, `TC-68` Full Restore qua EXE `qa=false`) và pha đã kích hoạt trên ứng viên PR #241 đang chờ cấp phép `HAKA4`.
+2. **Phạm vi Ứng viên PR #241 (`fix/luong-2143-mid-session-read-block`, mã sản phẩm `6bafd3b`, EXE `#897`):**
+   - Đã vá `TC-47 / LU-D07` trong `main.js`, `main/year-job.js` kèm kiểm thử `U-A01-10` và `audit-mid-session-read-check.cjs` (bao gồm `backupOnClose` và kích hoạt lại).
+   - Cục bộ (`6bafd3b`): **1.801/1.801 PASS** (`0` fail, `0` skip), `npm run lint` (`0` errors, `0` warnings), `check-consolidation`, `verify-shared-modules`, `license-policy.cjs --check` (`qa=false`) đều đạt.
+   - CI `#897` ([47630623462](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623462)): `7/7` job đạt (`publish-release` skipped), artifact `15979969979` (`142.413.656` byte, ZIP SHA-256 `1d237edaebabf442d8599f09decea76425a8fbbb05f132c1a5928b376e6200d9`, EXE SHA-256 `d61f33bc4e77edba71f8f3c112d10dba50fbb7959badace18fec91508d2a679c`). Workflow `QA mid-session expiry read & write block` ([47630619499](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630619499), [47630623495](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623495)) đều `success`.
+   - Windows lifecycle chưa kích hoạt: đã đạt `34/34` (`direct`) & `57/57` (`chain`) trên EXE `#895` (`47630328789`), đang tái kiểm trên EXE `#897`.
+   - Rà soát PR tồn đọng: `#233`, `#236`, `#237`, `#238`, `#239` đều đã cũ/bị thay thế bởi PR `#240` và `main` (`26334c6`).
+3. **Phạm vi KCS độc lập:**
+   - Agent KCS độc lập đã rà soát tĩnh `26334c6..36d2b55` (`engine.js`, `hr.js`, `core/` 0 diff) và đối chiếu lại `26334c6..HEAD` sau đồng bộ tài liệu; chưa phát hành/chưa merge khi chưa có pha kiểm thử production `HAKA4`.
