@@ -1,0 +1,56 @@
+name: LƯƠNG 2.1.43 unlicensed Windows lifecycle audit
+on:
+  push:
+    branches: ['audit/luong-2.1.43-exe885']
+    paths: ['.github/workflows/audit-luong-2143-lifecycle.yml']
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [direct, chain]
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Download only the pinned, released executables
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $hashes = @{
+            '2.1.38' = '7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c'
+            '2.1.41' = 'da72d0f6279ccc282ac4877de08ea3d83b949feda62ec341a7dcc7e240a11918'
+            '2.1.43' = '1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b'
+          }
+          foreach ($v in $hashes.Keys) {
+            $name = "TinhLuongHAK-V10.4-Setup-$v.exe"
+            gh release download "v$v" --repo $env:GITHUB_REPOSITORY --dir audit-installers --pattern $name
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash (Join-Path audit-installers $name) -Algorithm SHA256).Hash -ne $hashes[$v]) { throw "Unexpected installer for $v" }
+          }
+      - name: Install only test dependencies
+        working-directory: LuongHAK_Offline
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm install --no-save playwright@1.64.1
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright install failed' }
+      - name: Run Windows lifecycle with populated SQLite fixture and no production credentials
+        working-directory: LuongHAK_Offline
+        shell: pwsh
+        run: |
+          node tests/e2e/audit-production-lifecycle.cjs --stable ../audit-installers/TinhLuongHAK-V10.4-Setup-2.1.38.exe --prev41 ../audit-installers/TinhLuongHAK-V10.4-Setup-2.1.41.exe --candidate ../audit-installers/TinhLuongHAK-V10.4-Setup-2.1.43.exe --route ${{ matrix.route }} --out ../audit-results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lifecycle-assertions-${{ matrix.route }}
+          path: audit-results/results.json
+          if-no-files-found: warn
