@@ -76,7 +76,8 @@ async function run() {
     const left = expiresAt * 1000 - Date.now();
     if (left > 0) await wait(left + 6000);
     // LU-D07: ngay khi hết hạn giữa phiên, main thu hồi phiên và nạp lại giao diện → dữ liệu đã tải trước đó không còn trong renderer
-    await page.waitForSelector("#main [data-expired-recovery]", { timeout: 20000 });
+    try { await page.waitForSelector("#main [data-expired-recovery]", { timeout: 20000 }); }
+    catch (err) { console.error("DIAG url=" + page.url() + " body=" + String(await page.evaluate(() => document.body.innerText).catch((x) => "<" + x.message + ">")).slice(0, 400)); throw err; }
     const domText = await page.evaluate(() => document.body.innerText + JSON.stringify(Object.keys(window.__hakData || {})));
     assert.ok(!domText.includes("Nhân viên kiểm đọc") && !domText.includes(staff), "Giao diện sau hết hạn không còn dữ liệu nhân viên đã tải");
     assert.equal((await page.evaluate(() => window.hakStore.authState())).ok, false, "phiên bị thu hồi khi hết hạn");

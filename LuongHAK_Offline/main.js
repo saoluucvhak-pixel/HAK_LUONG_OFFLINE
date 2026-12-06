@@ -140,7 +140,15 @@ function registerIpc() {
       try { guard.revokeAll(); } catch (err) { /* tiếp tục */ }
       for (const j of ocrJobs.values()) j.cancelled = true;
       if (fbJob) { try { fbJob.cancel(); } catch (err) { /* đã xong */ } }
-      for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.reloadIgnoringCache(); } catch (err) { /* cửa sổ đang đóng */ } }
+      for (const w of BrowserWindow.getAllWindows()) {
+        try {
+          if (w.isDestroyed()) continue;
+          const wc = w.webContents, force = (ev) => ev.preventDefault(); // bỏ qua hộp "chưa lưu" của trang: ghi đã bị chặn, dữ liệu đã tải phải được xóa khỏi renderer
+          wc.on("will-prevent-unload", force);
+          wc.once("did-stop-loading", () => { try { wc.removeListener("will-prevent-unload", force); } catch (err) { /* đã hủy */ } });
+          wc.reloadIgnoringCache();
+        } catch (err) { /* cửa sổ đang đóng */ }
+      }
     }
     _wasLicenseBlocked = blocked;
   }, Number(process.env.HAK_LICENSE_WATCH_MS) || 1000).unref();
