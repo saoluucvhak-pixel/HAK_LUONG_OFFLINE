@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.44] — 06/12/2026
+- **Bản vá hậu kiểm TC-47 / LU-D07 (Issue #234, PR #241):** Chặn đầy đủ đọc/ghi/job chạy nền khi giấy phép hết hạn giữa phiên (`main.js`, `main/year-job.js`), giữ nguyên 25 công thức lương, Product ID, App ID, public key, HAK V4, ngoại lệ `TC-50`/`LC-26` `DEFERRED`, `7 N/A`, `LU-D17A/B` và `HAKR1/HAKRA1 production OFF`. Chi tiết: `docs/releases/v2.1.44.md`.
+
 ## [Unreleased]
 - **Bản vá hậu kiểm TC-47 / LU-D07 (PR #241, 06/12/2026):** Khi giấy phép hết hạn **giữa phiên** (`main.js`, `main/year-job.js`): bộ theo dõi thu hồi toàn bộ phiên (`guard.revokeAll()`), vô hiệu hóa phiên cục bộ `direct`, hủy OCR (`ocrJobs`) & Full Backup (`fbJob` kèm dọn tệp dở dang), chặn commit/trả dữ liệu `year-job` (`canCommit`), nạp lại cửa sổ bất chấp `beforeunload` sang màn hình chỉ đặt lại mật khẩu, chặn đọc toàn bộ kênh IPC (`store-load` trả bootstrap rỗng, quét 138 hàm cầu IPC), hủy tải tệp `will-download`, chặn sao lưu định kỳ `tickSchedule` và `backupOnClose`. Không đổi version `2.1.43`, key, ID, HAK V4, `HAKR1/HAKRA1 production OFF`.
 - **KCS Setup 2.1.43 (04/12/2026):** `KCS_PASS — READY_FOR_OWNER_RELEASE_APPROVAL` trên candidate `ae463321`; production 106/106 (TC-56, RC-59 PASS); ma trận 196 PASS, 2 DEFERRED, 7 N/A; EXE SHA256 `b5c74966ad162ee23b392b71a336a7fbe6762d0265a3c3ef38bb8ae52d5ab282`. Chưa merge/tag/publish. Xem `docs/KCS_FINAL_ACCEPTANCE_REPORT.md`.
