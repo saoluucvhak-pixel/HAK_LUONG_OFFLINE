@@ -293,8 +293,21 @@ async function verifyInstalledData(exe, dir) {
   } else console.log("INFO Không có bản trước để thử nâng cấp đè (chưa có release nào).");
 
   // 4. Gỡ cài: xóa chương trình, GIỮ dữ liệu người dùng
-  // Lưu ý: cài bản khác thư mục cho CÙNG ứng dụng làm NSIS tự gỡ bản đã cài trước đó (thư mục A biến mất) — gỡ cài thử ở thư mục còn lại.
-  if (PREV) ok("Cài sang thư mục khác: NSIS gỡ bản cũ ở thư mục đầu (cùng một ứng dụng)", !installedExe(A), "còn: " + (fs.existsSync(A) ? fs.readdirSync(A).join(",") : "(đã xóa)"));
+  // Lưu ý: cài bản khác thư mục cho CÙNG ứng dụng làm NSIS tự gỡ bản đã cài trước đó.
+  // Với bản trước < 2.1.43 (2.1.38/2.1.41), bước cài PREV sang B đã tự xóa A. Với 2.1.43 (chưa có dọn khác thư mục), kiểm tra chính bản 2.1.44+ khi cài sang thư mục C xóa B.
+  if (PREV) {
+    if (!installedExe(A)) {
+      ok("Cài sang thư mục khác: NSIS gỡ bản cũ ở thư mục đầu (cùng một ứng dụng)", true);
+    } else {
+      const C = path.join(root, "app-c");
+      const rc = install(SETUP, C); killAll(); await sleep(3000); killAll();
+      const movedOk = rc.status === 0 && !!installedExe(C) && !installedExe(B);
+      ok("Cài sang thư mục khác (bản mới sang C): xóa bản cũ ở thư mục trước", movedOk, "exit=" + rc.status + " B_con=" + installedExe(B));
+      if (movedOk) lastDir = C;
+      const ua = uninstaller(A);
+      if (ua) cp.spawnSync(ua, ["/S", "_?=" + A], { windowsHide: true, timeout: 60000 });
+    }
+  }
   const un = uninstaller(lastDir);
   let ur = null;
   if (un) { ur = cp.spawnSync(un, ["/S", "_?=" + lastDir], { windowsHide: true, timeout: 180000 }); await waitFor(() => !installedExe(lastDir), 60000, 2000); }
