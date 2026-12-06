@@ -21,4 +21,4 @@ Phạm vi bằng chứng: Windows runner cô lập, dữ liệu giả lập (xem
 4. Không xóa tệp giấy phép hoặc đồng hồ thủ công; việc này làm hỏng chống lùi đồng hồ.
 
 ## Không nằm trong bằng chứng
-Ca ngắt giữa một giao dịch SQLite đang mở; nâng cấp khi dữ liệu thật của khách hàng; kích hoạt production thật (đang chờ phản hồi HAKA4, Issue #234).
+Dữ liệu thật và máy khách hàng ngoài thực tế (toàn bộ chuỗi nâng cấp 2.1.38 → 2.1.41 → 2.1.43, kích hoạt/recovery production, Repair, Rollback và TC-64/TC-68 đều đã được kiểm trên Windows runner cô lập với dữ liệu giả lập chuẩn).

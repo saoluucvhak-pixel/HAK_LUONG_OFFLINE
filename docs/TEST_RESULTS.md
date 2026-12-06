@@ -1,6 +1,17 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
-## 2.1.43 — Ứng viên 313a66f
+## 2.1.43 — Ứng viên EXE #882 (`5cdc211` / `44baf4d`, PR #240 — 06/12/2026)
+
+| Nhóm | Kết quả |
+|---|---|
+| CI #882 (`5cdc211`, `workflow_dispatch`) & CI #883 (`44baf4d`, `pull_request`) | 7/7 job đạt (`publish-release` skipped). [CI #882](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520892999) · [CI #883](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47603075408) |
+| Kiểm thử tự động cục bộ trên `44baf4d` | **1.800/1.800 PASS** (0 fail, 0 skip); `check-consolidation`, `verify-shared-modules`, `license-policy.cjs --check` PASS |
+| Setup GUI #51 (`5cdc211`) | **SUCCESS**. [GUI #51](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520895260) |
+| TC-68 Full Restore (`tc68-full-restore-kill.cjs`, SIGKILL thật) | **47/47 PASS** trên Windows và Ubuntu (`b9e7967`, mã giữ nguyên tới `5cdc211`). [Run 47516405529](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47516405529) |
+| Legacy upgrade probe (Windows) | **48/48 PASS** (2 lượt × 2 job × 12 vòng: `47520448841`, `47520658571`) |
+| Production Recovery & nâng cấp (EXE #882 `c0d21cc9…4a54e`, harness `302d78c`) | **106 PASS / 0 FAIL** (2.1.38 → 2.1.41 → #882, kích hoạt production, Recovery trước/sau nâng cấp, Repair, rollback, tái cài, giữ kỳ chốt & chứng từ). [Run 47598553768](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47598553768) |
+
+## 2.1.43 — Ứng viên 313a66f (Lịch sử)
 
 Đang kiểm hai bản sửa giới hạn dữ liệu khi hết hạn và trước xác thực. Chứng cứ và checksum cần đối chiếu theo đúng SHA mới. [CI #852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [CI #853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791) · [Setup GUI #40](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036675)
 

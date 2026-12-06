@@ -1,6 +1,6 @@
 # HAK_LUONG_OFFLINE — Tiến độ Triển khai Chuẩn V3.3 (G0–G5)
 
-> **Hiện hành (04/12/2026)** Ứng viên `313a66fe064660f9df7457617ecab00e835f6bb5`, Setup 2.1.43. Xem “Tiến độ ứng viên 313a66f” ở cuối tệp. Các bảng cổng bên dưới là lịch sử theo từng SHA.
+> **Hiện hành (06/12/2026)** Ứng viên EXE #882 (`5cdc211` / `44baf4d`, nhánh `integration/luong-2.1.43-tc68`, PR #240), Setup 2.1.43. Xem “Tiến độ tiếp quản PR #240 — EXE #882” ở cuối tệp. Các bảng cổng bên dưới là lịch sử theo từng SHA.
 
 - **Nhánh nghiệm thu** `feat/ux01-v33-acceptance`, xuất phát từ `main` tại `29060291e69b8fbaff17f9cab37792046876e1d6`. Candidate chỉ định `2a891abc5e1edeea70a5e466ec45a47059427df5` là bản cài `2.1.41` của CI #813. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
 - **PR #233 (draft 2.1.42):** `claude/lucid-johnson-cbg4sg` @ `0e8d3e6cf62abcd67d89841665445db1440ca2b7` — **KHÔNG ghi đè / KHÔNG merge** (đã tiếp nhận phần sửa hợp lệ `.confirm[hidden]`)
@@ -164,3 +164,12 @@ Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100
 - Preflight Windows (không cần chủ sở hữu) run `47332611041`: 36 kiểm tra PASS, dữ liệu giữ nguyên qua 2.1.38 → 2.1.41 → candidate chưa kích hoạt. RC2 recovery `47332226051`, TC-08 Repair `47332226079`, Windows upgrade gates `47332226102` PASS trên pin mới.
 - Lượt production đầy đủ đầu tiên `47333006346` bị hủy: bình luận HAKSEAL1 bị chân trang tự động của công cụ đăng bình luận làm regex khớp-toàn-bộ từ chối (sửa ở `88c9f7e`, chỉ chấp nhận đúng chân trang đó). Lượt chạy lại [47335029505](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47335029505) trên `88c9f7e` kết thúc **success: 106 PASS, 0 FAIL** với ba phản hồi production niêm phong (kích hoạt; Recovery trước nâng cấp; Recovery sau nâng cấp). TC-56 và RC-59 chuyển **PASS**; ma trận 196 PASS, 0 PARTIAL, 2 DEFERRED, 7 N/A. Chờ KCS độc lập xác nhận; G5 chưa đóng, không merge/tag/publish.
 - Ghi chú KCS: CI #855 chạy theo sự kiện pull request nên bản dựng dùng merge-ref (`b8a594ea…`, nay không còn truy lại được). Chênh lệch giữa `qa/luong-2.1.43-acceptance` và nhánh hồ sơ chỉ nằm trong `docs/`, nên mã nguồn giống `ae46332`; EXE vẫn là bản đã kiểm hash độc lập.
+
+## Tiến độ tiếp quản PR #240 — EXE #882 (06/12/2026)
+
+| Cổng | Trạng thái | Căn cứ |
+|---|---|---|
+| **G0–G2** | **ĐẠT** (có 2 ngoại lệ đã duyệt) | Giữ nguyên TC-50, LC-26 (`DEFERRED`) và 7 N/A; databaseId (`legacy-root`/UUID), installationId độc lập, Year Archive (15/15 unit + 13/13 E2E) đã đối chiếu đầy đủ. |
+| **G3** | **ĐẠT** | Run production [47598553768](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47598553768) trên EXE #882 (`c0d21cc9…4a54e`): **106 PASS / 0 FAIL** (2.1.38 → 2.1.41 → #882, kích hoạt production, Recovery trước/sau nâng cấp, Repair, rollback, tái cài, giữ kỳ chốt 08/09/2026 và chứng từ). |
+| **G4** | **ĐẠT** | CI #882 ([47520892999](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520892999)), CI #881 ([47520889263](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520889263)), CI #883 ([47603075408](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47603075408)), GUI #51 ([47520895260](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47520895260)), TC-68 SIGKILL thật 47/47 ([47516405529](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47516405529)), kiểm thử cục bộ trên `44baf4d` đạt **1.800/1.800** (`0` fail, `0` skip). |
+| **G5** | **KCS_PASS — Chờ O07/O08** | Đã lập [KCS_RELEASE_FINAL_REPORT_2.1.43.md](./KCS_RELEASE_FINAL_REPORT_2.1.43.md). Chờ phê duyệt hợp nhất PR #240 và kích hoạt lệnh ban hành thủ công trên `main`. |

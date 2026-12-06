@@ -1,6 +1,6 @@
 # HAK_LUONG_OFFLINE — Báo cáo Tuân thủ Chuẩn V3.3 (G0–G5)
 
-> **Hiện hành** Xem phần “Đối chiếu ứng viên 313a66f và checkpoint #850” cuối tệp. Các mốc trước áp dụng theo đúng SHA và artifact ghi ở từng phần.
+> **Hiện hành (06/12/2026)** Xem phần “Tiếp quản và đối chiếu EXE #882 (PR #240)” cuối tệp. Các mốc trước áp dụng theo đúng SHA và artifact ghi ở từng phần.
 
 - **Baseline trên `main`** — `29060291e69b8fbaff17f9cab37792046876e1d6`. [CI #802](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46830143036)
 - **Nhánh nghiệm thu** — `feat/ux01-v33-acceptance`. Candidate chỉ định là `2a891abc5e1edeea70a5e466ec45a47059427df5` và bản cài `2.1.41`. [CI #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46924684511)
@@ -96,3 +96,8 @@ Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100
 - CI #852/#853 trên `313a66f`: cả 7 nhóm kiểm định thành công, publish skipped. [852](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322026530) · [853](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47322036791).
 - GUI #42 trên `ae46332` SUCCESS; CI #855 còn hai nhóm Electron đang chạy. [GUI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629259) · [CI](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47324629261).
 - Các số liệu checkpoint trước trong tài liệu là lịch sử, không dùng thay trạng thái hiện hành. TC-64 PASS tại checkpoint đã kiểm; không chuyển bằng chứng EXE sang SHA mới. TC-56/RC-59 còn thiếu reset production thành công; HAKR1/HAKRA1 production OFF. G4/G5 chưa đóng; không merge/tag/publish.
+
+### Tiếp quản và đối chiếu EXE #882 (PR #240, 06/12/2026)
+- **Ứng viên EXE #882** (`5cdc211`, artifact `15934150279`, ZIP SHA-256 `68953c6b9cb7e52ad42878d2719e38e3f1abe0454e25603aa1cf2fe46f924b6d`, EXE SHA-256 `c0d21cc921dae62ad766371cce32120807c54c7984cb9ecab678585c7ae4a54e`): đã đạt CI #882 (7/7 jobs, `publish-release` skipped), CI #881, GUI #51, TC-68 Full Restore (SIGKILL thật 47/47 trên Windows & Ubuntu), và Production run [47598553768](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47598553768) (**106 PASS, 0 FAIL**, harness `302d78c`).
+- **Tài liệu `44baf4d` và kiểm thử cục bộ:** CI #883 ([47603075408](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47603075408)) trên `44baf4d` đạt 7/7; kiểm thử cục bộ trên `integration/luong-2.1.43-tc68` đạt **1.800/1.800 PASS**, `check-consolidation` PASS, `verify-shared-modules` PASS, `license-policy.cjs --check` OK (`qa=false`).
+- **Ma trận 205 tiêu chí:** **196 PASS · 0 PARTIAL · 0 FAIL · 2 DEFERRED (TC-50, LC-26) · 7 N/A**. Sẵn sàng trình O07/O08 theo [KCS_RELEASE_FINAL_REPORT_2.1.43.md](./KCS_RELEASE_FINAL_REPORT_2.1.43.md).
