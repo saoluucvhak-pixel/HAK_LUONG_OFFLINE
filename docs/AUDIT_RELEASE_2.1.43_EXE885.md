@@ -237,3 +237,26 @@ Cột lịch sử chép từ ma trận tại main (196 PASS, 7 N/A, 2 DEFERRED),
 - #236: thao tác release đã được thay bằng kiểm tra chặt hơn theo SHA nguồn, run đã duyệt và SHA EXE; #886 áp dụng. Không lấy lại workflow cũ.
 - #233: 5/30 đường dẫn còn đúng byte, 8 đã đổi, 17 không còn. CSS của ô xác nhận đã có trên main; sai MST hiện dùng tạo công ty riêng, không dùng chỉ dẫn cài đè cũ. Ba assertion giao diện và harness đáng xem riêng; không mang theo workflow/truyền mã cũ. Không merge hoặc đóng PR nào.
 - [Lượt lifecycle Windows](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/5bcc78c3e41fcdf06cdf9793b850f8d2b00c1706) chỉ dùng dữ liệu giả SQLite, chạy đường nâng cấp thẳng và chuỗi có 2.1.41. Ca không có giấy phép không được tính vào 106 assertion đã kích hoạt.
+
+
+## Kết quả lifecycle thực chạy (12:26 ICT)
+
+Windows run [47612858813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612858813), harness commit `5bcc78c3e41fcdf06cdf9793b850f8d2b00c1706`. Chỉ ghim và dùng các EXE phát hành theo tag, không build lại. Hai máy Windows độc lập, fixture SQLite giả có 23 bảng có dữ liệu và hai kỳ đã chốt. **Không dùng giấy phép production; không xác nhận giữ giấy phép hoặc installId đã kích hoạt.**
+
+| Nhánh chạy | Job | Assertion | Hiện vật |
+|---|---|---|---|
+| v2.1.38 → EXE chính thức 2.1.43 | [145966240561](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612858813/job/145966240561) | **34 PASS, 0 FAIL**. So tài khoản, dữ liệu SQLite, integrity và checksum hai kỳ; app chưa kích hoạt tiếp tục khóa nghiệp vụ. | [15971534988](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612858813/artifacts/15971534988) ZIP SHA-256 `6efe4b1858ea1de68bc40bfaf8f6a45fa63d8e939dd46e23cc517143fc748869` |
+| v2.1.38 → v2.1.41 → v2.1.43 | [145966240769](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612858813/job/145966240769) | **57 PASS, 0 FAIL**. Repair, rollback thực tế về v2.1.41, cài lại v2.1.43, Uninstall → Reinstall; mỗi bước so trạng thái SQLite, tài khoản và checksum hai kỳ. | [15971089686](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47612858813/artifacts/15971089686) ZIP SHA-256 `f686e1fe4cdda0a495a78d5898c0c629abd283c749b658d477099d7b5703257f` |
+
+**TC-68 SOURCE:** [47613005438](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47613005438) trên scratch `a9d9206`. Ubuntu 10/10 đã qua: tám điểm ngắt có marker và runner xác minh, mở lại SQLite và kiểm replay, checksum chứng từ/OCR/hồ sơ năm; kiểm soát không kill và chặn backup sai công ty. Windows đang theo dõi riêng. Không coi là Full Restore qua EXE phát hành.
+
+**TC-47/LU-D07 QA/SOURCE:** [47613020339](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47613020339) trên scratch `ca447f7` kiểm giữa phiên, viết nghiệp vụ hợp lệ trước hết hạn, từ chối ghi sau, SQLite không đổi; reset hợp lệ tách ca. Chưa phải kiểm đọc/ghi production trên public EXE.
+
+**#233:** Chọn đúng ba assertion UI, chỉnh kỳ vọng theo hành vi main (tạo hồ sơ công ty riêng thay vì khuyên cài đè), không chuyển code sản phẩm hoặc kênh cấp phép. [Windows SOURCE/QA 47613043655](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47613043655).
+
+### Ngoại lệ và N/A
+
+- TC-50 chỉ hoãn Recovery Install Admin production phụ thuộc HAKR1/HAKRA1; không hoãn Company Admin HAK V4 hay TC-56. [Quyết định](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403705777).
+- LC-26 chỉ hoãn cấp phép hàng loạt theo LU-D08; reset, xuất vault và đổi mật khẩu vẫn kiểm xác thực lại theo phạm vi hỗ trợ. [Quyết định](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/issues/234#issuecomment-7403524905).
+- 7 N/A đúng phạm vi: TC-25 và LC-12 không có Google Sheets/OAuth; LC-10/11 dành cho ứng dụng khác; LC-37 chưa hỗ trợ CRL offline (LC-41 vẫn áp dụng); LC-38 không xoay khóa trong bản này; TC-45 chỉ ngoài phạm vi đối với MST đối tác trên phiếu Xuất hàng/Báo cáo ngày, **không miễn** kiểm cách ly dữ liệu phiếu cân nhập vào LƯƠNG.
+- LU-D17A ghi trên GitHub là ngoại lệ Check 6 duy nhất cho 2.1.43 trước release; D17B chỉ Check 7 cho ba workflow của PR #240, không phải cho thay đổi sau đó hay miễn gate vĩnh viễn. [Ghi nhận GitHub theo tài khoản chủ repo](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/240#issuecomment-7451611411). Không dùng ngoại lệ để chuyển kết quả #882 sang EXE công khai.
