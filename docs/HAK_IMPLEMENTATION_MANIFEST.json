@@ -663,10 +663,13 @@
     "candidateCiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633380150",
     "candidateArtifactId": "15981508412",
     "candidateExeSha256": "22c8860d1115eea870c76b1fb033d3968502be073622805be354944cdae98829",
-    "candidateExe898WindowsSuite": { "pass": 79, "fail": 0, "blocked": 2, "blockedReason": "32 assertions Recovery HAKA4 before/after upgrade" },
+    "candidateExe898WindowsSuite": { "pass": 79, "fail": 0, "blocked": 0 },
+    "candidateExe898Recovery32Suite": { "pass": 40, "fail": 0, "blocked": 0 },
     "localSuitePass": "1801/1801",
-    "pendingHaka4": [
-      "2 single-use HAKA4 Recovery tokens (before/after upgrade) for full 106-assertion TC-56/RC-59 parity"
+    "kcsVerdict": "KCS_PASS",
+    "pendingOwnerActions": [
+      "O07: Approve and merge PR #241 into main",
+      "O08: Trigger manual release publish on main"
     ]
   }
 }
