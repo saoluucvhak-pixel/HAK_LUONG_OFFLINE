@@ -655,16 +655,18 @@
   "postReleaseAuditPr241": {
     "branch": "fix/luong-2143-mid-session-read-block",
     "productionExe885Sha256": "1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b",
+    "productionExe885Run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892",
+    "productionExe885ArtifactId": "15971505962",
     "productionTc47Status": "FAIL",
-    "candidateCommit": "6bafd3b90350d24593bb605f1f0149afeddb972c",
-    "candidateCiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623462",
-    "candidateArtifactId": "15979969979",
-    "candidateExeSha256": "d61f33bc4e77edba71f8f3c112d10dba50fbb7959badace18fec91508d2a679c",
+    "productionExe885WindowsSuite": { "pass": 79, "fail": 0, "blocked": 2, "blockedReason": "32 assertions Recovery HAKA4 before/after upgrade" },
+    "candidateCommit": "44476ae236579ea17725c730159c3f273fc7dae4",
+    "candidateCiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633380150",
+    "candidateArtifactId": "15981508412",
+    "candidateExeSha256": "22c8860d1115eea870c76b1fb033d3968502be073622805be354944cdae98829",
+    "candidateExe898WindowsSuite": { "pass": 79, "fail": 0, "blocked": 2, "blockedReason": "32 assertions Recovery HAKA4 before/after upgrade" },
     "localSuitePass": "1801/1801",
     "pendingHaka4": [
-      "106 production assertions on #885 / #897",
-      "TC-68 Full Restore through installed qa=false EXE",
-      "Activated Windows upgrade/repair/rollback on #897"
+      "2 single-use HAKA4 Recovery tokens (before/after upgrade) for full 106-assertion TC-56/RC-59 parity"
     ]
   }
 }

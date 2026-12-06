@@ -71,17 +71,16 @@
 
 ---
 
-## 6. Hậu kiểm sau phát hành & Bản vá PR #241 (`06/12/2026` — 3 phạm vi tách biệt)
+## 6. Hậu kiểm sau phát hành & Bản vá PR #241 (`06/12/2026` — tách biệt từng EXE)
 
-1. **Phạm vi Production `2.1.43` (EXE `#885`, SHA-256 `1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b`):**
-   - Đã phát hành trên `main` (`26334c6`), đạt kiểm định Windows chưa kích hoạt (`47612858813`: `34/34` nâng cấp thẳng từ `2.1.38`, `57/57` qua `2.1.41`).
-   - **TC-47: `FAIL` trên Production `2.1.43`:** Khi giấy phép hết hạn giữa phiên, bản phát hành chưa chặn đầy đủ các luồng đọc/ghi/job chạy nền (`yearJob`, `fbJob`, `auth-recover`, `store-load`...).
-   - **Chờ giấy phép QA `HAKA4` (kênh riêng `HAKSEAL1`):** Các ca production có giấy phép trên `#885` (106 assertion production, `TC-68` Full Restore qua EXE `qa=false`) và pha đã kích hoạt trên ứng viên PR #241 đang chờ cấp phép `HAKA4`.
-2. **Phạm vi Ứng viên PR #241 (`fix/luong-2143-mid-session-read-block`, mã sản phẩm `6bafd3b`, EXE `#897`):**
-   - Đã vá `TC-47 / LU-D07` trong `main.js`, `main/year-job.js` kèm kiểm thử `U-A01-10` và `audit-mid-session-read-check.cjs` (bao gồm `backupOnClose` và kích hoạt lại).
-   - Cục bộ (`6bafd3b`): **1.801/1.801 PASS** (`0` fail, `0` skip), `npm run lint` (`0` errors, `0` warnings), `check-consolidation`, `verify-shared-modules`, `license-policy.cjs --check` (`qa=false`) đều đạt.
-   - CI `#897` ([47630623462](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623462)): `7/7` job đạt (`publish-release` skipped), artifact `15979969979` (`142.413.656` byte, ZIP SHA-256 `1d237edaebabf442d8599f09decea76425a8fbbb05f132c1a5928b376e6200d9`, EXE SHA-256 `d61f33bc4e77edba71f8f3c112d10dba50fbb7959badace18fec91508d2a679c`). Workflow `QA mid-session expiry read & write block` ([47630619499](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630619499), [47630623495](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47630623495)) đều `success`.
-   - Windows lifecycle chưa kích hoạt: đã đạt `34/34` (`direct`) & `57/57` (`chain`) trên EXE `#895` (`47630328789`), đang tái kiểm trên EXE `#897`.
-   - Rà soát PR tồn đọng: `#233`, `#236`, `#237`, `#238`, `#239` đều đã cũ/bị thay thế bởi PR `#240` và `main` (`26334c6`).
-3. **Phạm vi KCS độc lập:**
-   - Agent KCS độc lập đã rà soát tĩnh `26334c6..36d2b55` (`engine.js`, `hr.js`, `core/` 0 diff) và đối chiếu lại `26334c6..HEAD` sau đồng bộ tài liệu; chưa phát hành/chưa merge khi chưa có pha kiểm thử production `HAKA4`.
+1. **Production `2.1.43` — EXE `#885` (`main` `26334c6`, CI `47608855892`, artifact `15971505962`, SHA-256 `1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b`):**
+   - Kiểm định Windows chưa kích hoạt (`47612858813`): `34/34` (`direct`) & `57/57` (`chain`). Không lấy `196/205` hay `106` ca của `#882` thay cho `#885`.
+   - Kiểm định Windows có `HAKA4` + `.haksetup` (`qa=false`): **79 PASS, 0 FAIL** trên chuỗi `direct` + `chain` + Repair + Rollback `2.1.41` + Reinstall + Uninstall/Reinstall + `TC-68` Full Restore (`rs-discard`, `rs-commit`/`rs-rollback`, `SIGKILL` PID `30952` + chạy lại, `rs-postcheck`, `rs-finish`, SHA-256 chứng từ), **2 nhóm BLOCKED** (`32` assertion Recovery trước/sau nâng cấp cần 2 mã `HAKA4` riêng theo từng `hakReset.request()`).
+   - **TC-47 / LU-D07: `FAIL` trên `#885`** (thiếu `isMidSessionLicenseBlocked()` ở `store-load`, `year-job`, `fb-create`, `auth-recover`).
+2. **Ứng viên PR `#241` — EXE `#898` (`44476ae`, CI `47633380150`, artifact `15981508412`, SHA-256 `22c8860d1115eea870c76b1fb033d3968502be073622805be354944cdae98829`):**
+   - *(Bằng chứng riêng `#897` `6bafd3b`, `d61f33bc…` đạt `47630623462` + `47633376007` được giữ tách biệt, không chuyển PASS sang `#898`.)*
+   - CI trên `44476ae`: `LUONG HAK V10.4 Windows Setup` (`47633380150`, `7/7` job đạt, `publish-release` `skipped`), `QA mid-session expiry read & write block` (`47633376083`, `47633380126` `success`).
+   - Kiểm định Windows có `HAKA4` + `.haksetup` (`qa=false`) trên đúng EXE `#898`: **79 PASS, 0 FAIL, 2 nhóm BLOCKED** (`32` assertion Recovery trước/sau nâng cấp cần 2 mã `HAKA4` riêng theo từng `hakReset.request()`), gồm `direct` (`v2.1.38` → `#898`), `chain` (`v2.1.38` → `v2.1.41` kích hoạt → `#898`), Repair, Rollback `2.1.41`, Reinstall, Uninstall/Reinstall và `TC-68` Full Restore qua SQLite thật (`rs-discard`, `rs-commit`/`rs-rollback`, `SIGKILL` PID `32772` + chạy lại, `rs-postcheck`, `rs-finish`, SHA-256 chứng từ).
+   - **TC-47 / LU-D07:** **PASS** trên `44476ae` (`47633376083`, `47633380126`, `U-A01-10`, `1.801/1.801`, `lint` 0 lỗi).
+3. **KCS độc lập:**
+   - Agent KCS độc lập đối chiếu dải `26334c6..HEAD` (`core/`, `engine.js`, `hr.js` 0 diff — 25 công thức LU nguyên vẹn); giữ `TC-50`, `LC-26` `DEFERRED`, `7 N/A`, `LU-D17A/B`. Chờ 2 mã `HAKA4` Recovery cho `TC-56`/`RC-59` trước khi chốt `O07/O08`.
