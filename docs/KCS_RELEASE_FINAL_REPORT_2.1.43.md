@@ -84,3 +84,14 @@
    - **TC-47 / LU-D07:** **PASS** trên `44476ae` (`47633376083`, `47633380126`, `U-A01-10`, `1.801/1.801`, `lint` 0 lỗi).
 3. **KCS độc lập:**
    - Agent KCS độc lập đối chiếu dải `26334c6..HEAD` (`core/`, `engine.js`, `hr.js` 0 diff — 25 công thức LU nguyên vẹn); giữ `TC-50`, `LC-26` `DEFERRED`, `7 N/A`, `LU-D17A/B`. Chờ 2 mã `HAKA4` Recovery cho `TC-56`/`RC-59` trước khi chốt `O07/O08`.
+
+---
+
+## 7. Đối chiếu 32 assertion `TC-56 / RC-59` & Phương án nghiệm thu bản vá `TC-47`
+
+1. **Phân biệt hai cơ chế Recovery theo `LU-D03` và `TC-50`:**
+   - **Company Admin Recovery bằng `HAK V4` (`hak-reset:request` / `hak-reset:apply`):** **ĐƯỢC bật và hỗ trợ trên production (`qa=false`)** theo `TC-49`, `TC-56`, `RC-59`. `32` assertion đang `BLOCKED` thuộc đúng cơ chế này (`16` ca trước nâng cấp trên `2.1.41` + `16` ca sau nâng cấp trên `#898`: từ chối sai chữ ký / hỏng `.haksetup` / sai tài khoản / mật khẩu yếu hoặc lệch, đặt lại thành công `admin`, chặn replay, từ chối mật khẩu cũ, đăng nhập mật khẩu mới, giữ nguyên `ketoan`, dữ liệu và giấy phép).
+   - **`HAKR1 / HAKRA1` Recovery (`o04-*`, RC2):** **TẮT (`OFF`) trên production (`qa=false`)** theo `LU-D03` và ngoại lệ `TC-50` (`DEFERRED`); không bật, không mở rộng phạm vi.
+2. **Phương án nghiệm thu bản vá `TC-47` (PR `#241` — EXE `#898`):**
+   - **Điều kiện kỹ thuật đã đạt đủ:** `TC-47 / LU-D07` đạt (`47633376083`, `47633380126`, `U-A01-10`, `1.801/1.801`, `lint` 0 lỗi); vòng đời Windows có `HAKA4` + `TC-68` qua SQLite thật trên đúng EXE `#898` đạt `79 PASS / 0 FAIL`; `25` công thức `LU` 0 diff; KCS độc lập `CONDITIONAL_PASS`.
+   - **Điều kiện duy nhất còn thiếu để chốt `O07/O08`:** Chủ sở hữu cấp **2 phản hồi `HAKA4` Recovery + `.haksetup`** (cùng công ty/MST đã cấp) cho 2 mã `HAK4` Recovery (1 trước nâng cấp, 1 sau nâng cấp trên `#898`) qua kênh riêng để chạy nốt `32/32` assertion `TC-56`/`RC-59`, sau đó phê duyệt `O07` (hợp nhất PR `#241` vào `main`) và `O08` (ban hành bản vá theo đúng quy trình thủ công).
