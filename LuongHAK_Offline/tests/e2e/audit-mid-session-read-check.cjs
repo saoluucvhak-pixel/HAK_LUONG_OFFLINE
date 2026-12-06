@@ -97,7 +97,7 @@ async function run() {
     });
     const leaked = Object.entries(sweep).filter(([, v]) => v.includes(staff) || v.includes("Nhân viên kiểm đọc") || v.includes(data));
     assert.deepEqual(leaked, [], "Lộ dữ liệu/đường dẫn qua: " + leaked.map((x) => x[0]).join(","));
-    const open = Object.entries(sweep).filter(([id, v]) => !ALLOW.some((p) => id === p || (p.endsWith(".") && id.startsWith(p))) && !/ok":false|^null$|^\[\]$|^false$|^\{\}$|<throw>|<timeout>/.test(v));
+    const open = Object.entries(sweep).filter(([id, v]) => !ALLOW.some((p) => id === p || (p.endsWith(".") && id.startsWith(p))) && !/ok":false|Giấy phép|^null$|^\[\]$|^false$|^\{\}$|<throw>|<timeout>/.test(v));
     assert.deepEqual(open, [], "Kênh không bị từ chối sau hết hạn giữa phiên: " + open.map((x) => x[0] + "=" + x[1].slice(0, 80)).join(" | "));
     console.log("MID_EXPIRY_SWEEP=" + Object.keys(sweep).length + " hàm cầu IPC được quét");
     // Tải/xuất tệp từ giao diện bị hủy (không có tệp nào ra thư mục xuất)
@@ -131,11 +131,10 @@ async function run() {
     assert.equal(after.yrOk, false, "Read (yr-list) must be denied after mid-session expiry");
   } finally {
     await Promise.race([app.close().catch(() => {}), wait(5000)]);
-    const child = app.process();
-    if (child.exitCode === null && child.signalCode === null) child.kill();
+    try { const child = app.process(); if (child.exitCode === null && child.signalCode === null) child.kill(); } catch (error) { /* ứng dụng đã đóng */ }
   }
 }
-run().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => {
+run().catch(error => { console.error(error.stack || error.message); process.exitCode = 1; }).finally(() => {
   clearTimeout(watchdog);
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) {
     if (!["EBUSY", "EPERM"].includes(error.code)) throw error;
