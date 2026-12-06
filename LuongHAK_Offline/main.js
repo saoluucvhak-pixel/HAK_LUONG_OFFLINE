@@ -225,7 +225,7 @@ function registerIpc() {
   require("./main/license/update-ipc").register({ ipcMain, guard, update: () => licenseRuntime.update, service: () => licenseRuntime.service, storage: () => storage, sig: () => sigNow(), store: () => licenseRuntime.store });
   ipcMain.on("auth-logout", (e) => { e.returnValue = guard.logout(e); });
   // V10.1: main tự xác minh mã khôi phục Admin, cấp phiên khôi phục ngắn hạn (1 tài khoản, 1 lần ghi) — policy chỉ chấp nhận đặt lại Admin khi có phiên này
-  ipcMain.on("auth-recover", (e, code, name) => { if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không dùng mã khôi phục cũ." }; return; } try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
+  ipcMain.on("auth-recover", (e, code, name) => { if (expiredRecovery || isMidSessionLicenseBlocked()) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không dùng mã khôi phục cũ." }; return; } try { e.returnValue = guard.recover(e, code, name); } catch (err) { e.returnValue = { ok: false, error: "Lỗi xác minh mã khôi phục" }; } });
   ipcMain.on("auth-state", (e) => { const c = guard.trusted(e) ? guard.current(e) : null; e.returnValue = c ? { ok: true, user: c.user, role: c.role, perms: c.perms } : { ok: false }; });
   // Gia hạn phiên hiện có khi người dùng thao tác; deny vẫn kiểm nguồn, hạn phiên và thu hồi quyền.
   ipcMain.on("auth-activity", (e) => { const error = guard.deny(e); e.returnValue = error ? { ok: false, error } : { ok: true }; });
@@ -749,8 +749,11 @@ function checkStrongBackupPassword(pwd) {
         const fsx = require("fs"), fsp0 = fsx.promises, plain = r.file, encF = plain + ".hakenc", chk = encF + ".verify";
         try {
           const en = await bcrypt.encryptFile(plain, encF, pwd, { onProgress: (p) => { try { if (!sender.isDestroyed()) sender.send("fb-progress", "Mã hóa gói sao lưu… " + Math.round(p * 100) + "%"); } catch (x) { /* cửa sổ đã đóng */ } } });
+          if (isMidSessionLicenseBlocked()) throw Object.assign(new Error("Giấy phép đã hết hạn trong lúc sao lưu."), { licenseBlocked: true });
           if (!en.ok) throw new Error(en.error);
-          const de = await bcrypt.decryptFile(encF, chk, pwd); if (!de.ok) throw new Error("Giải mã thử thất bại: " + de.error);
+          const de = await bcrypt.decryptFile(encF, chk, pwd);
+          if (isMidSessionLicenseBlocked()) throw Object.assign(new Error("Giấy phép đã hết hạn trong lúc sao lưu."), { licenseBlocked: true });
+          if (!de.ok) throw new Error("Giải mã thử thất bại: " + de.error);
           const h = (f) => require("crypto").createHash("sha256").update(fsx.readFileSync(f)).digest("hex");
           const same = h(chk) === r.sha256; try { await fsp0.unlink(chk); } catch (x) { /* đã xóa */ }
           if (!same) throw new Error("Bản giải mã thử không khớp SHA-256 bản gốc");
@@ -760,6 +763,7 @@ function checkStrongBackupPassword(pwd) {
         } catch (err) {
           try { await fsp0.unlink(encF); } catch (x) { /* chưa tạo */ } try { await fsp0.unlink(chk); } catch (x) { /* chưa tạo */ } try { await fsp0.unlink(encF + ".sha256"); } catch (x) { /* chưa tạo */ }
           try { await fsp0.unlink(plain); } catch (x) { /* dọn bản rõ */ } try { await fsp0.unlink(plain + ".sha256"); } catch (x) { /* dọn bản rõ */ }
+          if (err && err.licenseBlocked) { r.ok = false; r.status = "CANCELLED"; r.licenseBlocked = true; r.error = err.message; return r; }
           r.ok = false; r.status = "FAILED"; r.error = "KHÔNG mã hóa được (" + (err.message || err) + ") — đã hủy, không lưu bản rõ";
           return r;
         }
