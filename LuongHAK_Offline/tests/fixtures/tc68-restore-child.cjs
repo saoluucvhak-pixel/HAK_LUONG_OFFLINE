@@ -1,42 +1,48 @@
-"use strict";
-// Tiến trình con cho tests/e2e/tc68-full-restore-kill.cjs (TC-68). Chạy ĐÚNG main/restore.js trên dữ liệu giả.
-// Tự SIGKILL tại điểm `killAt` để mô phỏng mất điện/treo giữa luồng khôi phục:
-//   journal:N  — ngay sau lần ghi thứ N của nhật ký restore-journal.json (rename đã xong)
-//   asset:N    — ngay sau khi tạo (wx) tệp tài sản thứ N (chứng từ / mẫu OCR), trước khi ghi nội dung
-//   swap       — sau khi nhật ký ASSETS_DONE đã ghi, và dữ liệu sống ĐÃ được thay (giả lập giao diện)
-//   postcheck  — như swap nhưng sau postcheck, trước finish
-//   none       — chạy hết, không kill (đối chứng; vẫn thay dữ liệu sống như app)
-const fs = require("node:fs"), path = require("node:path");
-const [userData, pkgFile, killAt, docsDir, libDir, liveFile, stagePlanFile] = process.argv.slice(2);
+'use strict';
+// SOURCE fixture only: the same restorer and SQLite storage modules, not an installed EXE.
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
+const [ud, pkg, phase, docs, libDir, marker, nonce] = process.argv.slice(2);
 const { createVault } = require("../../main/documents");
-const { createStore } = require("../../main/ocr-library.js");
+const { createStore } = require("../../main/ocr-library");
 const { createRestorer } = require("../../main/restore");
-const kill = () => { process.kill(process.pid, "SIGKILL"); };
-let jn = 0, assets = 0;
-const journalName = "restore-journal.json";
-const origRename = fs.renameSync;
-fs.renameSync = function (from, to) {
-  const r = origRename.apply(this, arguments);
-  if (String(to).endsWith(journalName)) { jn++; if (killAt === "journal:" + jn) kill(); }
-  return r;
+const { createSqliteStorage } = require("../../main/sqlite-storage");
+
+const journal = path.join(ud, "restore-journal.json");
+const park = (name) => {
+  if (name !== phase) return;
+  const state = JSON.parse(fs.readFileSync(journal, "utf8")).state;
+  // Atomically announce the completed hook, then make further writes impossible.
+  fs.writeFileSync(marker + ".tmp", JSON.stringify({ pid: process.pid, nonce, phase: name, state }), { flag: "wx" });
+  fs.renameSync(marker + ".tmp", marker);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  throw Error("Unexpected continuation at crash barrier " + name);
 };
-const origOpen = fs.openSync;
-fs.openSync = function (p, flags) {
-  const fd = origOpen.apply(this, arguments);
-  if (flags === "wx" && (String(p).startsWith(docsDir) || String(p).startsWith(libDir))) { assets++; if (killAt === "asset:" + assets) kill(); }
+const rename = fs.renameSync;
+fs.renameSync = function (src, dest) {
+  const result = rename.apply(this, arguments);
+  if (dest === journal) park("journal:" + JSON.parse(fs.readFileSync(journal, "utf8")).state);
+  else if (String(dest).startsWith(path.join(libDir, "images") + path.sep) && String(dest).endsWith(".png")) park("ocr-image");
+  return result;
+};
+const open = fs.openSync;
+fs.openSync = function (file, flags) {
+  const fd = open.apply(this, arguments);
+  if (flags === "wx" && String(file).startsWith(docs + path.sep) && !String(file).endsWith(".json")) park("document-open");
+  else if (flags === "wx" && String(file).startsWith(path.join(ud, "year-archives") + path.sep)) park("year-open");
   return fd;
 };
-const v = createVault(docsDir, { now: () => new Date(2026, 9, 13, 9, 0, 0) });
-const lib = createStore(libDir, { spoolDir: path.join(path.dirname(docsDir), "spool") });
-const rs = createRestorer({ userData, getVault: () => v, getOcrLib: () => lib, readData: () => ({ ok: true, text: fs.readFileSync(liveFile, "utf8") }), maxSchema: 5 });
-const st = rs.stage(pkgFile); if (!st.ok) { console.log("STAGE_FAIL " + st.error); process.exit(3); }
-const c = rs.commitAssets(st.rid); if (!c.ok) { console.log("COMMIT_FAIL " + c.error); process.exit(3); }
-if (killAt === "swap" || killAt === "postcheck" || killAt === "none") {
-  // Giao diện thay dữ liệu sống bằng dữ liệu đã kiểm (đúng thứ tự của app: ASSETS_DONE → thay dữ liệu → postcheck)
-  fs.writeFileSync(liveFile, st.text, "utf8");
-  if (killAt === "swap") kill();
-}
-const pc = rs.postcheck(st.rid); if (!pc.ok) { console.log("POSTCHECK_FAIL " + JSON.stringify(pc.checks || pc)); process.exit(3); }
-if (killAt === "postcheck") kill();
-const fin = rs.finish(st.rid); if (!fin.ok) { console.log("FINISH_FAIL " + fin.error); process.exit(3); }
-console.log("DONE " + st.rid);
+const storage = createSqliteStorage(ud, { exportSync: true });
+try {
+  assert.equal(storage.load().ok, true, "SQLite fixture must open");
+  const vault = createVault(docs, {}), lib = createStore(libDir, { spoolDir: path.join(ud, "spool") });
+  const rs = createRestorer({ userData: ud, getVault: () => vault, getOcrLib: () => lib, readData: storage.load, maxSchema: 5 });
+  const st = rs.stage(pkg); assert.equal(st.ok, true, JSON.stringify(st));
+  const commit = rs.commitAssets(st.rid); assert.equal(commit.ok, true, JSON.stringify(commit));
+  assert.equal(storage.save(st.text), true, "Fixture must persist to SQLite before postcheck");
+  park("sqlite-saved");
+  const postcheck = rs.postcheck(st.rid); assert.equal(postcheck.ok, true, JSON.stringify(postcheck));
+  park("postcheck");
+  const done = rs.finish(st.rid); assert.equal(done.ok, true, JSON.stringify(done));
+  assert.equal(phase, "none", "Required crash barrier never reached");
+  console.log("DONE " + st.rid);
+} finally { storage.close(); }

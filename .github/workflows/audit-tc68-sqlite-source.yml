@@ -1,0 +1,38 @@
+name: TC-68 real SQLite process termination (SOURCE only)
+on:
+  push:
+    branches: [audit/luong-2143-tc68-fixture]
+    paths: ['.github/workflows/audit-tc68-sqlite-source.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs']
+permissions:
+  contents: read
+jobs:
+  exact-module:
+    name: SOURCE SQLite (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: SOURCE fixture with strict kill, SQLite, checksums and replay
+        shell: bash
+        run: |
+          set -o pipefail
+          node tests/e2e/tc68-full-restore-kill.cjs 2>&1 | tee tc68-sqlite-source.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tc68-sqlite-source-${{ matrix.os }}
+          path: LuongHAK_Offline/tc68-sqlite-source.txt
+          if-no-files-found: ignore
