@@ -1,0 +1,57 @@
+name: Independent 2.1.43 release byte and Windows smoke audit
+on:
+  push:
+    branches: ['audit/luong-2.1.43-exe885']
+    paths: ['.github/workflows/audit-luong-2143-exe885.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-public-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 26334c67440dbb33a9523eb9b8b0ef6c8c464471
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Fetch pinned public files and independently verify artifact identity
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $repo = $env:GITHUB_REPOSITORY
+          $sha = '26334c67440dbb33a9523eb9b8b0ef6c8c464471'
+          $run = '47608855892'
+          $id = '15971505962'
+          $expected = '1283771b90b1ec8065b7f3c3849f3c2d70c9152fef4c761863b320fe1f361f1b'
+          $exe = 'TinhLuongHAK-V10.4-Setup-2.1.43.exe'
+          $artifact = gh api "repos/$repo/actions/artifacts/$id" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or [string]$artifact.workflow_run.id -ne $run -or $artifact.workflow_run.head_sha -ne $sha -or $artifact.expired) { throw 'Artifact source binding mismatch' }
+          $runInfo = gh api "repos/$repo/actions/runs/$run" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $runInfo.head_sha -ne $sha -or $runInfo.conclusion -ne 'success') { throw 'Run source binding mismatch' }
+          gh release download v2.1.43 --repo $repo --pattern $exe --pattern BUILD_INFO.json --pattern SHA256SUMS.txt --dir public-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Public download failed' }
+          gh run download $run --repo $repo --name $artifact.name --dir tested-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          $pub = (Get-FileHash -LiteralPath (Join-Path public-audit $exe) -Algorithm SHA256).Hash.ToLowerInvariant()
+          $tested = (Get-FileHash -LiteralPath (Join-Path tested-audit $exe) -Algorithm SHA256).Hash.ToLowerInvariant()
+          $info = Get-Content public-audit/BUILD_INFO.json -Raw | ConvertFrom-Json
+          $sums = (Get-Content public-audit/SHA256SUMS.txt -Raw).Trim() -split '\s+', 2
+          if ($pub -ne $expected -or $tested -ne $pub -or $info.sha256 -ne $pub -or $info.installer -ne $exe -or $info.commit -ne $sha -or [string]$info.run -ne $run -or [string]$info.artifact -ne $id -or $sums[0] -ne $pub -or $sums[1] -ne $exe) { throw 'EXE / metadata mismatch' }
+          "PASS exact public/artifact SHA256 $pub; source $sha; run $run; artifact $id" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
+      - name: Run exact public EXE on a fresh Windows runner
+        working-directory: LuongHAK_Offline
+        shell: pwsh
+        run: |
+          npm install --no-save playwright@1.64.1
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright install failed' }
+          $setup = (Resolve-Path ../public-audit/TinhLuongHAK-V10.4-Setup-2.1.43.exe).Path
+          node tests/e2e/installed-setup.cjs --setup $setup --production-smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Public EXE smoke failed' }
+          'PASS: fresh install, activation screen, test-key refusal, uninstall. Does not validate activated update, repair, reinstall with retained state, or rollback.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
