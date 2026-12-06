@@ -115,3 +115,19 @@ test("U-A01-09 xung đột không còn khuyên theo ngày giờ file; nêu chên
   const r = createSqliteStorage(dir, { exportDelayMs: 20 }).load(); assert.equal(r.ok, false);
   assert.match(r.error, /Chênh lệch \(data\.json so với SQLite\): .*nhanvien/); assert.doesNotMatch(r.error, /mới hơn|bản đầy đủ hơn|Sửa lần cuối/);
 });
+
+test("U-A01-10 hết hạn giấy phép trong lúc xử lý kho năm: không adopt vào SQLite, hoàn tác data.json và báo licenseBlocked", async () => {
+  const { dir, s } = setup(); const text0 = s.load().text;
+  const post = JSON.parse(text0); post.kyluong = [];
+  const r = await createYearJob({
+    storage: s,
+    canCommit: () => false,
+    runWorker: async () => { fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(post)); return { ok: true }; }
+  })("archive", [2023, "x", "t"]);
+  assert.equal(r.ok, false);
+  assert.equal(r.licenseBlocked, true);
+  assert.equal(s.load().text, text0);
+  assert.equal(fs.readFileSync(path.join(dir, "data.json"), "utf8"), text0);
+  assert.equal(s.pendingOp(), null);
+  s.close();
+});

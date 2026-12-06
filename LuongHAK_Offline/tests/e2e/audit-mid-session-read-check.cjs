@@ -129,6 +129,42 @@ async function run() {
     assert.equal(after.loadHasStaff, false, "Read (store-load) must NOT return business staff data after mid-session expiry");
     assert.equal(after.docOk, false, "Read (doc-list) must be denied after mid-session expiry");
     assert.equal(after.yrOk, false, "Read (yr-list) must be denied after mid-session expiry");
+
+    // Đóng app sau khi hết hạn: backupOnClose không tạo thêm bản sao lưu
+    const backupsDir = path.join(data, "backups");
+    const backupsBeforeClose = fs.existsSync(backupsDir) ? fs.readdirSync(backupsDir).length : 0;
+    await Promise.race([app.close().catch(() => {}), wait(5000)]);
+    try { const child = app.process(); if (child.exitCode === null && child.signalCode === null) child.kill(); } catch (e) { /* đã đóng */ }
+    const backupsAfterClose = fs.existsSync(backupsDir) ? fs.readdirSync(backupsDir).length : 0;
+    assert.equal(backupsAfterClose, backupsBeforeClose, "Không tạo backupOnClose khi đã hết hạn");
+
+    // Tái kích hoạt hợp lệ sau hết hạn giữa phiên: mở lại app hoạt động bình thường, không mất dữ liệu
+    const renewed = issue(issuer, service.request({ fresh: true }).wire, { config: company, expiresAt: Math.floor(Date.now() / 1000) + 3600 });
+    service.activate(renewed.response, Buffer.from(renewed.file));
+    assert.equal(service.status().ok, true, "Tái kích hoạt hợp lệ sau hết hạn");
+    const app2 = await _electron.launch({
+      executablePath: require("electron"),
+      args: ["--no-sandbox", path.resolve(__dirname, "../..")],
+      env: { ...process.env, HAK_USER_DATA: data, HAK_LICENSE_DIR: lic, HAK_NO_SHELL: "1",
+        HAK_LICENSE_TEST_PUBKEY: issuer.x, HAK_LICENSE_PROTECTOR: "plain",
+        HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_SCHEDULE_TICK_MS: "300000" }
+    });
+    try {
+      const p2 = await app2.firstWindow();
+      await p2.waitForSelector("#main input[data-f=u]", { timeout: 25000 });
+      await p2.fill("#main input[data-f=u]", "admin");
+      await p2.fill("#main input[data-f=p]", password);
+      await p2.click("#main button.big");
+      await p2.waitForSelector("#nav button[data-k=home]", { timeout: 20000 });
+      const reloaded = await p2.evaluate(() => window.hakStore.load());
+      assert.equal(reloaded.ok, true);
+      assert.ok(JSON.parse(reloaded.text).nhanvien.some(x => x["Mã NV"] === staff), "Dữ liệu trước hết hạn còn nguyên sau tái kích hoạt");
+      const saveAgain = await p2.evaluate(() => window.hakStore.saveDelta({ table: "nhanvien", action: "upsert", rows: [{ "Mã NV": "AUDIT-EXPIRY", "Họ và tên": "Nhân viên tái kích hoạt" }] }));
+      assert.equal(saveAgain && saveAgain.ok, true, "Ghi được bình thường sau tái kích hoạt");
+    } finally {
+      await Promise.race([app2.close().catch(() => {}), wait(5000)]);
+      try { const child2 = app2.process(); if (child2.exitCode === null && child2.signalCode === null) child2.kill(); } catch (e) { /* đã đóng */ }
+    }
   } finally {
     await Promise.race([app.close().catch(() => {}), wait(5000)]);
     try { const child = app.process(); if (child.exitCode === null && child.signalCode === null) child.kill(); } catch (error) { /* ứng dụng đã đóng */ }

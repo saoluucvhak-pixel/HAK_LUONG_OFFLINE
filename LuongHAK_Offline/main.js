@@ -266,11 +266,15 @@ function registerIpc() {
   // V9.2: main so với bản đang lưu, tìm bảng thay đổi và kiểm quyền THEO PHIÊN ĐĂNG NHẬP CỦA MAIN (không tin renderer); chốt kỳ được tính lại để chặn lỗi
   let wpol = null;
   const years = require("./main/year-archive").createYearArchive({storage,dir:activeDataDir});
-  const yearJob = require('./main/year-job').createYearJob({storage,runWorker:(method,args)=>require('./main/year-archive-worker').run(activeDataDir,method,args)});
+  const yearJob = require('./main/year-job').createYearJob({storage,canCommit:()=>!isMidSessionLicenseBlocked(),runWorker:(method,args)=>require('./main/year-archive-worker').run(activeDataDir,method,args)});
   const yearWorker = async (method,args) => {
     if(yearBusy||fbJob||(restorer&&restorer.busy()))return {ok:false,error:"Đang có thao tác dữ liệu khác; vui lòng chờ"};
     yearBusy=true;
-    try{return await yearJob(method,args);}
+    try{
+      const r=await yearJob(method,args);
+      if(isMidSessionLicenseBlocked())return {ok:false,licenseBlocked:true,error:"Giấy phép đã hết hạn: không trả kết quả hồ sơ năm."};
+      return r;
+    }
     finally{yearBusy=false;years.release();wpol=null;}
   };
   const yearCall = fn => { try{return fn();}catch(err){return {ok:false,error:String(err.message||err)};} };
@@ -736,6 +740,10 @@ function checkStrongBackupPassword(pwd) {
         restoreConfig: { note: "đường dẫn thư mục là của máy gốc; khi khôi phục sang máy khác dùng thư mục mặc định hoặc chọn lại", customPaths: Object.keys(storage.readSettings()).filter((k) => /Dir$/.test(k)) } },
       (m) => { try { if (!sender.isDestroyed()) sender.send("fb-progress", m); } catch (x) { /* cửa sổ đã đóng */ } });
       const r = await fbJob.promise; fbJob = null; dropSnap();
+      if (isMidSessionLicenseBlocked()) {
+        if (r && r.file) { for (const f of [r.file, r.file + ".sha256"]) { try { require("fs").rmSync(f, { force: true }); } catch (x) { /* đã xóa */ } } }
+        return { ok: false, status: "CANCELLED", licenseBlocked: true, error: "Giấy phép đã hết hạn trong lúc sao lưu." };
+      }
       if (!r.file) return r; // FAILED / CANCELLED: không có gói
       if (pwd) { // V10.1: bọc mã hóa AES-256-GCM; chỉ xóa bản rõ SAU KHI bản mã hóa giải mã thử khớp SHA-256 bản rõ
         const fsx = require("fs"), fsp0 = fsx.promises, plain = r.file, encF = plain + ".hakenc", chk = encF + ".verify";

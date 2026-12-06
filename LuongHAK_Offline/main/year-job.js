@@ -7,7 +7,7 @@
 "use strict";
 const WRITE = new Set(["archive", "restore"]);
 
-function createYearJob({ storage, runWorker }) {
+function createYearJob({ storage, runWorker, canCommit }) {
   return async function run(method, args) {
     if (typeof storage.snapshotExported !== "function") return runWorker(method, args); // kho JSON
     const snap = storage.snapshotExported();
@@ -19,6 +19,10 @@ function createYearJob({ storage, runWorker }) {
     if (!write) { // chỉ đọc: không bao giờ nhận lại dữ liệu
       if (!storage.restoreJsonIfChanged || storage.restoreJsonIfChanged(snap.sha) === false) { /* data.json vẫn là bản xuất đúng */ }
       return res;
+    }
+    if (typeof canCommit === "function" && !canCommit()) {
+      storage.restoreJsonFromSqlite(); storage.endExternalOp();
+      return { ok: false, licenseBlocked: true, error: "Giấy phép đã hết hạn trong lúc xử lý hồ sơ năm; dữ liệu SQLite giữ nguyên." };
     }
     if (!res || !res.ok) { storage.restoreJsonFromSqlite(); storage.endExternalOp(); return res && res.ok === false ? res : { ok: false, error: "Thao tác kho năm không trả kết quả hợp lệ; dữ liệu SQLite giữ nguyên." }; }
     if (!storage.adoptJson({ expectRev: snap.rev })) {

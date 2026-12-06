@@ -96,7 +96,7 @@
       "MST",
       "SDT (target policy; verify mapping and legacy payload)"
     ],
-    "expiryPolicy": "hết hạn: main chỉ mở các kênh đặt lại mật khẩu (EXPIRED_ON/EXPIRED_HANDLE trong main.js), store-load chỉ trả bootstrap rỗng, nghiệp vụ khóa, không gia hạn qua reset (LU-D07)",
+    "expiryPolicy": "hết hạn (khởi động lẫn giữa phiên, LU-D07): main thu hồi toàn bộ phiên, vô hiệu hóa localUser direct, hủy OCR/Full Backup (dọn tệp dở dang), chặn commit year-job, nạp lại renderer sang chế độ đặt lại mật khẩu, chặn mọi IPC đọc/ghi nghiệp vụ ngoài EXPIRED_ON/EXPIRED_HANDLE, hủy will-download và chặn tickSchedule/backupOnClose; store-load chỉ trả bootstrap rỗng, không gia hạn qua reset",
     "goldenFixtures": [],
     "evidenceNote": "Đối chiếu mã nguồn candidate ae46332 (KCS 04/12/2026)"
   },
