@@ -299,7 +299,7 @@ async function verifyInstalledData(exe, dir) {
     if (!installedExe(A)) {
       ok("Cài sang thư mục khác: NSIS gỡ bản cũ ở thư mục đầu (cùng một ứng dụng)", true);
     } else {
-      const C = path.join(root, "app-c");
+      const C = path.join(path.dirname(A), "app-c");
       const rc = install(SETUP, C); killAll(); await sleep(3000); killAll();
       const movedOk = rc.status === 0 && !!installedExe(C) && !installedExe(B);
       ok("Cài sang thư mục khác (bản mới sang C): xóa bản cũ ở thư mục trước", movedOk, "exit=" + rc.status + " B_con=" + installedExe(B));
