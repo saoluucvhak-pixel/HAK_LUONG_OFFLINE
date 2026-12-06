@@ -1,6 +1,6 @@
 # TEST_RESULTS — Kết quả kiểm thử
 
-> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Hậu kiểm ghi nhận: Windows smoke `47612284561` PASS, lifecycle chưa kích hoạt `47612858813` (`34/34` & `57/57`) PASS, TC-68 SOURCE `47613005438` (`10/10`) PASS, QA expiry ghi `47613301962` PASS; **FAIL** tại `47617416696` (hết hạn giữa phiên chưa chặn đọc `store-load`/`doc-list`/`yr-list`, đã mở **Draft PR #241**). Hậu kiểm production trên EXE `v2.1.43` chưa đóng.
 
 
 ## 2.1.43 — Ứng viên EXE #882 (`5cdc211` / `44baf4d`, PR #240 — 06/12/2026)

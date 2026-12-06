@@ -1,6 +1,6 @@
 # Hậu kiểm độc lập LƯƠNG 2.1.43 — EXE phát hành / #885
 
-**Trạng thái: đang hậu kiểm, chưa xác nhận 106 assertion production.** Không phát hiện sai lệch provenance; chưa kết luận lỗi ứng dụng từ khoảng trống kiểm thử.
+**Trạng thái: CHƯA ĐỦ ĐIỀU KIỆN NGHIỆM THU CUỐI — phát hiện 1 lỗi sản phẩm (chặn đọc giữa phiên TC-47/LU-D07, đã mở Draft PR #241) và còn thiếu phiên cấp phép QA trên đúng EXE phát hành `v2.1.43` (`1283771b...1f1b`).** Không phát hiện sai lệch provenance.
 
 ## Bằng chứng đo trực tiếp
 
@@ -23,7 +23,7 @@ Cột lịch sử chép từ ma trận tại main (196 PASS, 7 N/A, 2 DEFERRED),
 
 | ID | Tiêu chí | Lịch sử | KCS độc lập đợt này |
 |---|---|---|---|
-| TC-01 | 3 công ty, mở tuần tự | PASS | Chưa đối chiếu assertion độc lập. |
+| TC-01 | 3 công ty, mở tuần tự | PASS | U (`multi-company.test.js`, `A→B→C→A` + `databaseId` UUID/`legacy-root` + `47608855892` #838), W (`47613043655` 10/10 UI). Chưa kiểm trên EXE phát hành. |
 | TC-02 | HAKA4 A nạp B | PASS | Chưa đối chiếu assertion độc lập. |
 | TC-03 | MST 13 số và 10-3 trùng | PASS | U #836/#840 chuẩn hóa MST chi nhánh, chống trùng; không đồng nhất 10 số với 13 số. |
 | TC-04 | License A hết hạn | PASS | Chưa đối chiếu assertion độc lập. |
@@ -69,7 +69,7 @@ Cột lịch sử chép từ ma trận tại main (196 PASS, 7 N/A, 2 DEFERRED),
 | TC-44 | Quản trị bản cài không có admin hồ sơ | PASS | Chưa đối chiếu assertion độc lập. |
 | TC-45 | Khác MST đối tác trên phiếu cân | N/A | N/A theo hồ sơ; không tính là PASS. |
 | TC-46 | Backup auth/clock/license từ gói nghiệp vụ | PASS | U #226 kiểm restore không đổi giấy phép/auth/clock trong fault fixture. |
-| TC-47 | License hết hạn giữa phiên | PASS | Không đủ: nguồn khởi chạy sau khi giấy phép đã hết hạn; chưa có SQLite bất biến trên phiên đang hoạt động. |
+| TC-47 | License hết hạn giữa phiên | PASS | **FAIL (xác nhận lỗi sản phẩm trên `26334c6`):** Run [47617416696](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47617416696) job `145980615655` (`MID_EXPIRY_RESULT={"saveBlocked":true,"loadOk":true,"loadHasStaff":true,"loadIsBootstrap":false,"docOk":true,"yrOk":true}`): chặn ghi (`saveDelta`) nhưng **chưa chặn đọc** (`store-load`, `doc-list`, `yr-list`) khi hết hạn giữa phiên. Đã mở **Draft PR #241** (`fix/luong-2143-mid-session-read-block`, commit `1f811f8`) sửa tại `main.js`. |
 | TC-48 | Fault injection registry commit, audit fail | PASS | Chưa đối chiếu assertion độc lập. |
 | TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | PASS | W/E QA kiểm reset hợp lệ tài khoản đích, người dùng khác giữ nguyên; không suy ra production. |
 | TC-50 | Quên mật khẩu quản trị bản cài | DEFERRED | Giữ nguyên ngoại lệ đã duyệt. |
@@ -180,7 +180,7 @@ Cột lịch sử chép từ ma trận tại main (196 PASS, 7 N/A, 2 DEFERRED),
 | RC-10 | Payload vượt giới hạn | PASS | Chưa đối chiếu assertion độc lập. |
 | RC-11 | Sai Product ID | PASS | Chưa đối chiếu assertion độc lập. |
 | RC-12 | Sai Machine binding | PASS | Chưa đối chiếu assertion độc lập. |
-| RC-13 | Sai Installation ID | PASS | Chưa đối chiếu assertion độc lập. |
+| RC-13 | Sai Installation ID | PASS | U (`recovery-o04.test.js`: `independent installationId`, `corrupt installation-id fail closed`, 12/12 PASS trên `26334c6`). Chưa kiểm giữ nguyên `installId` sau Upgrade/Repair trên EXE phát hành có kích hoạt. |
 | RC-14 | Sai Company ID | PASS | U #721 sai công ty giữ pending, có đối chứng hợp lệ. |
 | RC-15 | Sai MST | PASS | Chưa đối chiếu assertion độc lập. |
 | RC-16 | Sai Account ID | PASS | Chưa đối chiếu assertion độc lập. |
@@ -266,4 +266,7 @@ Windows run [47612858813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE
 ### Kết quả QA sau khi khoanh lỗi harness
 - [Windows QA 47613301962, job 145967679487](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47613301962/job/145967679487), commit test `e29bce68`: **PASS** trên Electron nguồn + khóa thử. Cùng tiến trình qua thời điểm hết hạn, full-save/delta-save bị từ chối, SQLite integrity và digest record giữ nguyên. Ca khởi động khi đã hết hạn kiểm reset hợp lệ, giữ nguyên giấy phép/đồng hồ/tài khoản khác/dữ liệu nghiệp vụ, không mở nghiệp vụ sau reset hoặc khởi động lại. Không bao gồm thu hồi quyền đọc giữa phiên hoặc TC-47/LU-D07 trên EXE công khai. Lượt cũ bị kẹt không tính là lỗi sản phẩm.
 - Windows QA run 47613301962, job 145967679487, đã PASS. Hai thao tác ghi bị chặn sau khi phiên đang mở hết hạn, SQLite không đổi; ca riêng xác nhận đặt lại mật khẩu không mở lại nghiệp vụ. Không chạy lại ca QA đã đạt. Phần còn thiếu là kiểm chặn đọc giữa phiên và xác nhận các hành vi này trên đúng EXE phát hành.
+- **Kiểm chứng chặn đọc giữa phiên (06/12/2026):** Run [47617416696](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47617416696), job `145980615655` (`61f04f4`) trên SOURCE `26334c6` ghi nhận: `MID_EXPIRY_RESULT={"saveBlocked":true,"loadOk":true,"loadHasStaff":true,"loadIsBootstrap":false,"docOk":true,"yrOk":true}`. Xác nhận lỗi sản phẩm: khi giấy phép hết hạn giữa phiên, `main.js` chặn ghi nhưng chưa chặn đọc IPC (`store-load`, `doc-list`, `yr-list`). Đã mở **Draft PR #241** (`fix/luong-2143-mid-session-read-block`, commit `1f811f8`) từ `main` để khắc phục và tái kiểm.
+- **Đối chiếu bổ sung `databaseId` / `installId` / `Backup Manifest V2` / `Year Archive` / `A→B→C→A` (trên `26334c6`):** `multi-company.test.js` (5/5), `backup-manifest-v2.test.js` (1/1), `recovery-o04.test.js` (12/12), `year-archive.test.js` (15/15) — tổng **33/33 PASS** ở phạm vi SOURCE/QA.
+- **Điều kiện còn thiếu cần cấp để hoàn tất trên đúng EXE phát hành `v2.1.43` (`1283771b...1f1b`):** Cần phiên cấp phép QA / HAKA4 (qua kênh riêng đã duyệt) cho máy Windows runner cách ly để chạy: (1) chuỗi 106 assertion production, (2) TC-68 Full Restore qua app cài từ EXE chính thức (vì `rs-commit` trên EXE `qa=false` yêu cầu giấy phép hợp lệ), và (3) xác nhận TC-47/LU-D07 trên EXE sau sửa Draft PR #241.
 - [Windows QA #233 47613043655, job 145966823783](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47613043655/job/145966823783): **10/10** ca UI công ty, ba assertion do hậu kiểm chọn đều được chạy. Không dùng bằng chứng này thay kiểm EXE production.

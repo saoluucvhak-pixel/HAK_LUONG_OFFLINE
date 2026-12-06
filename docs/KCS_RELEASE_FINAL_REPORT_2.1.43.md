@@ -1,6 +1,6 @@
 # KCS RELEASE FINAL REPORT — HAK_LUONG_OFFLINE V10.4, Setup 2.1.43
 
-> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Phạm vi dưới đây ghi nhận lịch sử EXE #882, SOURCE hoặc QA; không chuyển PASS sang EXE phát hành. Hậu kiểm production chưa đóng.
+> **Hậu kiểm EXE phát hành 2.1.43 (06/12/2026):** Hash độc lập và so từng byte Release/artifact #885 đã đạt; xem [Bằng chứng và sổ 205 tiêu chí](AUDIT_RELEASE_2.1.43_EXE885.md). Hậu kiểm phát hiện **1 lỗi sản phẩm TC-47/LU-D07** (hết hạn giữa phiên chưa chặn đọc IPC — đã mở **Draft PR #241**) và còn thiếu phiên cấp phép QA trên đúng EXE `v2.1.43` (`1283771b...1f1b`) để chạy 106 ca production & TC-68 trên EXE cài đặt. Chưa đủ điều kiện chốt nghiệm thu cuối trên EXE phát hành.
 
 
 **Ngày lập:** 06/12/2026  
