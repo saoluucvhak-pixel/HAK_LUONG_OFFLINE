@@ -1,0 +1,28 @@
+name: Payroll 2.1.43 source expiry postcheck (test key only)
+on:
+  push:
+    branches: [audit/luong-2143-expiry-qa]
+    paths:
+      - .github/workflows/audit-luong-expiry-qa.yml
+      - LuongHAK_Offline/tests/e2e/license-expiry-active-qa.cjs
+permissions:
+  contents: read
+jobs:
+  source-electron-qa:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
+      - name: Source Electron active-session expiry (TC-47, write scope only)
+        run: node tests/e2e/license-expiry-active-qa.cjs
+      - name: Separate source Electron expired reset (LU-D07, cold-start regression)
+        if: always()
+        run: node tests/e2e/license-reset-expired.cjs
