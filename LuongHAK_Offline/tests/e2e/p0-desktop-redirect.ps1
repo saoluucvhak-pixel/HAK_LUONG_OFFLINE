@@ -64,15 +64,15 @@ try {
 
   # 1. Official 2.1.44 must reproduce the defect.
   $code = Run-Setup $Official 'official-fresh'
-  $err = Get-Content (Join-Path $Evidence 'official-fresh-setup-transaction-error.txt') -Raw -ErrorAction SilentlyContinue
+  $err = Get-Content (Join-Path $Evidence 'official-fresh-setup-transaction-error.txt') -Raw -Encoding Unicode -ErrorAction SilentlyContinue
   Record 'P0-official-reproduces' ($code -ne 0 -and $err -match 'Activate: 1 - Setup shortcut may not traverse a junction or symlink') "exit=$code log=[$($err.Trim())]"
   Record 'P0-official-data-intact' (Same $before (Snapshot)) 'data tree unchanged after failed official setup'
   Remove-Item (Join-Path $stateRoot 'setup-transaction-error.txt') -Force -ErrorAction SilentlyContinue
 
   # 2. Candidate: fresh install on redirected Desktop.
   $code = Run-Setup $Candidate 'cand-fresh'
-  Record 'P0-cand-fresh-install' ($code -eq 0 -and (Test-Path (Join-Path $installDir 'Tinh Luong HAK.exe') -or (Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall')) ) "exit=$code"
-  Record 'P0-cand-skip-logged' ((Get-Content (Join-Path $Evidence 'cand-fresh-setup-shortcut-log.txt') -Raw -ErrorAction SilentlyContinue) -match 'Skipped optional Desktop shortcut') 'skip reason logged'
+  Record 'P0-cand-fresh-install' ($code -eq 0 -and ($null -ne (Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall'))) "exit=$code"
+  Record 'P0-cand-skip-logged' ((Get-Content (Join-Path $Evidence 'cand-fresh-setup-shortcut-log.txt') -Raw -Encoding Unicode -ErrorAction SilentlyContinue) -match 'Skipped optional Desktop shortcut') 'skip reason logged'
   Record 'P0-cand-nothing-through-junction' (Linked-Desktop-Untouched -and -not (Get-ChildItem $oneDriveTarget -Recurse -Filter *.lnk | Where-Object { $_.Name -ne 'Tính Lương HAK.lnk' })) 'no shortcut read/created/changed through junction'
   Record 'P0-cand-startmenu-ok' (Test-Path (Start-Link)) 'Start Menu shortcut present'
   Record 'P0-cand-data-intact-fresh' (Same $before (Snapshot)) 'data tree unchanged'
