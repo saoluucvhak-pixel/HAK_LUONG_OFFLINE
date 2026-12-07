@@ -1,0 +1,60 @@
+name: QA P0 Desktop redirect (official 2.1.44 vs candidate)
+# Reproduces the 2.1.44 Setup failure on the official EXE and verifies the candidate on the same configuration.
+# Isolated GitHub-hosted Windows runner only. No publish, tag, signing or release write.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+    paths:
+      - '.github/workflows/qa-p0-desktop-redirect.yml'
+      - 'LuongHAK_Offline/build/**'
+      - 'LuongHAK_Offline/tests/e2e/p0-desktop-redirect.ps1'
+      - 'LuongHAK_Offline/tests/e2e/setup-transaction-journal.ps1'
+permissions:
+  contents: read
+jobs:
+  journal:
+    name: Setup journal helper (real PowerShell, junction fixtures)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/setup-transaction-journal.ps1
+  p0:
+    name: Official EXE reproduces, candidate EXE passes
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Download official 2.1.44 EXE and verify SHA-256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.1.44 --repo ${{ github.repository }} --pattern 'TinhLuongHAK-V10.4-Setup-2.1.44.exe' --dir official
+          $h = (Get-FileHash official/TinhLuongHAK-V10.4-Setup-2.1.44.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "official sha256 $h"
+          if ($h -ne '46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d') { throw 'Official EXE SHA-256 mismatch' }
+      - name: Build candidate EXE
+        shell: pwsh
+        working-directory: LuongHAK_Offline
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist
+          $exe = Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1
+          Copy-Item $exe.FullName ../candidate.exe
+          "candidate source ${{ github.sha }} sha256 $((Get-FileHash ../candidate.exe -Algorithm SHA256).Hash.ToLowerInvariant())" | Tee-Object -FilePath ../candidate-info.txt
+      - name: Scenario
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/p0-desktop-redirect.ps1 -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: p0-desktop-redirect-evidence
+          path: |
+            evidence
+            candidate-info.txt
