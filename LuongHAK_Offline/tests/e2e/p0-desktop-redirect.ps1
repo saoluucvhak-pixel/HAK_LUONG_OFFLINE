@@ -13,6 +13,7 @@ $stateRoot = Join-Path $env:LOCALAPPDATA 'HAK\LuongOffline'
 $shell = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
 $shell2 = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders'
 $origDesktop = (Get-ItemProperty $shell).Desktop
+$origDesktopExpanded = [Environment]::ExpandEnvironmentVariables($origDesktop)
 $realDesktop = [Environment]::GetFolderPath('DesktopDirectory')
 $oneDrive = Join-Path $env:USERPROFILE 'OneDriveFake'
 $oneDriveTarget = Join-Path $env:RUNNER_TEMP 'onedrive-backing'
@@ -27,7 +28,8 @@ function Redirect-On {
   if (-not (Test-Path $oneDriveTarget)) { [void][IO.Directory]::CreateDirectory((Join-Path $oneDriveTarget 'Desktop')) }
   if (-not (Test-Path $oneDrive)) { [void](New-Item -ItemType Junction -Path $oneDrive -Target $oneDriveTarget) }
   Use-Desktop $redirected
-  $d = [Environment]::GetFolderPath('DesktopDirectory')
+  # Known-folder paths are cached per process: ask a fresh process, as Setup will be.
+  $d = (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "[Environment]::GetFolderPath('DesktopDirectory')").Trim()
   if ($d -ne $redirected) { throw "Desktop redirect not effective: $d" }
 }
 function Redirect-Off { Use-Desktop $origDesktop }
@@ -82,7 +84,7 @@ try {
   # 4. Normal Desktop: update path creates the Desktop shortcut and keeps data.
   Redirect-Off
   $code = Run-Setup $Candidate 'cand-normal-desktop'
-  $normalLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Tính Lương HAK.lnk'
+  $normalLink = Join-Path $origDesktopExpanded 'Tính Lương HAK.lnk'
   Record 'P0-cand-normal-desktop-shortcut' ($code -eq 0 -and (Test-Path $normalLink) -and (Same $before (Snapshot))) "exit=$code desktopLink=$(Test-Path $normalLink)"
 
   # 5. Uninstall with Desktop redirected: must not delete through the junction; data stays.
