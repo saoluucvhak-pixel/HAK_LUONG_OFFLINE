@@ -24,7 +24,7 @@ test("Setup helper keeps the strict link check but treats Desktop links as optio
 
 test("NSIS skips Desktop shortcut creation and deletion through linked paths and logs it", () => {
   assert.match(nsh, /!macro HakDesktopLinkCheck/);
-  assert.match(nsh, /setup-shortcut-log\.txt/);
+  assert.match(nsh, /setup-shortcut-skip-nsis\.txt/);
   assert.match(nsh, /StrCpy \$newDesktopLink "\$PLUGINSDIR\\hak-desktop-shortcut-skipped\.lnk"/);
   assert.match(nsh, /!macro customUnInstall[\s\S]*HakDesktopLinkCheck "\$oldDesktopLink"[\s\S]*StrCpy \$oldDesktopLink/);
   assert.match(nsh, /exit 41/); // fail closed when the probe itself errors

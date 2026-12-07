@@ -25,7 +25,7 @@
   DetailPrint "Bỏ qua lối tắt Desktop không bắt buộc vì đường dẫn đi qua junction/symlink/OneDrive: ${LINKVAR}"
   CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
   ClearErrors
-  FileOpen $2 "$LOCALAPPDATA\HAK\LuongOffline\setup-shortcut-log.txt" a
+  FileOpen $2 "$LOCALAPPDATA\HAK\LuongOffline\setup-shortcut-skip-nsis.txt" a
   ${IfNot} ${Errors}
     FileSeek $2 0 END
     FileWriteUTF16LE $2 "Skipped optional Desktop shortcut (path traverses a junction or symlink; not read, created, changed or deleted): ${LINKVAR}$\r$\n"

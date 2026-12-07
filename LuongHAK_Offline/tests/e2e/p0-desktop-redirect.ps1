@@ -43,6 +43,7 @@ function Run-Setup([string]$exe,[string]$name) {
   $p = Start-Process $exe -ArgumentList '/S',"/D=$installDir" -PassThru -Wait
   Copy-Item (Join-Path $stateRoot 'setup-transaction-error.txt') (Join-Path $Evidence "$name-setup-transaction-error.txt") -ErrorAction SilentlyContinue
   Copy-Item (Join-Path $stateRoot 'setup-shortcut-log.txt') (Join-Path $Evidence "$name-setup-shortcut-log.txt") -ErrorAction SilentlyContinue
+  Copy-Item (Join-Path $stateRoot 'setup-shortcut-skip-nsis.txt') (Join-Path $Evidence "$name-setup-shortcut-skip-nsis.txt") -ErrorAction SilentlyContinue
   return $p.ExitCode
 }
 function Seed-Data {
@@ -72,7 +73,7 @@ try {
   # 2. Candidate: fresh install on redirected Desktop.
   $code = Run-Setup $Candidate 'cand-fresh'
   Record 'P0-cand-fresh-install' ($code -eq 0 -and ($null -ne (Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall'))) "exit=$code"
-  Record 'P0-cand-skip-logged' ((Get-Content (Join-Path $Evidence 'cand-fresh-setup-shortcut-log.txt') -Raw -Encoding Unicode -ErrorAction SilentlyContinue) -match 'Skipped optional Desktop shortcut') 'skip reason logged'
+  Record 'P0-cand-skip-logged' ((Get-Content (Join-Path $Evidence 'cand-fresh-setup-shortcut-log.txt') -Raw -ErrorAction SilentlyContinue) -match 'Skipped optional Desktop shortcut') 'skip reason logged'
   Record 'P0-cand-nothing-through-junction' (Linked-Desktop-Untouched -and -not (Get-ChildItem $oneDriveTarget -Recurse -Filter *.lnk | Where-Object { $_.Name -ne 'Tính Lương HAK.lnk' })) 'no shortcut read/created/changed through junction'
   Record 'P0-cand-startmenu-ok' (Test-Path (Start-Link)) 'Start Menu shortcut present'
   Record 'P0-cand-data-intact-fresh' (Same $before (Snapshot)) 'data tree unchanged'
@@ -91,7 +92,7 @@ try {
   Redirect-On
   $un = Get-ChildItem $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
   $p = Start-Process $un.FullName -ArgumentList '/S' -PassThru -Wait
-  Copy-Item (Join-Path $stateRoot 'setup-shortcut-log.txt') (Join-Path $Evidence 'cand-uninstall-setup-shortcut-log.txt') -ErrorAction SilentlyContinue
+  Copy-Item (Join-Path $stateRoot 'setup-shortcut-skip-nsis.txt') (Join-Path $Evidence 'cand-uninstall-setup-shortcut-skip-nsis.txt') -ErrorAction SilentlyContinue
   Record 'P0-cand-uninstall-redirected' ($p.ExitCode -eq 0 -and (Linked-Desktop-Untouched) -and (Same $before (Snapshot))) "exit=$($p.ExitCode); sentinel in junction kept; data kept"
 
   # 6. Reinstall after uninstall on redirected Desktop.
