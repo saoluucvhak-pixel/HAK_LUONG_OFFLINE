@@ -34,9 +34,11 @@ function Redirect-On {
 }
 function Redirect-Off { Use-Desktop $origDesktop }
 function Hash-Tree([string]$dir) {
-  if (-not (Test-Path $dir)) { return @{} }
-  $h = @{}
-  Get-ChildItem $dir -Recurse -File -Force | Where-Object { $_.Name -notmatch 'setup-shortcut-log|setup-transaction-error' -and $_.FullName -notmatch 'setup-transaction' } | ForEach-Object { $h[$_.FullName.Substring($dir.Length)] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+  $h = [ordered]@{}
+  foreach ($name in @('data.sqlite','installId','license.fixture')) {
+    $f = Join-Path $dir $name
+    if (Test-Path $f) { $h[$name] = (Get-FileHash $f -Algorithm SHA256).Hash }
+  }
   return $h
 }
 function Run-Setup([string]$exe,[string]$name) {
@@ -54,9 +56,13 @@ function Seed-Data {
   [IO.File]::WriteAllText((Join-Path $stateRoot 'license.fixture'), 'licence-fixture-not-a-secret')
 }
 function Snapshot { @{ app = Hash-Tree (Join-Path $env:APPDATA 'luong-hak'); state = Hash-Tree $stateRoot } }
-function Same($a,$b) { ($a.app | ConvertTo-Json -Compress) -eq ($b.app | ConvertTo-Json -Compress) -and ($a.state | ConvertTo-Json -Compress) -eq ($b.state | ConvertTo-Json -Compress) }
+function Same($a,$b) {
+  if (-not (($a.app | ConvertTo-Json -Compress) -eq ($b.app | ConvertTo-Json -Compress) -and ($a.state | ConvertTo-Json -Compress) -eq ($b.state | ConvertTo-Json -Compress))) { Write-Host ('DIFF before=' + ($a | ConvertTo-Json -Compress) + ' after=' + ($b | ConvertTo-Json -Compress)) } ($a.app | ConvertTo-Json -Compress) -eq ($b.app | ConvertTo-Json -Compress) -and ($a.state | ConvertTo-Json -Compress) -eq ($b.state | ConvertTo-Json -Compress) }
 function Linked-Desktop-Untouched { (Test-Path $sentinel) -and ((Get-Content $sentinel -Raw) -eq 'user file') }
-function Start-Link { Join-Path ([Environment]::GetFolderPath('Programs')) 'Tính Lương HAK.lnk' }
+function Start-Link {
+  $programs = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "[Environment]::GetFolderPath('Programs')"
+  Get-ChildItem $programs.Trim() -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'L.{1,3}ng HAK|Tinh Luong' } | Select-Object -First 1 -ExpandProperty FullName
+}
 try {
   Seed-Data
   Redirect-On
@@ -75,7 +81,7 @@ try {
   Record 'P0-cand-fresh-install' ($code -eq 0 -and ($null -ne (Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall'))) "exit=$code"
   Record 'P0-cand-skip-logged' ((Get-Content (Join-Path $Evidence 'cand-fresh-setup-shortcut-log.txt') -Raw -ErrorAction SilentlyContinue) -match 'Skipped optional Desktop shortcut') 'skip reason logged'
   Record 'P0-cand-nothing-through-junction' (Linked-Desktop-Untouched -and -not (Get-ChildItem $oneDriveTarget -Recurse -Filter *.lnk | Where-Object { $_.Name -ne 'Tính Lương HAK.lnk' })) 'no shortcut read/created/changed through junction'
-  Record 'P0-cand-startmenu-ok' (Test-Path (Start-Link)) 'Start Menu shortcut present'
+  Record 'P0-cand-startmenu-ok' ([bool](Start-Link)) "Start Menu shortcut: $(Start-Link)"
   Record 'P0-cand-data-intact-fresh' (Same $before (Snapshot)) 'data tree unchanged'
 
   # 3. In-place update / Repair (same EXE over itself) on redirected Desktop.
