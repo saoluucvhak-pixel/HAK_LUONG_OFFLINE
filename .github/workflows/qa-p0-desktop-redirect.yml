@@ -9,6 +9,7 @@ on:
       - '.github/workflows/qa-p0-desktop-redirect.yml'
       - 'LuongHAK_Offline/build/**'
       - 'LuongHAK_Offline/tests/e2e/p0-desktop-redirect.ps1'
+      - 'LuongHAK_Offline/tests/e2e/p0-update-interrupt.ps1'
       - 'LuongHAK_Offline/tests/e2e/setup-transaction-journal.ps1'
 permissions:
   contents: read
@@ -51,10 +52,14 @@ jobs:
       - name: Scenario
         shell: pwsh
         run: ./LuongHAK_Offline/tests/e2e/p0-desktop-redirect.ps1 -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence"
+      - name: Update in place and interrupted Setup (synthetic data, QA scope)
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/p0-update-interrupt.ps1 -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence-update"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: p0-desktop-redirect-evidence
           path: |
             evidence
+            evidence-update
             candidate-info.txt
