@@ -46,7 +46,13 @@ function Seed-Data {
   [IO.File]::WriteAllText((Join-Path $stateRoot 'license.fixture'), 'licence-fixture-not-a-secret')
 }
 function App-Exe { Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall' | Select-Object -First 1 }
-function App-Hash { $e = App-Exe; if ($e) { (Get-FileHash $e.FullName -Algorithm SHA256).Hash } else { '' } }
+# Payload identity = SHA-256 of the installed uninstaller (the Electron app exe is byte-identical across builds,
+# so hashing it cannot tell official from candidate). The uninstaller differs: the candidate adds customUnInstall.
+function App-Hash {
+  $u = Get-ChildItem $installDir -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+  $e = App-Exe
+  if ($u -and $e) { (Get-FileHash $u.FullName -Algorithm SHA256).Hash } else { '' }
+}
 function Start-Link {
   $programs = (& $ps5 -NoProfile -Command "[Environment]::GetFolderPath('Programs')").Trim()
   Get-ChildItem $programs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'L.{1,3}ng HAK|Tinh Luong' } | Select-Object -First 1 -ExpandProperty FullName
