@@ -3,7 +3,11 @@
 # Isolated GitHub-hosted Windows runner only. Data files are stand-ins, NOT production SQLite/licence.
 param([Parameter(Mandatory)][string]$Official,[Parameter(Mandatory)][string]$Candidate,[Parameter(Mandatory)][string]$Evidence)
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT') { throw 'Isolated GitHub-hosted Windows runner required' }
+$hostedRunner = ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted')
+# A dedicated QA VM is accepted only with an explicit operator marker (never a payroll machine): see docs/QA_WINDOWS_PACKAGE_2144.md.
+$qaVm = ($env:HAK_QA_ISOLATED_VM -eq '1' -and (Test-Path 'C:\HAK_QA_ISOLATED_VM.marker'))
+if ($env:OS -ne 'Windows_NT' -or -not ($hostedRunner -or $qaVm)) { throw 'Isolated GitHub-hosted runner or marked QA VM required' }
+if (-not $env:RUNNER_TEMP) { $env:RUNNER_TEMP = $env:TEMP }
 [void][IO.Directory]::CreateDirectory($Evidence)
 $results = [Collections.Generic.List[object]]::new()
 function Record([string]$id,[bool]$ok,[string]$detail) {

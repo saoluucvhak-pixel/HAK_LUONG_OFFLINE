@@ -48,7 +48,12 @@ jobs:
           npm run dist
           $exe = Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1
           Copy-Item $exe.FullName ../candidate.exe
-          "candidate source ${{ github.sha }} sha256 $((Get-FileHash ../candidate.exe -Algorithm SHA256).Hash.ToLowerInvariant())" | Tee-Object -FilePath ../candidate-info.txt
+          $h = (Get-FileHash ../candidate.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "candidate source ${{ github.sha }} sha256 $h" | Tee-Object -FilePath ../candidate-info.txt
+          [ordered]@{ sourceSha='${{ github.sha }}'; runId='${{ github.run_id }}'; runNumber='${{ github.run_number }}'; runAttempt='${{ github.run_attempt }}'
+            candidateExeFile='candidate.exe'; candidateExeSha256=$h
+            officialExeFile='TinhLuongHAK-V10.4-Setup-2.1.44.exe'; officialExeSha256='46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d'
+            os=(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + (Get-CimInstance Win32_OperatingSystem).Version } | ConvertTo-Json | Set-Content ../candidate-manifest.json
       - name: Scenario
         shell: pwsh
         run: ./LuongHAK_Offline/tests/e2e/p0-desktop-redirect.ps1 -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence"
@@ -63,3 +68,9 @@ jobs:
             evidence
             evidence-update
             candidate-info.txt
+            candidate-manifest.json
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: candidate-exe
+          path: candidate.exe
