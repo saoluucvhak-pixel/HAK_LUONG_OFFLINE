@@ -63,7 +63,7 @@ jobs:
           $marker = 'C:\HAK_QA_ISOLATED_VM.marker'; Set-Content $marker 'dry-run'
           $fake = Join-Path $env:RUNNER_TEMP 'fake.exe'; Set-Content $fake 'not the public exe'
           $msg = $null
-          try { & 'LuongHAK_Offline/tests/e2e/qa-vm/run-official-tc68-tc47.ps1' -Official $fake -Repo . -ProfileData . -ProfileLic . -Out "$env:RUNNER_TEMP\o" -Password x } catch { $msg = $_.Exception.Message; $msg }
+          try { & 'LuongHAK_Offline/tests/e2e/qa-vm/run-official-tc68-tc47.ps1' -Official $fake -Repo . -ProfileData . -ProfileLic . -Out "$env:RUNNER_TEMP\o" -Password dryrunpw } catch { $msg = $_.Exception.Message; $msg }
           Remove-Item $marker -Force
           if (-not $msg) { throw 'must refuse EXE with different SHA-256' }
           if ($msg -notlike '*SHA-256 EXE công khai không khớp*') { throw "refused for the wrong reason: $msg" }
