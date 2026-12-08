@@ -235,6 +235,28 @@ function Confirm-Link([string]$file, [string]$mode) {
   return $full
 }
 
+# Optional (Desktop) shortcuts are best-effort: a redirected/linked Desktop path is skipped,
+# never read, created, changed or deleted, and the reason is logged. The safety check itself is unchanged.
+function Write-ShortcutLog([string]$message) {
+  try {
+    [void][IO.Directory]::CreateDirectory($StateRoot)
+    $logFile = Join-Path $StateRoot 'setup-shortcut-log.txt'
+    if ([IO.File]::Exists($logFile) -and ([IO.File]::GetAttributes($logFile) -band [IO.FileAttributes]::ReparsePoint)) { return }
+    [IO.File]::AppendAllText($logFile, ('{0:o} {1}{2}' -f [DateTime]::UtcNow, $message, "`r`n"), $utf8)
+  } catch { }
+  [Console]::Error.WriteLine($message)
+}
+
+function Confirm-OptionalLink([string]$file, [string]$mode) {
+  try { return Confirm-Link $file $mode }
+  catch {
+    # Only the linked-path condition is skippable; any other rejection (e.g. a tampered location) still fails closed.
+    if ($_.Exception.Message -ne 'Setup shortcut may not traverse a junction or symlink') { throw }
+    Write-ShortcutLog ('Skipped optional Desktop shortcut "{0}": {1}' -f $file, $_.Exception.Message)
+    return $null
+  }
+}
+
 function Confirm-FileSnapshot($snapshot) {
   if ($null -eq $snapshot) { return }
   if ($snapshot -isnot [string] -or $snapshot.Length -gt 1398104 -or
@@ -257,7 +279,8 @@ function Confirm-RecoveryMetadata($state) {
     if ($link -isnot [pscustomobject] -or $link.path -isnot [string] -or -not $link.PSObject.Properties['snapshot']) {
       throw 'Invalid Setup shortcut snapshot'
     }
-    [void](Confirm-Link $link.path $state.installMode)
+    if ($link.PSObject.Properties['optional'] -and $link.optional -eq $true) { [void](Confirm-OptionalLink $link.path $state.installMode) }
+    else { [void](Confirm-Link $link.path $state.installMode) }
     Confirm-FileSnapshot $link.snapshot
   }
   if (-not $state.PSObject.Properties['pending']) { throw 'Missing Setup activation snapshot' }
@@ -341,7 +364,11 @@ function Rollback($state) {
     Restore-Registry $base $InstallKey $state.installMeta
     Restore-Registry $base $UninstallKey $state.uninstallMeta
   } finally { $base.Dispose() }
-  foreach ($link in $state.links) { Restore-FileSnapshot (Confirm-Link $link.path $state.installMode) $link.snapshot }
+  foreach ($link in $state.links) {
+    if ($link.PSObject.Properties['optional'] -and $link.optional -eq $true) { $safeLink = Confirm-OptionalLink $link.path $state.installMode }
+    else { $safeLink = Confirm-Link $link.path $state.installMode }
+    if ($safeLink) { Restore-FileSnapshot $safeLink $link.snapshot }
+  }
   Restore-FileSnapshot $pending $state.pending
   Remove-Stage $state.stage
   [IO.File]::Delete($journal)
@@ -395,9 +422,13 @@ try {
       $state.uninstallMeta = Registry-Snapshot $base $UninstallKey
     } finally { $base.Dispose() }
     $state.links = @(
-      @($OldStart, $NewStart, $OldDesktop, $NewDesktop) | Where-Object { $_ -and $_ -ne '-' } | Sort-Object -Unique | ForEach-Object {
+      @($OldStart, $NewStart) | Where-Object { $_ -and $_ -ne '-' } | Sort-Object -Unique | ForEach-Object {
         $link = Confirm-Link $_ $state.installMode
         @{ path = $link; snapshot = Read-FileSnapshot $link }
+      }
+      @($OldDesktop, $NewDesktop) | Where-Object { $_ -and $_ -ne '-' } | Sort-Object -Unique | ForEach-Object {
+        $link = Confirm-OptionalLink $_ $state.installMode
+        if ($link) { @{ path = $link; snapshot = Read-FileSnapshot $link; optional = $true } }
       }
     )
     $state.pending = Read-FileSnapshot $pending

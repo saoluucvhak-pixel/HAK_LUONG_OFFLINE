@@ -658,18 +658,46 @@
     "productionExe885Run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47608855892",
     "productionExe885ArtifactId": "15971505962",
     "productionTc47Status": "FAIL",
-    "productionExe885WindowsSuite": { "pass": 79, "fail": 0, "blocked": 2, "blockedReason": "32 assertions Recovery HAKA4 before/after upgrade" },
+    "productionExe885WindowsSuite": {
+      "pass": 79,
+      "fail": 0,
+      "blocked": 2,
+      "blockedReason": "32 assertions Recovery HAKA4 before/after upgrade"
+    },
     "candidateCommit": "44476ae236579ea17725c730159c3f273fc7dae4",
     "candidateCiRun": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47633380150",
     "candidateArtifactId": "15981508412",
     "candidateExeSha256": "22c8860d1115eea870c76b1fb033d3968502be073622805be354944cdae98829",
-    "candidateExe898WindowsSuite": { "pass": 79, "fail": 0, "blocked": 0 },
-    "candidateExe898Recovery32Suite": { "pass": 40, "fail": 0, "blocked": 0 },
+    "candidateExe898WindowsSuite": {
+      "pass": 79,
+      "fail": 0,
+      "blocked": 0
+    },
+    "candidateExe898Recovery32Suite": {
+      "pass": 40,
+      "fail": 0,
+      "blocked": 0
+    },
     "localSuitePass": "1801/1801",
     "kcsVerdict": "KCS_PASS",
     "pendingOwnerActions": [
       "O07: Approve and merge PR #241 into main",
       "O08: Trigger manual release publish on main"
     ]
+  },
+  "qaPackage2144": {
+    "artifact": "HAK_LUONG_WINDOWS_QA.zip",
+    "workflow": ".github/workflows/qa-windows-package.yml",
+    "source": "LuongHAK_Offline/qa-package",
+    "pins": {
+      "officialExeSha256": "46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d",
+      "harnessCommit": "302d78cf00a5351262e8f7b4ec18bbc8b510435b"
+    },
+    "gapDoc": "docs/QA_GAP_BY_CRITERION_2144.md",
+    "criteria": {
+      "total": 205,
+      "changed": false
+    },
+    "note": "Không chứa khóa/mã/giấy phép/dữ liệu thật; PASS production vẫn BLOCKED_ENV tới khi chạy trên EXE công khai"
   }
 }

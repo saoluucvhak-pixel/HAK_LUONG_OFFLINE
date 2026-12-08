@@ -11,6 +11,28 @@
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 
+; Kiểm tra đường dẫn lối tắt Desktop: mọi thư mục cha là junction/symlink/reparse point thì KHÔNG đọc, tạo, đổi tên hoặc xóa lối tắt.
+; Cùng thuật toán với Confirm-Link trong setup-transaction.ps1. Lỗi khi kiểm tra = coi như không an toàn (fail closed).
+; Kết quả: $0 = 0 (an toàn) hoặc khác 0 (bỏ qua). Dùng biến môi trường để không phải thoát ký tự trong đường dẫn.
+!macro HakDesktopLinkCheck LINKVAR
+  System::Call 'kernel32::SetEnvironmentVariableW(w "HAK_LNK_CHECK", w "${LINKVAR}")'
+  nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "try { $$p=[IO.Path]::GetFullPath($$env:HAK_LNK_CHECK); for ($$c=$$p; $$c; $$c=[IO.Path]::GetDirectoryName($$c)) { try { $$a=[IO.File]::GetAttributes($$c) } catch { continue }; if ($$a -band 1024) { exit 40 } }; exit 0 } catch { exit 41 }"`
+  Pop $0
+  Pop $1
+!macroend
+
+!macro HakLogShortcutSkip LINKVAR
+  DetailPrint "Bỏ qua lối tắt Desktop không bắt buộc vì đường dẫn đi qua junction/symlink/OneDrive: ${LINKVAR}"
+  CreateDirectory "$LOCALAPPDATA\HAK\LuongOffline"
+  ClearErrors
+  FileOpen $2 "$LOCALAPPDATA\HAK\LuongOffline\setup-shortcut-skip-nsis.txt" a
+  ${IfNot} ${Errors}
+    FileSeek $2 0 END
+    FileWriteUTF16LE $2 "Skipped optional Desktop shortcut (path traverses a junction or symlink; not read, created, changed or deleted): ${LINKVAR}$\r$\n"
+    FileClose $2
+  ${EndIf}
+!macroend
+
 ; Các biến chỉ khai báo ở lượt dựng Setup: lượt dựng trình gỡ cài (BUILD_UNINSTALLER) không dùng chúng, mà electron-builder coi cảnh báo 6001 (biến không dùng) là lỗi.
 !ifndef BUILD_UNINSTALLER
   Var HakRadioNew
@@ -22,6 +44,7 @@
   Var HakTxnTarget
   Var HakTxnEnroll
   Var HakOldInstallDir
+  Var HakDesktopSkip
 
   Function HakReleaseSetupLock
     ${If} $HakSetupHandle != ""
@@ -116,9 +139,30 @@
     ${If} $0 != "closed"
       !insertmacro HakFailPayload
     ${EndIf}
+    ; Lối tắt Desktop là không bắt buộc: nếu đường dẫn không an toàn (ví dụ Desktop chuyển hướng vào OneDrive),
+    ; bỏ qua nó, ghi log và vẫn cài/cập nhật. Lối tắt Start Menu giữ nguyên kiểm tra nghiêm ngặt.
+    StrCpy $HakDesktopSkip "0"
+    !insertmacro HakDesktopLinkCheck "$newDesktopLink"
+    ${If} $0 != 0
+      StrCpy $HakDesktopSkip "1"
+      !insertmacro HakLogShortcutSkip "$newDesktopLink"
+    ${EndIf}
+    ${If} $HakDesktopSkip == "0"
+    ${AndIf} "$oldDesktopLink" != "$newDesktopLink"
+      !insertmacro HakDesktopLinkCheck "$oldDesktopLink"
+      ${If} $0 != 0
+        StrCpy $HakDesktopSkip "1"
+        !insertmacro HakLogShortcutSkip "$oldDesktopLink"
+      ${EndIf}
+    ${EndIf}
     !insertmacro HakRunTransaction Activate
     ${If} $0 != 0
       !insertmacro HakFailPayload
+    ${EndIf}
+    ${If} $HakDesktopSkip == "1"
+      ; electron-builder sẽ tạo/đổi tên lối tắt tại các biến này; trỏ vào tệp tạm vô hại trong $PLUGINSDIR.
+      StrCpy $newDesktopLink "$PLUGINSDIR\hak-desktop-shortcut-skipped.lnk"
+      StrCpy $oldDesktopLink "$PLUGINSDIR\hak-desktop-shortcut-skipped.lnk"
     ${EndIf}
     SetOutPath "$INSTDIR"
   !macroend
@@ -361,4 +405,13 @@
     ${EndIf}
   ${endIf}
   Call HakReleaseSetupLock
+!macroend
+
+; Gỡ cài đặt: không xóa lối tắt Desktop qua đường dẫn bị chặn (junction/symlink/OneDrive). Chạy sau setLinkVars, trước bước xóa lối tắt của electron-builder.
+!macro customUnInstall
+  !insertmacro HakDesktopLinkCheck "$oldDesktopLink"
+  ${If} $0 != 0
+    !insertmacro HakLogShortcutSkip "$oldDesktopLink"
+    StrCpy $oldDesktopLink "$TEMP\hak-desktop-shortcut-skipped.lnk"
+  ${EndIf}
 !macroend

@@ -1,0 +1,91 @@
+name: QA packaged EXE - TC-47/LU-D07 (QA key, never released)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/e2e/tc68-ui.cjs', 'LuongHAK_Offline/tests/e2e/tc47-profile.cjs', 'LuongHAK_Offline/tests/e2e/qa-vm/make-qa-profile.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
+permissions:
+  contents: read
+jobs:
+  packaged:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: LuongHAK_Offline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save playwright@1.64.1
+      - name: Build QA EXE (test issuer; not uploaded, not released)
+        shell: pwsh
+        run: |
+          node scripts/license-policy.cjs --qa --key-out "$env:RUNNER_TEMP/qa-issuer.pem"
+          if ($LASTEXITCODE -ne 0) { throw 'qa policy' }
+          npm run dist -- --output-dir=dist-qa
+          if ($LASTEXITCODE -ne 0) { throw 'qa build' }
+          $exe = (Get-ChildItem dist-qa -Recurse -Filter 'Tinh Luong HAK.exe' | Select-Object -First 1).FullName
+          "QA_EXE=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "QA exe sha256: " + (Get-FileHash $exe -Algorithm SHA256).Hash
+          git rev-parse HEAD
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: LU-D07/TC-54 expired license + password reset on packaged EXE
+        shell: pwsh
+        run: node tests/e2e/license-reset-expired.cjs --exe "$env:QA_EXE"
+        env:
+          HAK_QA_ISSUER_PEM: ${{ runner.temp }}\qa-issuer.pem
+      - name: TC-47 mid-session expiry read/write block on packaged EXE
+        shell: pwsh
+        run: node tests/e2e/audit-mid-session-read-check.cjs
+        env:
+          HAK_PACKAGED_EXE: ${{ env.QA_EXE }}
+          HAK_QA_ISSUER_PEM: ${{ runner.temp }}\qa-issuer.pem
+      - name: TC-68 full restore, real SIGKILL, real SQLite, code from the packaged app.asar
+        shell: pwsh
+        run: |
+          $exe = $env:QA_EXE
+          $asar = Join-Path (Split-Path $exe) 'resources\app.asar'
+          if (-not (Test-Path -LiteralPath $asar)) { throw "app.asar not found: $asar" }
+          "asar sha256: " + (Get-FileHash $asar -Algorithm SHA256).Hash
+          $env:HAK_APP_ROOT = $asar
+          $env:HAK_NODE_EXE = $exe
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & $exe tests/e2e/tc68-full-restore-kill.cjs 2>&1 | Tee-Object -FilePath tc68-packaged-results.txt
+          if ($LASTEXITCODE -ne 0) { throw "TC-68 packaged failed" }
+      - name: TC-68 through the packaged app (IPC), real kill between phases, real SQLite and documents
+        shell: pwsh
+        run: |
+          $env:HAK_PACKAGED_EXE = $env:QA_EXE
+          node tests/e2e/tc68-ui.cjs 2>&1 | Tee-Object -FilePath tc68-ui-results.txt
+          if ($LASTEXITCODE -ne 0) { throw 'TC-68 UI failed' }
+        env:
+          HAK_QA_ISSUER_PEM: ${{ runner.temp }}\qa-issuer.pem
+      - name: DRY RUN of the activated-profile path (tc47-profile.cjs) with a short QA licence - same script the official-EXE VM run uses
+        shell: pwsh
+        run: |
+          $env:TC47_QA_CO = '{"TenCty":"Cong ty thu HAK","MaCty":"HAKQN","MST":"4000123456"}'
+          $env:TC47_USER = 'admin'; $env:TC47_PASS = 'MatKhauTC47-2026'
+          $prof = Join-Path $env:RUNNER_TEMP 'qa-profile'
+          node tests/e2e/qa-vm/make-qa-profile.cjs $env:QA_EXE "$env:RUNNER_TEMP\qa-issuer.pem" 150 $prof | Tee-Object -Variable o
+          $d = ($o | Where-Object { $_ -like 'DATA=*' }).Substring(5); $l = ($o | Where-Object { $_ -like 'LIC=*' }).Substring(4)
+          $env:HAK_PACKAGED_EXE = $env:QA_EXE; $env:HAK_PROFILE_DATA = $d; $env:HAK_PROFILE_LIC = $l
+          $env:HAK_QA_ISSUER_PEM = "$env:RUNNER_TEMP\qa-issuer.pem"; $env:TC47_MAX_WAIT_MIN = '10'
+          $env:TC47_RESULTS = "$PWD\tc47-profile-results.json"
+          node tests/e2e/tc47-profile.cjs 2>&1 | Tee-Object -FilePath tc47-profile-log.txt
+          if ($LASTEXITCODE -ne 0) { throw 'tc47-profile dry run failed' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-packaged-tc68-results
+          path: |
+            LuongHAK_Offline/tc68-packaged-results.txt
+            LuongHAK_Offline/tc68-ui-results.txt
+            LuongHAK_Offline/tc47-profile-log.txt
+            LuongHAK_Offline/tc47-profile-results.json
+          if-no-files-found: ignore

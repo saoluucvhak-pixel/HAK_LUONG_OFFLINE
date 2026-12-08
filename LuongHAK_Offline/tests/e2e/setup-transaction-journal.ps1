@@ -82,6 +82,13 @@ function Assert-Old([string]$phase) {
   Check (-not (Test-Path -LiteralPath $journal)) "$phase left an unfinished journal"
 }
 
+function Assert-OldProgram([string]$phase) {
+  Check ((Read-Text (Join-Path $target 'resources/app.asar')) -eq 'old asar') "$phase changed previous ASAR"
+  Check ((Read-Text $pending) -eq 'new') "$phase changed pending activation"
+  Check ((Get-ItemProperty "HKCU:\$uninstallKey" DisplayVersion).DisplayVersion -eq '2.1.38') "$phase changed prior registry"
+  Check (-not (Test-Path -LiteralPath $journal)) "$phase left an unfinished journal"
+}
+
 try {
   [void][IO.Directory]::CreateDirectory($root)
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../build/setup-transaction.ps1') -Destination $helper
@@ -137,7 +144,6 @@ try {
   [void](New-Item -ItemType Junction -Path $junction -Target $separateDir)
   $invalidMetadata = @(
     { param($j) $j.links[0].path = Join-Path $root 'outside.lnk' },
-    { param($j) $j.links[0].path = Join-Path $junction 'fixture.lnk' },
     { param($j) $j.links[0].snapshot = 'not base64' },
     { param($j) $j.pending = 'not base64' },
     { param($j) $j.installMeta.values[0].kind = 'Unknown' },
@@ -158,9 +164,49 @@ try {
     Check ((Read-Text $separateLink) -eq 'unrelated shortcut fixture') 'Invalid activating journal changed an unrelated shortcut'
     Check ((Get-ItemProperty "HKCU:\$uninstallKey" DisplayVersion).DisplayVersion -eq '2.1.43') 'Invalid activating journal changed registry metadata'
   }
+  # A Desktop shortcut that now traverses a junction is optional: recovery skips it (never reads, writes or
+  # deletes through the junction), logs the reason and still restores the program tree, registry and pending state.
+  $linkedMetadata = ConvertFrom-Json -InputObject $validCutover
+  $linkedMetadata.links[0].path = Join-Path $junction 'fixture.lnk'
+  Put-Text $journal (ConvertTo-Json -InputObject $linkedMetadata -Depth 12 -Compress)
+  Run-Transaction Recover
+  Check ((Read-Text $separateLink) -eq 'unrelated shortcut fixture') 'Recovery touched a shortcut through a junction'
+  Check ((Read-Text (Join-Path $stateRoot 'setup-shortcut-log.txt')) -match 'Skipped optional Desktop shortcut') 'Recovery did not log the skipped Desktop shortcut'
+  Assert-OldProgram 'junction-skipping recovery'
+  Check ((Read-Text $link) -eq 'new shortcut') 'Junction-skipping recovery changed the unrelated direct shortcut'
+  Remove-Item -LiteralPath (Join-Path $stateRoot 'setup-shortcut-log.txt') -Force
+  Put-Text $link 'old shortcut'
+  Set-ItemProperty -Path "HKCU:\$uninstallKey" -Name DisplayVersion -Value '2.1.38'
+  Run-Transaction Prepare
+  Seed-Stage
+  Put-Text (Join-Path $stage 'hak-payload.json') $fixtureManifest
+  Run-Transaction Activate
   Put-Text $journal $validCutover
   Run-Transaction Recover
   Assert-Old 'activating recovery'
+
+  # P0 (2.1.44 on OneDrive-redirected Desktop): Activate must not fail because the Desktop path is linked.
+  # The linked Desktop shortcut is skipped and logged; the program tree is still replaced and nothing is
+  # read, created, changed or deleted through the junction. A valid Start Menu shortcut stays journaled.
+  $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) "hak-journal-fixture-$id.lnk"
+  Put-Text $startLink 'old start menu shortcut'
+  $junctionLink = Join-Path $junction 'fixture.lnk'
+  Run-Transaction Prepare
+  Seed-Stage
+  Put-Text (Join-Path $stage 'hak-payload.json') $fixtureManifest
+  & $ps -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $helper -Action Activate -StateRoot $stateRoot -Target $target -Stage $stage -InstallMode CurrentUser -Enrollment update -InstallKey $installKey -UninstallKey $uninstallKey -Executable $exe -Uninstaller $uninstall -ExpectedVersion 2.1.43 -OldStart $startLink -NewStart $startLink -OldDesktop $junctionLink -NewDesktop $junctionLink
+  Check ($LASTEXITCODE -eq 0) "Activate with a linked Desktop path exit $LASTEXITCODE; expected 0"
+  Check ((Read-Text (Join-Path $target 'resources/app.asar')) -eq 'new asar') 'Linked Desktop path blocked the program cutover'
+  Check ((Read-Text $separateLink) -eq 'unrelated shortcut fixture') 'Activate touched a shortcut through a junction'
+  $linkedJournal = ConvertFrom-Json -InputObject (Read-Text $journal)
+  Check (@($linkedJournal.links).Count -eq 1 -and $linkedJournal.links[0].path -eq $startLink) 'Journal must keep only the valid Start Menu shortcut'
+  Check ((Read-Text (Join-Path $stateRoot 'setup-shortcut-log.txt')) -match [regex]::Escape($junctionLink)) 'Skipped Desktop shortcut was not logged'
+  Run-Transaction Recover
+  Check ((Read-Text $startLink) -eq 'old start menu shortcut') 'Recovery did not restore the valid Start Menu shortcut'
+  Check ((Read-Text $separateLink) -eq 'unrelated shortcut fixture') 'Recovery touched a shortcut through a junction'
+  Remove-Item -LiteralPath $startLink -Force
+  Remove-Item -LiteralPath (Join-Path $stateRoot 'setup-shortcut-log.txt') -Force
+  Assert-Old 'linked Desktop path recovery'
 
   Run-Transaction Prepare
   Seed-Stage

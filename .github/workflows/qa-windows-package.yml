@@ -1,0 +1,98 @@
+name: HAK_LUONG_WINDOWS_QA package - build and clean-room run
+# Builds the owner-run Windows QA package (no keys, no licence material, synthetic data only) and runs it on a clean GitHub-hosted
+# Windows runner exactly as the owner would (START_QA path, Windows PowerShell 5.1). Not a release; nothing is published.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+    paths:
+      - '.github/workflows/qa-windows-package.yml'
+      - 'LuongHAK_Offline/qa-package/**'
+      - 'LuongHAK_Offline/tests/e2e/tc68-ui.cjs'
+      - 'LuongHAK_Offline/tests/e2e/tc47-profile.cjs'
+      - 'LuongHAK_Offline/tests/e2e/qa-vm/production-upgrade-local-channel.patch'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Fetch pinned harness commit
+        run: git fetch --no-tags origin 302d78cf00a5351262e8f7b4ec18bbc8b510435b || git cat-file -t 302d78cf00a5351262e8f7b4ec18bbc8b510435b
+      - name: Build package
+        run: |
+          node LuongHAK_Offline/qa-package/build.cjs "$RUNNER_TEMP/qa-out"
+          cat "$RUNNER_TEMP/qa-out/HAK_LUONG_WINDOWS_QA.zip.sha256"
+          mkdir -p upload && cp "$RUNNER_TEMP/qa-out/HAK_LUONG_WINDOWS_QA.zip" "$RUNNER_TEMP/qa-out/HAK_LUONG_WINDOWS_QA.zip.sha256" upload/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HAK_LUONG_WINDOWS_QA
+          path: upload/*
+          retention-days: 14
+  cleanroom:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      HAK_QA_DRYRUN: '1'
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: HAK_LUONG_WINDOWS_QA
+          path: dl
+      - name: Verify package zip SHA and extract (as the owner would)
+        shell: powershell
+        run: |
+          $want = (Get-Content dl\HAK_LUONG_WINDOWS_QA.zip.sha256).Split(' ')[0]
+          $got = (Get-FileHash dl\HAK_LUONG_WINDOWS_QA.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($got -ne $want) { throw "zip SHA mismatch $got" }
+          Expand-Archive dl\HAK_LUONG_WINDOWS_QA.zip -DestinationPath C:\HAK_QA_PACKAGE
+          "zip sha256 $got"
+      - name: VERIFY_INSTALLER (manifest + official installers SHA)
+        shell: powershell
+        run: |
+          & C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\VERIFY_INSTALLER.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'verify failed' }
+      - name: Tampered manifest must fail
+        shell: powershell
+        run: |
+          $f = 'C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\README_QA_VI.md'; $bak = Get-Content $f -Raw
+          Add-Content $f 'x'
+          $out = (& C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\VERIFY_INSTALLER.ps1 -NoDownload *>&1 | Out-String); $code = $LASTEXITCODE
+          Set-Content $f $bak -NoNewline
+          if ($code -eq 0 -or -not ($out -match 'khong khop')) { throw "tampering not detected: $code" }
+          $global:LASTEXITCODE = 0
+      - name: RUN_QA Auto (smoke + group A/B) - no licence
+        shell: powershell
+        run: |
+          cd C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA
+          & .\RUN_QA.ps1 -Phase Auto
+          if ($LASTEXITCODE -ne 0) { throw "RUN_QA exit $LASTEXITCODE" }
+      - name: Evidence must be filtered and clean
+        shell: powershell
+        run: |
+          $e = 'C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\evidence'
+          Get-ChildItem $e -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+          if (-not (Test-Path "$e\HAK_QA_EVIDENCE.zip")) { throw 'no evidence zip' }
+          Get-Content "$e\EVIDENCE_SUMMARY.md"
+          Get-ChildItem "$e\filtered" | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern 'FAIL ' | Select-Object -First 5 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-windows-package-cleanroom-evidence
+          path: C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\evidence\HAK_QA_EVIDENCE.zip
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-windows-package-cleanroom-rawlogs-synthetic
+          path: C:\hak-qa\out\**\*.log
+          if-no-files-found: ignore

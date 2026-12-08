@@ -1,0 +1,110 @@
+{
+ "schema": 1,
+ "officialExe": {
+  "name": "TinhLuongHAK-V10.4-Setup-2.1.44.exe",
+  "sha256": "46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d"
+ },
+ "installers": {
+  "2.1.41": "da72d0f6279ccc282ac4877de08ea3d83b949feda62ec341a7dcc7e240a11918",
+  "2.1.38": "7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c"
+ },
+ "testCompany": {
+  "TenCty": "Cong ty thu HAK",
+  "MaCty": "HAKQN",
+  "MST": "4000123456",
+  "note": "gia lap, khong phai doanh nghiep that"
+ },
+ "phases": [
+  {
+   "id": "smoke",
+   "needsLicense": false,
+   "expect": "PASS tat ca: cai, mo lan dau hien man hinh kich hoat, go cai dat giu thu muc du lieu"
+  },
+  {
+   "id": "group-AB-preflight-chain",
+   "needsLicense": false,
+   "expect": "ALL PASS do harness bao. Tham chieu: run 47957576898 = 38 PASS; clean-room goi QA run 48027906946 = 37 PASS (chenh 1 kiem tra CHUA giai thich; tieu chi hop le la ALL PASS, 0 FAIL)"
+  },
+  {
+   "id": "tc68-ui-official",
+   "needsLicense": true,
+   "expectedChecks": [
+    "Nguồn: lưu dữ liệu gói qua app",
+    "Nguồn: thêm chứng từ bang-cong.png",
+    "Nguồn: thêm chứng từ phieu.pdf",
+    "Nguồn: Full Backup bằng app thành công",
+    "Nguồn: tệp gói có trong thư mục xuất",
+    "[stage] stage qua app",
+    "[stage] dừng đúng pha: journal lúc dừng = STAGED",
+    "[stage] hoàn tác: dữ liệu trước khôi phục, không có dữ liệu gói",
+    "[stage] hoàn tác: không còn chứng từ nào (không nửa tài sản)",
+    "[stage] journal sau recover hợp lệ (STAGED không đổi dữ liệu sống) và staging mồ côi đã dọn",
+    "[stage] khôi phục lại sau sự cố: đủ đúng 2 chứng từ, không nhân đôi",
+    "[stage] SQLite integrity_check = ok",
+    "[commit] stage qua app",
+    "[commit] commit tài sản",
+    "[commit] dừng đúng pha: journal lúc dừng = ASSETS_DONE",
+    "[commit] hoàn tác: dữ liệu trước khôi phục, không có dữ liệu gói",
+    "[commit] hoàn tác: không còn chứng từ nào (không nửa tài sản)",
+    "[commit] journal kết thúc hợp lệ sau recover",
+    "[commit] khôi phục lại sau sự cố: đủ đúng 2 chứng từ, không nhân đôi",
+    "[commit] SQLite integrity_check = ok",
+    "[swap] stage qua app",
+    "[swap] commit tài sản",
+    "[swap] app thay dữ liệu sống bằng dữ liệu gói",
+    "[swap] dừng đúng pha: journal lúc dừng = ASSETS_DONE",
+    "[swap] roll-forward: dữ liệu = dữ liệu gói",
+    "[swap] roll-forward: đủ đúng 2 chứng từ (không trùng)",
+    "[swap] journal kết thúc hợp lệ sau recover",
+    "[swap] SQLite integrity_check = ok",
+    "[postcheck] stage qua app",
+    "[postcheck] commit tài sản",
+    "[postcheck] app thay dữ liệu sống bằng dữ liệu gói",
+    "[postcheck] postcheck",
+    "[postcheck] dừng đúng pha: journal lúc dừng = ASSETS_DONE",
+    "[postcheck] roll-forward: dữ liệu = dữ liệu gói",
+    "[postcheck] roll-forward: đủ đúng 2 chứng từ (không trùng)",
+    "[postcheck] journal kết thúc hợp lệ sau recover",
+    "[postcheck] SQLite integrity_check = ok",
+    "[none] stage qua app",
+    "[none] commit tài sản",
+    "[none] app thay dữ liệu sống bằng dữ liệu gói",
+    "[none] postcheck",
+    "[none] finish",
+    "[none] dừng đúng pha: journal lúc dừng = DONE",
+    "[none] roll-forward: dữ liệu = dữ liệu gói",
+    "[none] roll-forward: đủ đúng 2 chứng từ (không trùng)",
+    "[none] journal kết thúc hợp lệ sau recover",
+    "[none] SQLite integrity_check = ok"
+   ]
+  },
+  {
+   "id": "tc47-lud07-official",
+   "needsLicense": true,
+   "needsOwnerReset": true,
+   "expectedChecks": [
+    "TC-47-active-read",
+    "TC-47-expiry-recovery-screen",
+    "TC-47-session-revoked",
+    "TC-47-no-business-data-in-DOM",
+    "TC-47-ipc-sweep-no-leak (138 hàm)",
+    "TC-47-write-blocked",
+    "TC-47-read-store-blocked",
+    "TC-47-read-docs-years-blocked",
+    "TC-47-no-export-file",
+    "LU-D07-request-code-shown",
+    "LU-D07-reset-keeps-business-locked"
+   ]
+  },
+  {
+   "id": "group-C-full-chain",
+   "needsLicense": true,
+   "expect": "Muc ~35-106 cua bo 106: kich hoat, recovery truoc/sau nang cap, giu giay phep; xem docs/PRODUCTION_106_CLASSIFICATION_2144.md"
+  }
+ ],
+ "rules": [
+  "Khong co dong PASS thi KHONG tinh la PASS",
+  "BLOCKED_ENV/NOT_RUN khong duoc doi thanh PASS",
+  "EXE QA-key, #912, #925 khong thay the EXE cong khai 2.1.44"
+ ]
+}

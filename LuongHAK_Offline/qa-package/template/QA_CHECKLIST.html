@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>HAK Lương 2.1.44 — Checklist QA Windows</title>
+<style>body{font:14px/1.5 Segoe UI,Arial,sans-serif;margin:24px;max-width:1100px;color:#1a1a1a}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #bbb;padding:6px 8px;vertical-align:top;text-align:left}th{background:#f0f0f0}.warn{background:#fff4d6;border:1px solid #e0b84a;padding:8px 12px}td[contenteditable]{background:#fffff0;min-width:140px}</style></head><body>
+<h1>HAK Lương Offline 2.1.44 — Checklist nghiệm thu Windows QA</h1>
+<p class="warn"><b>Chỉ chạy trên máy ảo Windows riêng.</b> Không dùng máy/dữ liệu lương thật. Không đưa mã yêu cầu, phản hồi, <code>.haksetup</code>, installId, mật khẩu hay dữ liệu lương lên GitHub. Chỉ ghi PASS khi có dòng PASS trong <code>evidence\filtered</code>.</p>
+<p>EXE công khai 2.1.44 SHA-256: <code>46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d</code></p>
+<h2>Bước thực hiện</h2>
+<ol>
+<li>Khôi phục snapshot <code>hak-qa-clean-2144</code>; giải nén gói vào <code>C:\HAK_QA_PACKAGE</code>.</li>
+<li>Bấm đúp <code>START_QA.cmd</code> (kiểm manifest/SHA → cách ly → smoke cài/mở/gỡ → nhóm A/B).</li>
+<li>Kích hoạt hồ sơ thử (README mục 4) → chụp snapshot <code>hak-qa-activated-2144</code>.</li>
+<li><code>RUN_QA.ps1 -Phase TC68</code>, <code>-Phase GroupC</code>, <code>-Phase TC47</code> (giấy phép ngắn + phản hồi đặt lại LU‑D07).</li>
+<li><code>COLLECT_EVIDENCE.ps1</code> → gửi <code>evidence\HAK_QA_EVIDENCE.zip</code>.</li>
+</ol>
+<h2>Mẫu Expected / Actual</h2>
+<table><tr><th>ID</th><th>Expected</th><th>Actual (dòng đã lọc)</th><th>SHA-256 EXE</th><th>Snapshot</th><th>Kết quả</th></tr>
+<tr><td>SMOKE</td><td>Cài, mở lần đầu hiện màn kích hoạt, gỡ giữ thư mục dữ liệu</td><td contenteditable></td><td>46419cd4…8b8d</td><td contenteditable></td><td contenteditable></td></tr>
+<tr><td>Nhóm A/B</td><td>ALL PASS (chain)</td><td contenteditable></td><td>46419cd4…8b8d</td><td contenteditable></td><td contenteditable></td></tr>
+<tr><td>TC-68 (giao diện, SQLite thật)</td><td>5 ca dừng đúng pha stage/commit/swap/postcheck/none; phục hồi qua app; chứng từ không trùng; integrity_check=ok</td><td contenteditable></td><td>46419cd4…8b8d</td><td contenteditable></td><td contenteditable></td></tr>
+<tr><td>TC-47</td><td>Hết hạn giữa phiên: ghi/đọc bị chặn, không lộ dữ liệu, quét IPC không rò</td><td contenteditable></td><td>46419cd4…8b8d</td><td contenteditable></td><td contenteditable></td></tr>
+<tr><td>LU-D07 (TC-54/LC-23/RC-44)</td><td>Đặt lại mật khẩu hợp lệ nhưng nghiệp vụ vẫn khóa khi hết hạn</td><td contenteditable></td><td>46419cd4…8b8d</td><td contenteditable></td><td contenteditable></td></tr>
+<tr><td>Nhóm C (≈35–106)</td><td>Kích hoạt, recovery trước/sau nâng cấp, giữ giấy phép — ALL PASS</td><td contenteditable></td><td>46419cd4…8b8d</td><td contenteditable></td><td contenteditable></td></tr>
+</table>
+<p>Kết quả hợp lệ: <b>PASS</b> / <b>FAIL</b> / <b>NOT_RUN</b> / <b>BLOCKED_ENV</b>. BLOCKED_ENV/NOT_RUN không được đổi thành PASS.</p>
+</body></html>
