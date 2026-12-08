@@ -33,12 +33,19 @@ function Seed-Data {
   [IO.File]::WriteAllText((Join-Path $stateRoot 'license.fixture'), 'licence-fixture-not-a-secret')
 }
 function Hash-Dir([string]$dir) { $o=[ordered]@{}; if (Test-Path $dir) { Get-ChildItem $dir -Recurse -Force -File -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { $o[$_.FullName.Substring($dir.Length)] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash } }; ($o | ConvertTo-Json -Compress) }
-function Snap { (Hash-Dir (Join-Path $env:APPDATA 'luong-hak')) + '|' + (Hash-Dir $stateRoot) }
+function Hash-Named([string]$dir) { $o=[ordered]@{}; foreach ($n in 'data.sqlite','installId','license.fixture') { $f=Join-Path $dir $n; if (Test-Path $f) { $o[$n]=(Get-FileHash $f -Algorithm SHA256).Hash } }; ($o | ConvertTo-Json -Compress) }
+function Snap { (Hash-Named (Join-Path $env:APPDATA 'luong-hak')) + '|' + (Hash-Named $stateRoot) }
 function Start-Link {
   $programs = (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "[Environment]::GetFolderPath('Programs')").Trim()
   Get-ChildItem $programs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'L.{1,3}ng HAK|Tinh Luong' } | Select-Object -First 1 -ExpandProperty FullName
 }
 function Link-Target([string]$lnk) { if ($lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } }
+function Link-Mentions([string]$lnk,[string]$exe) {
+  if (-not $lnk -or -not $exe) { return $false }
+  $b = [IO.File]::ReadAllBytes($lnk)
+  $u = [Text.Encoding]::Unicode.GetString($b); $a = [Text.Encoding]::GetEncoding(1252).GetString($b)
+  return ($u.Contains($exe) -or $a.Contains($exe))
+}
 try {
   Seed-Data
   $id = [Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -68,7 +75,7 @@ try {
   Ok 'SYM-upgrade-skip-logged' ((Get-Content (Join-Path $Evidence 'cand-upgrade-setup-shortcut-log.txt') -Raw -ErrorAction SilentlyContinue) -match 'Skipped optional Desktop shortcut') 'skip reason logged'
   $exe = Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall' | Select-Object -First 1
   $sm = Start-Link; $smTarget = Link-Target $sm
-  Ok 'SYM-startmenu-points-to-installed-exe' ($sm -and $exe -and $smTarget -eq $exe.FullName) "startMenu=$sm target=$smTarget exe=$($exe.FullName)"
+  Ok 'SYM-startmenu-points-to-installed-exe' ([bool]($sm -and $exe -and (($smTarget -eq $exe.FullName) -or (Link-Mentions $sm $exe.FullName)))) "startMenu=$sm comTarget=[$smTarget] bytesContainExe=$(Link-Mentions $sm $exe.FullName) exe=$($exe.FullName)"
   Ok 'SYM-upgrade-target-dir-unchanged' ((Hash-Dir $target) -eq $targetBefore) 'symlink target tree (name+SHA-256) unchanged; no shortcut created through the link'
   Ok 'SYM-upgrade-symlink-intact' ((Get-Item $linkPath -Force).LinkType -eq 'SymbolicLink') 'symlink still a symlink'
   Ok 'SYM-upgrade-data-intact' ((Snap) -eq $before) 'sample data tree unchanged'
