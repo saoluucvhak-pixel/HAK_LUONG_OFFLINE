@@ -292,3 +292,17 @@ Từ `main` (`30d0e8f`) đến `5cdc211`, thay đổi sản phẩm chỉ nằm t
 
 - **Production `2.1.43` (EXE `#885`, `26334c6`, `1283771b…f1b`):** Không dùng `196/205` của `#882` làm tỷ lệ hậu kiểm `#885`. Trên `#885`: **`TC-47` FAIL**; vòng đời Windows có `HAKA4` + `TC-68` qua SQLite thật đạt **79 PASS / 0 FAIL / 2 nhóm BLOCKED** (`32` assertion Recovery `HAKA4` cho `TC-56`/`RC-59`).
 - **Ứng viên PR #241 (`44476ae`, EXE `#898`, CI `47633380150`, artifact `15981508412`, SHA-256 `22c8860d…829`):** CI `7/7` (`publish-release` skipped), `QA mid-session expiry` (`47633376083`, `47633380126`) đạt, cục bộ `1.801/1.801 PASS`, `lint` 0 lỗi. Trên đúng EXE `#898` với `HAKA4` + `.haksetup`: **79/79 PASS** (`direct`, `chain`, Repair, Rollback `2.1.41`, Reinstall, Uninstall/Reinstall, `TC-68` Full Restore qua SQLite thật) **+ 40/40 PASS** Recovery `TC-56`/`RC-59` trước & sau nâng cấp (`0 FAIL`, `0 BLOCKED`). *(`#897` `6bafd3b`, `d61f33bc…` giữ là bằng chứng riêng.)* Ma trận 205 tiêu chí trên `#898`: **196 PASS · 0 PARTIAL · 0 FAIL · 2 DEFERRED (`TC-50`, `LC-26`) · 7 N/A** (`LU-D17A/B` giữ nguyên).
+
+## Hậu kiểm 2.1.44 – PR #242 (bổ sung bằng chứng; KHÔNG đổi trạng thái hay tổng số tiêu chí)
+
+Nguyên tắc: mọi dòng dưới đây là bằng chứng bổ sung. Không dòng nào được nâng BLOCKED_ENV/PARTIAL/NOT_RUN thành PASS. Loại bằng chứng được ghi rõ: **QA-key** = EXE đóng gói dựng bằng khóa thử (`license-policy.cjs --qa`), không tải lên, không phát hành; **official** = EXE chính thức 2.1.44 (SHA-256 `46419cd4…8b8d`).
+
+| Tiêu chí | Loại bằng chứng | Run / commit | EXE (SHA-256) | Expected / Actual | KCS | Điều kiện còn thiếu |
+|---|---|---|---|---|---|---|
+| `TC-47`, `LU-D07` (hết hạn giữa phiên: chặn đọc/ghi, quét 138 hàm IPC, tái kích hoạt hợp lệ) | QA-key, bản đóng gói, DPAPI thật | [47962484049](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47962484049) @ `4e8c426` | QA `AB83951B2453178CB475CD2B455C1B1CA3A7E9E795EB97ED0798B9B3B8EA213C` | Expected: `saveBlocked=true`, `loadHasStaff=false`, `docOk=false`, `yrOk=false`. Actual: đúng như vậy; SQLite không đổi; tái kích hoạt đạt | chờ KCS độc lập | PASS production cần EXE official + giấy phép production (BLOCKED_ENV) |
+| `TC-54`, `LC-23`, `RC-44` (hết hạn → chỉ đặt lại mật khẩu) | QA-key, bản đóng gói | cùng run | cùng QA EXE | 4/4 PASS: chỉ màn khôi phục; khóa lạ/sai phạm vi/sai tài khoản/xác nhận lệch bị từ chối; dữ liệu và giấy phép giữ nguyên; phản hồi đã dùng không phát lại | chờ KCS | như trên |
+| `TC-68` (Full Restore, SIGKILL thật, SQLite thật) | QA-key; mã lấy từ `app.asar` của EXE QA (`88D64488695C907C0D833C70039FF0A8C3FF8C4366A291EA59725DB986B04172`) | cùng run | cùng QA EXE | `TC68 PASS 47 kiểm tra` (kill tại journal:1, asset:1, asset:3, journal:2, swap, postcheck; đối chứng; sai công ty) | chờ KCS | thao tác qua giao diện app (không chỉ module) chưa có; PASS production cần EXE official |
+| 106 kiểm tra production: mục 1–34 (nhóm A/B) | official, dữ liệu giả lập, runner GitHub | [47957576898](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47957576898) @ `ba5b184`, harness `302d78c` | official `46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d` | chain 38 PASS, direct 35 PASS, 0 FAIL | chờ KCS | — |
+| 106 kiểm tra production: mục 35–106 (nhóm C) | — | — | — | chưa chạy | — | **BLOCKED_ENV**: cần giấy phép production thật cho máy QA (chủ sở hữu cấp qua chat, không qua GitHub) |
+
+Chi tiết phân loại: `docs/PRODUCTION_106_CLASSIFICATION_2144.md`. `TC-50`, `LC-26` giữ `DEFERRED`; 7 mục `N/A`, `LU-D17A/B` không đổi.
