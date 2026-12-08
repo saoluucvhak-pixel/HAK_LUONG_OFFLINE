@@ -27,4 +27,14 @@ Nguồn thật: `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí, không đổi).
 - Lỗi tính tay lần đầu trong test V40-01 là của người viết kỳ vọng (cộng sai 100.000), không phải của engine; đã sửa kỳ vọng sau khi đối chiếu từng bước.
 
 ## Kết quả CI trên EXE 2.1.45
-(điền sau khi chạy: commit SHA, run ID, SHA-256 EXE, kết quả từng job)
+EXE `TinhLuongHAK-V10.4-Setup-2.1.45.exe`, SHA-256 `1964ec0e68e607ce6c36dce3e4432f059a233ae8b37705a66d63b7a9de633f53` (artifact `HAK-LUONG-V10.4-Windows-Setup-969`, id 16173644659).
+
+| Hạng mục | Run / job | Kết quả |
+|---|---|---|
+| Build + kiểm thử đầy đủ trên commit `96279f94` | run [48071600156](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48071600156) (CI #969); job build 147512782499 | 8/8 job bắt buộc xanh: lint, unit/integration/regression, DOM, E2E Electron, workspace-visual, build Windows |
+| Cài thử bộ cài thật: cài mới, nâng cấp đè từ bản Stable trước, đổi thư mục, gỡ cài, giữ dữ liệu | cùng job 147512782499 | 98 PASS / 0 FAIL |
+| P0 junction + gián đoạn staging/activating, Standard User, đúng EXE 2.1.45 | run [48078810787](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48078810787), job 147520928712 | đạt toàn bộ; EXE 2.1.44 chính thức tái hiện lỗi 1117, EXE 2.1.45 đạt |
+| P0 symlink (nâng cấp tại chỗ + gỡ cài), Standard User, 2 lượt (thuần / cấp SeCreateSymbolicLinkPrivilege) | cùng run/job | 14/14 mỗi lượt |
+| QA mid-session expiry (TC-47/LU-D07 với khóa QA) | run 48071600137 | success |
+
+Chưa làm: merge và phát hành. Cổng gộp (`docs/handoff/CONG_GOP.md`) cần bình luận `/dong-y-gop` của CEO_LUONG đúng SHA và xử lý mục 7 (PR sửa `.github/workflows/**`); lệnh `publish` cần `approved_commit`/`approved_run`/`approved_setup_sha256`.
