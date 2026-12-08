@@ -1,6 +1,6 @@
 # GitHub-hosted Windows runner only (admin is used ONLY to create the throw-away local user and stage files).
 # Setup, uninstall and the app then run as that user through a RunLevel=Limited scheduled task: no elevation.
-param([Parameter(Mandatory)][string]$Official,[Parameter(Mandatory)][string]$Candidate,[Parameter(Mandatory)][string]$Evidence)
+param([Parameter(Mandatory)][string]$Official,[Parameter(Mandatory)][string]$Candidate,[Parameter(Mandatory)][string]$Evidence,[switch]$SymlinkOnly,[switch]$GrantSymlinkRight)
 $ErrorActionPreference = 'Stop'
 if (-not ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted')) { throw 'GitHub-hosted runner required' }
 $name = 'hakstd'; $stage = 'C:\hakqa-std'
@@ -21,7 +21,8 @@ try {
   $inf = Join-Path $env:RUNNER_TEMP 'sec.inf'; $sdb = Join-Path $env:RUNNER_TEMP 'sec.sdb'
   secedit /export /cfg $inf /areas USER_RIGHTS | Out-Null
   $lines = [Collections.Generic.List[string]](Get-Content $inf -Encoding Unicode)
-  foreach ($right in 'SeBatchLogonRight', 'SeInteractiveLogonRight') {
+  $rightsToGrant = @('SeBatchLogonRight', 'SeInteractiveLogonRight'); if ($GrantSymlinkRight) { $rightsToGrant += 'SeCreateSymbolicLinkPrivilege' }
+  foreach ($right in $rightsToGrant) {
     $idx = $lines.FindIndex({ param($l) $l -match "^$right\s*=" })
     if ($idx -ge 0) { $lines[$idx] = $lines[$idx] + ",*$sid" } else { $lines.Insert($lines.FindIndex({ param($l) $l -match '^\[Privilege Rights\]' }) + 1, "$right = *$sid") }
   }
@@ -33,7 +34,8 @@ try {
   Copy-Item $Official (Join-Path $stage 'official.exe'); Copy-Item $Candidate (Join-Path $stage 'candidate.exe')
   $here = Split-Path -Parent $MyInvocation.MyCommand.Path
   Copy-Item (Join-Path $here '..\p0-update-interrupt.ps1') $stage; Copy-Item (Join-Path $here '..\p0-desktop-redirect.ps1') $stage
-  Copy-Item (Join-Path $here 'std-user-inner.ps1') $stage
+  Copy-Item (Join-Path $here 'std-user-inner.ps1') $stage; Copy-Item (Join-Path $here '..\p0-desktop-symlink.ps1') $stage
+  if ($SymlinkOnly) { 'x' | Set-Content (Join-Path $stage 'symlink-only.flag') }
   icacls $stage /grant "${name}:(OI)(CI)M" | Out-Null
   $pwsh = (Get-Command pwsh).Source
   $action = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -File `"$stage\std-user-inner.ps1`" -Stage `"$stage`"" -WorkingDirectory $stage
@@ -62,7 +64,8 @@ try {
   Write-Host '--- rights seen INSIDE the test session ---'
   $ri = Join-Path $Evidence 'rights-inner.json'; if (Test-Path $ri) { $r = Get-Content $ri -Raw | ConvertFrom-Json; Write-Host ("user={0} isAdministratorRole={1} highIntegrity={2} integrity=[{3}] hasSeDebug={4}" -f $r.user, $r.isAdministratorRole, $r.highIntegrity, $r.integrity, $r.hasSeDebug); Write-Host ('enabled privileges: ' + ($r.enabledPrivileges -join ', ')) }
   Get-Content (Join-Path $Evidence 'inner-status.txt') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
-  foreach ($l in 'p0-update-interrupt.log', 'p0-desktop-redirect.log') { $f = Join-Path $Evidence $l; if (Test-Path $f) { Get-Content $f | Select-String -Pattern '^(PASS|FAIL)' | ForEach-Object { Write-Host $_.Line } } }
+  foreach ($l in 'p0-update-interrupt.log', 'p0-desktop-redirect.log', 'p0-desktop-symlink.log') { $f = Join-Path $Evidence $l; if (Test-Path $f) { Get-Content $f | Select-String -Pattern '^(PASS|FAIL)' | ForEach-Object { Write-Host $_.Line } } }
+  if ($SymlinkOnly -and $res -eq 2) { Write-Host 'SYMLINK scenario BLOCKED_ENV (see log)'; return }
   if ($res -ne 0) { throw "Standard User run failed (task result $res)" }
 } finally {
   Unregister-ScheduledTask -TaskName 'HakStdUser' -Confirm:$false -ErrorAction SilentlyContinue

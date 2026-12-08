@@ -19,12 +19,13 @@ $rights = [ordered]@{
 }
 $rights | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $ev 'rights-inner.json')
 if ($rights.isAdministratorRole -or $rights.highIntegrity -or $rights.hasSeDebug) { 'FAIL: token is elevated/admin' | Set-Content (Join-Path $ev 'inner-status.txt'); exit 10 }
-$pwsh = (Get-Command pwsh).Source; $fail = 0
-foreach ($s in @('p0-update-interrupt', 'p0-desktop-redirect')) {
+$pwsh = (Get-Command pwsh).Source; $fail = 0; $blocked = $false
+$scenarios = if ($env:HAK_SYMLINK_ONLY -eq '1' -or (Test-Path (Join-Path $Stage 'symlink-only.flag'))) { @('p0-desktop-symlink') } else { @('p0-update-interrupt', 'p0-desktop-redirect') }
+foreach ($s in $scenarios) {
   $out = Join-Path $ev "$s.log"
   & $pwsh -NoProfile -File (Join-Path $Stage "$s.ps1") -Official (Join-Path $Stage 'official.exe') -Candidate (Join-Path $Stage 'candidate.exe') -Evidence (Join-Path $ev $s) *>&1 | Tee-Object -FilePath $out | Out-Null
-  $code = $LASTEXITCODE; if ($code -ne 0) { $fail++ }
+  $code = $LASTEXITCODE; if ($code -eq 2 -and $s -eq 'p0-desktop-symlink') { $blocked = $true } elseif ($code -ne 0) { $fail++ }
   "$s exit=$code" | Add-Content (Join-Path $ev 'inner-status.txt')
 }
 "failures=$fail" | Add-Content (Join-Path $ev 'inner-status.txt')
-exit $(if ($fail) { 1 } else { 0 })
+exit $(if ($fail) { 1 } elseif ($blocked) { 2 } else { 0 })

@@ -1,0 +1,69 @@
+name: QA Standard User symlink Desktop on pinned CI #912 EXE
+# Standard User (non-admin, Limited token) run of the OneDrive scenarios on the pinned #912 EXE. Sample data only.
+# Không merge/tag/ký/phát hành; không chứa mã cấp phép.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+    paths:
+      - '.github/workflows/qa-912-symlink.yml'
+      - 'LuongHAK_Offline/tests/e2e/qa-vm/run-standard-user.ps1'
+      - 'LuongHAK_Offline/tests/e2e/qa-vm/std-user-inner.ps1'
+      - 'LuongHAK_Offline/tests/e2e/p0-desktop-symlink.ps1'
+permissions:
+  actions: read
+  contents: read
+env:
+  PIN_RUN_ID: '47871420417'
+  PIN_ARTIFACT_ID: '16084309687'
+  PIN_ARTIFACT_NAME: HAK-LUONG-V10.4-Windows-Setup-912
+  PIN_HEAD_SHA: e4891c5b9272b539db16af0988728464d62ad0ad
+  PIN_EXE_SHA256: 241f39db1c2dea32eb5dbdfddd85bd13b7b81bee1ef55e234711dd1e209e2c81
+  OFFICIAL_EXE_SHA256: 46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d
+jobs:
+  symlink:
+    name: Desktop symlink as Standard User
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download and verify the pinned #912 artifact and the official 2.1.44 EXE
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          $run = gh api "repos/$repo/actions/runs/$env:PIN_RUN_ID" | ConvertFrom-Json
+          if ($run.conclusion -ne 'success' -or $run.head_sha -cne $env:PIN_HEAD_SHA -or $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml' -or $run.run_number -ne 912) { throw "Pinned run is not CI #912 success on the pinned SHA" }
+          $art = gh api "repos/$repo/actions/artifacts/$env:PIN_ARTIFACT_ID" | ConvertFrom-Json
+          if ($art.expired -or $art.workflow_run.id -ne $run.id -or $art.name -cne $env:PIN_ARTIFACT_NAME) { throw 'Artifact does not belong to pinned run #912' }
+          gh run download $env:PIN_RUN_ID --repo $repo --name $env:PIN_ARTIFACT_NAME --dir pinned
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the pinned artifact' }
+          $exe = @(Get-ChildItem pinned -Recurse -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw "Expected exactly one EXE in the artifact, found $($exe.Count)" }
+          $h = (Get-FileHash $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "pinned EXE $($exe[0].Name) sha256 $h"
+          if ($h -ne $env:PIN_EXE_SHA256) { throw 'Pinned EXE SHA-256 mismatch' }
+          Copy-Item $exe[0].FullName candidate.exe
+          gh release download v2.1.44 --repo $repo --pattern 'TinhLuongHAK-V10.4-Setup-2.1.44.exe' --dir official
+          $o = (Get-FileHash official/TinhLuongHAK-V10.4-Setup-2.1.44.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "official EXE sha256 $o"
+          if ($o -ne $env:OFFICIAL_EXE_SHA256) { throw 'Official EXE SHA-256 mismatch' }
+          [ordered]@{ ciRun=$env:PIN_RUN_ID; ciRunNumber=912; artifactId=$env:PIN_ARTIFACT_ID; artifactDigest=$art.digest; ciHeadSha=$env:PIN_HEAD_SHA
+            candidateExeSha256=$h; officialExeSha256=$o; qaRunId='${{ github.run_id }}'; qaSourceSha='${{ github.sha }}'
+            os=(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + (Get-CimInstance Win32_OperatingSystem).Version } | ConvertTo-Json | Set-Content pinned-manifest.json
+      - name: A - plain Standard User (no extra rights) creates a Desktop symlink
+        id: plain
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/qa-vm/run-standard-user.ps1 -SymlinkOnly -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence-symlink-plain"
+      - name: B - Standard User granted only SeCreateSymbolicLinkPrivilege (user right, not Administrators)
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/qa-vm/run-standard-user.ps1 -SymlinkOnly -GrantSymlinkRight -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence-symlink-granted"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-912-symlink-evidence
+          path: |
+            evidence-symlink-plain
+            evidence-symlink-granted
+            pinned-manifest.json
