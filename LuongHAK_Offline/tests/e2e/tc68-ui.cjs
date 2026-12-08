@@ -28,7 +28,12 @@ const sweepApps = () => { try { if (process.platform === "win32") cp.execSync('t
 const closeApp = async (app) => { await Promise.race([app.close().catch(() => {}), wait(8000)]); try { await killApp(app); } catch (e) { /* none */ } };
 async function login(app) {
   const page = await app.firstWindow();
-  await page.waitForSelector("#main input[data-f=u]", { timeout: 40000 });
+  try { await page.waitForSelector("#main input[data-f=u]", { timeout: 90000 }); }
+  catch (e) { // chẩn đoán: app đang ở màn nào (dữ liệu giả lập, không bí mật)
+    const url = page.url(), body = await page.evaluate(() => document.body && document.body.innerText).catch((x) => "<" + x.message + ">");
+    console.log("DIAG url=" + url + " body=" + String(body).replace(/\s+/g, " ").slice(0, 300) + " windows=" + app.windows().map((w) => w.url().split("/").pop()).join(","));
+    throw e;
+  }
   await page.fill("#main input[data-f=u]", USER); await page.fill("#main input[data-f=p]", PASS); await page.click("#main button.big");
   await page.waitForSelector("#nav button[data-k=home]", { timeout: 30000 });
   return page;
