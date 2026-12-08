@@ -62,6 +62,10 @@ async function activate(d) {
   await w.fill("#response", act.response); await w.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(act.file) });
   await w.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file."); await w.click("#activate");
   for (const t0 = Date.now(); !app.windows().some((x) => /index\.html$/.test(x.url())); await wait(400)) if (Date.now() - t0 > 60000) throw new Error("không vào được app sau kích hoạt");
+  // Chờ app thật sự sẵn sàng (màn đăng nhập hiện) và licence đã ghi xong trước khi đóng — tránh đóng giữa lúc ghi.
+  const idx = app.windows().find((x) => /index\.html$/.test(x.url())); await idx.waitForSelector("#main input[data-f=u]", { state: "visible", timeout: 90000 }); await wait(3000);
+  const lf = []; (function walk(p) { for (const e of fs.readdirSync(p, { withFileTypes: true })) e.isDirectory() ? walk(path.join(p, e.name)) : lf.push(path.join(p, e.name)); })(d.lic);
+  console.log("INFO tệp licence sau kích hoạt: " + lf.map((f) => path.relative(d.lic, f) + "(" + fs.statSync(f).size + ")").join(", "));
   await closeApp(app);
 }
 const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: true }); fs.cpSync(src.root, dst.root, { recursive: true }); };
