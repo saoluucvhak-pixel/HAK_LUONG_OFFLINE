@@ -51,6 +51,7 @@ function Ensure-NodeHost {
   Set-Content (Join-Path $Work 'qa-owned.marker') 'goi QA tao' -Encoding ASCII
 }
 function Invoke-HakNode([string[]]$NodeArgs, [hashtable]$Env = @{}) {
+  $ErrorActionPreference = 'Continue'   # stderr cua node khong duoc lam dung script (PowerShell 5.1)
   $save = @{}; foreach ($k in $Env.Keys + 'ELECTRON_RUN_AS_NODE' + 'PLAYWRIGHT_MODULE' + 'HAK_NODE_EXE') { $save[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
   try {
     [Environment]::SetEnvironmentVariable('ELECTRON_RUN_AS_NODE', '1', 'Process')
