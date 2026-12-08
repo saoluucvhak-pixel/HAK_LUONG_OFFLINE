@@ -9,7 +9,7 @@ if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 $man = New-Object System.Collections.Generic.List[object]; $bad = 0
 if (Test-Path $In) {
   foreach ($f in Get-ChildItem $In -Recurse -File -Include *.txt, *.log, *.json | Where-Object { $_.Name -notmatch 'request|response|haksetup|seal|license|installId' }) {
-    $keep = Get-Content $f.FullName -Encoding UTF8 | Where-Object { $_ -match '^\s*(PASS|FAIL|NOT_RUN|BLOCKED|TC68|TC47|SMOKE|ALL PASS|PREFLIGHT|VERIFY|STAGE)' -or $_ -match '"(id|name|result|status|pass|exitCode|total|fail|mode)"' -or $_ -match 'sha256|SHA-256|exit=' }
+    $keep = Get-Content $f.FullName -Encoding UTF8 | Where-Object { $_ -match '^\s*(PASS|FAIL|NOT_RUN|BLOCKED|TC68|TC47|SMOKE|ALL PASS|PREFLIGHT|VERIFY|STAGE)' -or $_ -match '"(id|name|result|status|pass|exitCode|total|fail|mode)"' -or $_ -match 'sha256|SHA-256|exit=|BLOCKED_ENV|LOI:' }
     $clean = $keep | ForEach-Object { $l = $_; foreach ($p in $sens) { $l = [regex]::Replace($l, $p, '[REDACTED]') }; $l }
     $name = ($f.FullName.Substring($In.Length).TrimStart('\', '/') -replace '[\\/:]', '_')
     Set-Content (Join-Path $dest $name) $clean -Encoding UTF8
@@ -23,7 +23,8 @@ foreach ($f in Get-ChildItem $dest -File) {
 $man | ConvertTo-Json | Set-Content (Join-Path $Out 'filtered-manifest.json')
 $all = Get-ChildItem $dest -File | ForEach-Object { Get-Content $_.FullName -Encoding UTF8 }
 $p = @($all | Where-Object { $_ -match '^\s*PASS ' }).Count; $fl = @($all | Where-Object { $_ -match '^\s*FAIL ' }).Count
-$sum = @("# Tom tat bang chung QA (da loc)", "", "- Thoi diem: $(Get-Date -Format s)", "- May: ao QA (ten may khong ghi)", "- PASS: $p  |  FAIL: $fl", "- SHA-256 EXE cong khai 2.1.44: 46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d", "- Cac tep da loc: $($man.Count) (xem filtered-manifest.json)", "", "Khong co ket qua nao duoc tinh PASS neu khong co dong PASS trong tep da loc.")
+$blk = @($all | Where-Object { $_ -match 'BLOCKED_ENV' }).Count; $err = @($all | Where-Object { $_ -match 'LOI:' }).Count
+$sum = @("# Tom tat bang chung QA (da loc)", "", "- Thoi diem: $(Get-Date -Format s)", "- May: ao QA (ten may khong ghi)", "- PASS: $p  |  FAIL: $fl  |  dong BLOCKED_ENV: $blk  |  dong LOI: $err", "- SHA-256 EXE cong khai 2.1.44: 46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d", "- Cac tep da loc: $($man.Count) (xem filtered-manifest.json)", "", "Khong co ket qua nao duoc tinh PASS neu khong co dong PASS trong tep da loc.", "Neu co dong BLOCKED_ENV: TC-68 / TC-47 / LU-D07 / nhom C CHUA chay - day KHONG phai ket qua dat. Neu co dong LOI: lan chay da dung giua chung.")
 Set-Content (Join-Path $Out 'EVIDENCE_SUMMARY.md') $sum -Encoding UTF8
 if ($bad) { Write-Host 'Loc chua sach: KHONG gui di'; exit 3 }
 $zip = Join-Path $Out 'HAK_QA_EVIDENCE.zip'; if (Test-Path $zip) { Remove-Item $zip -Force }

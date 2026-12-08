@@ -23,7 +23,7 @@
   {
    "id": "group-AB-preflight-chain",
    "needsLicense": false,
-   "expect": "ALL PASS (CI tham chieu: 38 PASS, run 47957576898)"
+   "expect": "ALL PASS (CI tham chieu: run 47957576898 = 38 PASS; goi QA clean-room run 48027906946 = 37 PASS vi 1 kiem tra chi dung cho ban chay CI; khong tinh khac biet la loi)"
   },
   {
    "id": "tc68-ui-official",

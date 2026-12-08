@@ -3,7 +3,7 @@
 Gói này kiểm **EXE công khai 2.1.44** (SHA-256 `46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d`) trên **một máy ảo Windows riêng**. Không cần cài Node/Git, không cần GitHub Token, không cần self-hosted runner. Không tắt Defender/SmartScreen/UAC.
 
 ## 0. Nguyên tắc an toàn (bắt buộc)
-- **Không** chạy trên máy lương đang vận hành. Script dừng nếu thấy dữ liệu/ứng dụng HAK đã có (`%APPDATA%\luong-hak`, `%LOCALAPPDATA%\HAK`, bản cài hiện có) và chỉ chạy tiếp khi bạn gõ đúng cụm xác nhận máy ảo.
+- **Không** chạy trên máy lương đang vận hành. Script **dừng hẳn** nếu thấy dữ liệu/ứng dụng HAK đã có (`%APPDATA%\luong-hak`, `%LOCALAPPDATA%\HAK`, bản cài hiện có) — không có cách bỏ qua. Trên máy chưa có dữ liệu HAK, bạn phải gõ đúng cụm xác nhận máy ảo. Không tạo tay tệp `C:\hak-qa\qa-owned.marker` hay đặt biến `HAK_QA_DRYRUN` (chỉ dành cho runner CI).
 - Dữ liệu dùng là **giả lập**; công ty thử `Cong ty thu HAK` (MST `4000123456`) không phải doanh nghiệp thật.
 - Không đưa mã yêu cầu HAK4, phản hồi HAKA4, gói HAKSEAL1, `.haksetup`, installId, mật khẩu hay dữ liệu lương lên GitHub. Chỉ `HAK_QA_EVIDENCE.zip` (đã lọc) được phép chuyển đi.
 
