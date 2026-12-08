@@ -1,0 +1,29 @@
+name: QA channel probe (dữ liệu giả)
+# Kiểm chuỗi: tạo yêu cầu giả -> chờ hữu hạn -> nhận phản hồi giả qua kênh riêng đã duyệt -> chạy tiếp.
+# Không chứa mã thật. Kênh riêng đã duyệt = secret HAK_PRIVATE_CHANNEL_URL (chưa cấu hình => BLOCKED_ENV).
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/qa-channel-probe.yml']
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      CHANNEL_URL: ${{ secrets.HAK_PRIVATE_CHANNEL_URL }}
+    steps:
+      - name: Chuỗi yêu cầu -> chờ -> phản hồi giả
+        shell: pwsh
+        run: |
+          $ProgressPreference='SilentlyContinue'
+          $req = [guid]::NewGuid().ToString('N').Substring(0,8)
+          Write-Host "PROBE request=SYNTHETIC-$req purpose=channel-probe ttl=120s"
+          if ([string]::IsNullOrEmpty($env:CHANNEL_URL)) {
+            Write-Host "BLOCKED_ENV: kênh riêng đã duyệt chưa được cấu hình (secret HAK_PRIVATE_CHANNEL_URL trống); không có đường nhận phản hồi giả ngoài GitHub"
+            $deadline=(Get-Date).AddSeconds(30); while((Get-Date) -lt $deadline){ Start-Sleep 5 }
+            Write-Host "WAIT_TIMEOUT: hết hạn chờ hữu hạn (30s), job kết thúc có kiểm soát"
+            Write-Host "RESULT: BLOCKED_ENV (channel_not_configured) PASS=0 FAIL=0"
+            exit 0
+          }
+          Write-Host "RESULT: NOT_RUN (kênh được cấu hình nhưng chưa có bộ nạp phản hồi)"
