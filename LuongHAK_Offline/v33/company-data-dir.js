@@ -28,12 +28,35 @@ function assertDbBinding(company, db) {
   if (!row || !matches(company, JSON.parse(row.value))) throw new Error("Cơ sở dữ liệu không khớp định danh công ty.");
 }
 
+/**
+ * Hồ sơ NỘI BỘ (không externalData): nếu data.sqlite có dòng `company_binding` thì PHẢI khớp công ty đang mở (chặn chép nhầm kho của công ty khác vào thư mục hồ sơ).
+ * Chưa có dòng binding (dữ liệu cũ / công ty mới tạo trong app, chưa từng ghi binding) thì chấp nhận — không chặn migrate và không đổi tệp dữ liệu.
+ * Lỗi mở/đọc khác (kho hỏng, không có node:sqlite) không thuộc kiểm tra này: để các bước mở kho và phục hồi xử lý như trước. Chỉ trả "mismatch" khi chắc chắn.
+ */
+function internalBindingMismatch(company, file) {
+  let opened;
+  try {
+    if (!fs.lstatSync(file).isFile()) return false;
+    const { DatabaseSync } = require("node:sqlite");
+    opened = new DatabaseSync(file, { readOnly: true });
+    const row = opened.prepare("SELECT value FROM meta WHERE key = ?").get(bindingKey);
+    if (!row) return false;
+    let binding; try { binding = JSON.parse(row.value); } catch (e) { return true; }
+    return !matches(company, binding);
+  } catch (e) { return false; } finally { try { if (opened) opened.close(); } catch (e) { /* đã đóng */ } }
+}
+
 function inspect(company, verifyDatabase = false) {
   const dir = rootOf(company);
   try {
     const st = fs.statSync(dir, { bigint: true });
     if (!st.isDirectory()) throw new Error("Not a directory");
-    if (!company.externalData) return { ok: true, dir, dev: st.dev, ino: st.ino };
+    if (!company.externalData) {
+      if (verifyDatabase && internalBindingMismatch(company, path.join(dir, "data.sqlite"))) {
+        return unavailable("DATABASE_ID_MISMATCH", "Cơ sở dữ liệu trong hồ sơ không thuộc công ty đã chọn. Hãy kiểm tra lại hồ sơ hoặc khôi phục từ bản sao lưu.");
+      }
+      return { ok: true, dir, dev: st.dev, ino: st.ino };
+    }
     let binding;
     try {
       const file = path.join(dir, marker);
@@ -135,4 +158,5 @@ function guardedFileSystem(assertAvailable) {
   return guarded;
 }
 
-module.exports = { rootOf, inspect, assertDbBinding, marker, provision, guardedFileSystem };
+module.exports = {
+  internalBindingMismatch, rootOf, inspect, assertDbBinding, marker, provision, guardedFileSystem };

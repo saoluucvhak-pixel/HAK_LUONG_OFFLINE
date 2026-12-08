@@ -12,16 +12,23 @@ const PLG = require("../core/payment-ledger.js");
 function parseKy(ky) { const m = String(ky || "").match(/^(\d{4})-(\d{2})$/); return m ? { nam: +m[1], thang: +m[2] } : null; }
 
 /** Tính kỳ như app.js tinhLuong() (cùng hàm engine/hồ sơ). opts: { quyChe: "2026"|"1.7", bu: false|true|"daihiep"|"to" } */
+/** Phương pháp bù mặc định khi người gọi không truyền `opts.bu`: lấy từ Quy chế bù sản lượng CHÍNH THỨC của kỳ ("to" | "daihiep"), không có thì false. */
+function defaultBu(db, p) {
+  const qc = E.quyCheBuChinhThuc((db && db.dm_quychebu) || [], p.nam, p.thang);
+  const ma = qc && String(qc["Cách bù"] || "").trim();
+  return ma === "to" || ma === "daihiep" ? ma : false;
+}
 function computeKy(db, ky, opts) {
   opts = opts || {};
   const p = parseKy(ky); if (!p) throw new Error("Kỳ không hợp lệ: " + ky);
+  const bu = opts.bu === undefined ? defaultBu(db, p) : opts.bu;
   ["nhanvien", "hopdong", "chitiethd", "nhanthan", "thanhtoan", "canhan", "chamcong", "sanluong", "bandam", "psluong", "ungluong", "tiencom", "kyluong", "kyluong_lichsu", "nghiphep", "nghiom", "congtac"].forEach((k) => { if (db[k] === undefined || db[k] === null) db[k] = []; else if (!Array.isArray(db[k])) throw new Error("Bảng '" + k + "' sai cấu trúc (không phải danh sách) — không tính được kỳ"); });
   require("../core/input-review.js").assertReady(db, ky);
   const sp = HRM.staffForPayroll(db, p.nam, p.thang);
   require("../ui/leave-audit.js").applyExpiredNoBH(db, p.nam, p.thang, sp); // v2.1.4: hợp đồng đã hết hạn từ trước kỳ → không tính bảo hiểm (cùng quy tắc với app, xem ui/leave-audit.js)
   const slK = HRM.sanLuongKy(db, p.nam, p.thang, "sanluong"), bdK = HRM.sanLuongKy(db, p.nam, p.thang, "bandam");
-  const carry = CARRY.prepare(db, ky, sp.list, slK.rows, opts.bu, { quyChe: opts.quyChe || "2026" });
-  const kq = E.tinhBangLuong(Object.assign({}, carry.data, { bandam: bdK.rows }), p.nam, p.thang, opts.bu === undefined ? false : opts.bu, { quyChe: opts.quyChe || "2026", suppressProduction: carry.suppress });
+  const carry = CARRY.prepare(db, ky, sp.list, slK.rows, bu, { quyChe: opts.quyChe || "2026" });
+  const kq = E.tinhBangLuong(Object.assign({}, carry.data, { bandam: bdK.rows }), p.nam, p.thang, bu, { quyChe: opts.quyChe || "2026", suppressProduction: carry.suppress });
   CARRY.annotate(kq, carry.pay);
   kq.loiTyLeBH = GATE.insuranceRateIssues({ kq, staff: carry.staff, catalog: E.hieuLuc(db.dm_baohiem, "Mã bảo hiểm", p.nam, p.thang) }); // cùng kiểm tra với renderer, không tin kết quả renderer gửi
   const staffById = Object.fromEntries(carry.staff.map((x) => [x["Mã nhân viên"], x]));
@@ -143,4 +150,4 @@ function verifySnapshot(db, snap) {
   }
   return why;
 }
-module.exports = { verifySnapshot, computeKy, blockers, isPayrollFile, isPaymentFile, kyFromName, parseKy, checkExport };
+module.exports = { defaultBu, verifySnapshot, computeKy, blockers, isPayrollFile, isPaymentFile, kyFromName, parseKy, checkExport };
