@@ -55,7 +55,8 @@ jobs:
           "asar sha256: " + (Get-FileHash $asar -Algorithm SHA256).Hash
           $env:HAK_APP_ROOT = $asar
           $env:HAK_NODE_EXE = $exe
-          node tests/e2e/tc68-full-restore-kill.cjs 2>&1 | Tee-Object -FilePath tc68-packaged-results.txt
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & $exe tests/e2e/tc68-full-restore-kill.cjs 2>&1 | Tee-Object -FilePath tc68-packaged-results.txt
           if ($LASTEXITCODE -ne 0) { throw "TC-68 packaged failed" }
       - uses: actions/upload-artifact@v7
         if: always()
