@@ -19,7 +19,8 @@ const CO = { TenCty: "Công ty TNHH HAK", MaCty: "HAKQN", MST: "4000123456" };
 const watchdog = setTimeout(() => { console.error("Timed out TC-68 UI"); process.exit(1); }, 1500000); watchdog.unref();
 
 const dirOf = (n) => { const d = { root: path.join(base, n), data: path.join(base, n, "data"), lic: path.join(base, n, "lic"), out: path.join(base, n, "out") }; for (const x of [d.data, d.lic, d.out]) fs.mkdirSync(x, { recursive: true }); return d; };
-const launch = (d) => _electron.launch({ executablePath: EXE, args: ["--no-sandbox"], env: { ...process.env, HAK_USER_DATA: d.data, HAK_LICENSE_DIR: d.lic, HAK_NO_SHELL: "1", HAK_DOWNLOAD_DIR: d.out, HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_SCHEDULE_TICK_MS: "300000" } });
+// HAK_FB_PICK: hook kiểm thử có sẵn của app thay hộp thoại chọn gói (rs-stage theo tên chỉ hoạt động với thư mục sao lưu do người dùng đặt)
+const launch = (d, pick) => _electron.launch({ executablePath: EXE, args: ["--no-sandbox"], env: { ...process.env, ...(pick ? { HAK_FB_PICK: pick } : {}), HAK_USER_DATA: d.data, HAK_LICENSE_DIR: d.lic, HAK_NO_SHELL: "1", HAK_DOWNLOAD_DIR: d.out, HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_SCHEDULE_TICK_MS: "300000" } });
 const killApp = async (app) => { const pid = app.process().pid; try { if (process.platform === "win32") cp.execSync("taskkill /PID " + pid + " /T /F", { stdio: "ignore" }); else process.kill(pid, "SIGKILL"); } catch (e) { /* đã thoát */ } await wait(2500); };
 const closeApp = async (app) => { await Promise.race([app.close().catch(() => {}), wait(8000)]); try { await killApp(app); } catch (e) { /* none */ } };
 async function login(app) {
@@ -70,9 +71,9 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
   const cases = [["stage", "stage", "rollback", "STAGED"], ["commit", "commit", "rollback", "ASSETS_DONE"], ["swap", "swap", "forward", "ASSETS_DONE"], ["postcheck", "postcheck", "forward", "ASSETS_DONE"], ["none", "finish", "forward", "DONE"]];
   for (const [name, upTo, expect, expJ] of cases) {
     const d = dirOf("run-" + name); cloneInto(pre, d); fs.copyFileSync(pkgFile, path.join(d.out, fb.name));
-    app = await launch(d); page = await login(app);
+    app = await launch(d, path.join(d.out, fb.name)); page = await login(app);
     const pre0 = { staff: await staffOf(page), docs: await docsOf(page) };
-    const st = await page.evaluate((n) => window.hakFull.stage({ name: n }), fb.name);
+    const st = await page.evaluate((n) => window.hakFull.stage({}));
     ok("[" + name + "] stage qua app", st && st.ok, JSON.stringify(st).slice(0, 300));
     let jr = journal(d);
     if (upTo !== "stage") {
@@ -86,7 +87,7 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
     ok("[" + name + "] dừng đúng pha: journal lúc dừng = " + expJ, jr === expJ || (upTo === "postcheck" && jr === "ASSETS_DONE") , "journal=" + jr);
     if (name !== "none") await killApp(app); else await closeApp(app);
     // mở lại: app tự recover
-    app = await launch(d); page = await login(app);
+    app = await launch(d, path.join(d.out, fb.name)); page = await login(app);
     const staff = await staffOf(page), docs = await docsOf(page), jn = journal(d);
     if (expect === "rollback") {
       ok("[" + name + "] hoàn tác: dữ liệu trước khôi phục, không có dữ liệu gói", staff.includes("PRE-MARK") || !staff.includes("PKG-MARK"), JSON.stringify(staff));
@@ -98,7 +99,7 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
     ok("[" + name + "] journal kết thúc hợp lệ sau recover", jn === null || ["DONE", "ROLLED_BACK"].includes(jn), "journal=" + jn);
     // khôi phục lại sau sự cố: đủ số lượng, không nhân đôi
     if (expect === "rollback") {
-      const s2 = await page.evaluate((n) => window.hakFull.stage({ name: n }), fb.name); const c2 = s2.ok ? await page.evaluate((r) => window.hakFull.commit(r), s2.rid) : { ok: false };
+      const s2 = await page.evaluate((n) => window.hakFull.stage({})); const c2 = s2.ok ? await page.evaluate((r) => window.hakFull.commit(r), s2.rid) : { ok: false };
       if (c2.ok) { await page.evaluate((t) => window.hakStore.save(t), s2.text); await page.evaluate((r) => window.hakFull.postcheck(r), s2.rid); await page.evaluate((r) => window.hakFull.finish(r), s2.rid); }
       ok("[" + name + "] khôi phục lại sau sự cố: đủ đúng 2 chứng từ, không nhân đôi", (await docsOf(page)) === pre0.docs + 2, "docs=" + (await docsOf(page)));
     }
