@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/dreamy-brahmagupta-8585i1']
-    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/e2e/tc68-ui.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
+    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/e2e/tc68-ui.cjs', 'LuongHAK_Offline/tests/e2e/tc47-profile.cjs', 'LuongHAK_Offline/tests/e2e/qa-vm/make-qa-profile.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
 permissions:
   contents: read
 jobs:
@@ -66,6 +66,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'TC-68 UI failed' }
         env:
           HAK_QA_ISSUER_PEM: ${{ runner.temp }}\qa-issuer.pem
+      - name: DRY RUN of the activated-profile path (tc47-profile.cjs) with a short QA licence - same script the official-EXE VM run uses
+        shell: pwsh
+        run: |
+          $env:TC47_QA_CO = '{"TenCty":"Cong ty thu HAK","MaCty":"HAKQN","MST":"4000123456"}'
+          $env:TC47_USER = 'admin'; $env:TC47_PASS = 'MatKhauTC47-2026'
+          $prof = Join-Path $env:RUNNER_TEMP 'qa-profile'
+          node tests/e2e/qa-vm/make-qa-profile.cjs $env:QA_EXE "$env:RUNNER_TEMP\qa-issuer.pem" 150 $prof | Tee-Object -Variable o
+          $d = ($o | Where-Object { $_ -like 'DATA=*' }).Substring(5); $l = ($o | Where-Object { $_ -like 'LIC=*' }).Substring(4)
+          $env:HAK_PACKAGED_EXE = $env:QA_EXE; $env:HAK_PROFILE_DATA = $d; $env:HAK_PROFILE_LIC = $l
+          $env:HAK_QA_ISSUER_PEM = "$env:RUNNER_TEMP\qa-issuer.pem"; $env:TC47_MAX_WAIT_MIN = '10'
+          $env:TC47_RESULTS = "$PWD\tc47-profile-results.json"
+          node tests/e2e/tc47-profile.cjs 2>&1 | Tee-Object -FilePath tc47-profile-log.txt
+          if ($LASTEXITCODE -ne 0) { throw 'tc47-profile dry run failed' }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -73,4 +86,6 @@ jobs:
           path: |
             LuongHAK_Offline/tc68-packaged-results.txt
             LuongHAK_Offline/tc68-ui-results.txt
+            LuongHAK_Offline/tc47-profile-log.txt
+            LuongHAK_Offline/tc47-profile-results.json
           if-no-files-found: ignore
