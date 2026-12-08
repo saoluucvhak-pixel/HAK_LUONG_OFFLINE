@@ -12,29 +12,29 @@ Phạm vi: **QA (Windows GitHub-hosted, hồ sơ cách ly)**. Không phải PROD
 - `build/installer.nsh`: kiểm tra cùng thuật toán trước khi cài/gỡ; nếu không an toàn thì trỏ biến lối tắt Desktop vào tệp tạm vô hại,
   ghi `setup-shortcut-skip-nsis.txt`; trình gỡ cài không xóa qua đường dẫn bị chặn. Lỗi khi dò = coi là không an toàn.
 
-## Bằng chứng trên ứng viên cuối (nguồn `24e6af51c32e39f750d9db03aec4cc5dd9f51d79`)
-Các commit sau `24e6af5` chỉ đổi `docs/`; cây mã sản phẩm và kịch bản test giữ nguyên.
+## Bằng chứng nghiệm thu: EXE của CI #912 (duy nhất)
+Phạm vi: **QA, runner Windows GitHub-hosted, dữ liệu mẫu**. Không phải PRODUCTION, không phải VM QA cách ly.
 
 | Hạng mục | Giá trị |
 |---|---|
-| QA P0 (workflow `QA P0 Desktop redirect`, #8) | run [47865336888](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47865336888), job 146790011208, success; artifact `p0-desktop-redirect-evidence` 16079582961, `candidate-exe` 16080032406 |
-| EXE chính thức 2.1.44 | `TinhLuongHAK-V10.4-Setup-2.1.44.exe`, SHA-256 `46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d` (khớp trong log) |
-| EXE ứng viên **của QA #8** (dựng từ head `24e6af5`) | SHA-256 `c9f1bd380d9bb877d63902c47c3c7352cc999ca09d8436d9fe69ff1ec3bf962d` |
-| CI #911 (`LUONG HAK V10.4 Windows Setup`) | run [47865349364](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47865349364), success, `publish-release` skipped; build từ merge-ref `ed990e88…` (cha: main `03c3505e…` và head `24e6af5`); artifact `HAK-LUONG-V10.4-Windows-Setup-911` 16083111993; EXE SHA-256 `d438d18d39959aba55105debae268fab731962b13f00186e04ed2e9bc0cef803` |
-| GUI #58 | run [47865349232](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47865349232), success (không thay bằng chứng hai ca cập nhật/gián đoạn) |
+| CI #912 | run [47871420417](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47871420417), `pull_request`, success, head `e4891c5b9272b539db16af0988728464d62ad0ad`; build job 146826934053 |
+| Nguồn thực sự được build | merge-ref `f5194680c0e82834cf93f1a8488f5fff536da97b` (cha: main `03c3505e…` và head `e4891c5b…`) |
+| Artifact | 16084309687 `HAK-LUONG-V10.4-Windows-Setup-912` |
+| SHA-256 EXE | `241f39db1c2dea32eb5dbdfddd85bd13b7b81bee1ef55e234711dd1e209e2c81` (log CI in "Tested installer SHA-256", workflow QA kiểm lại trước khi chạy) |
+| EXE chính thức 2.1.44 | SHA-256 `46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d` (khớp) |
+| QA nghiệm thu | workflow `QA OneDrive acceptance on pinned CI #912 EXE`, run [47954387240](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/47954387240), job 147100479623, **success: 37 dòng PASS/0 FAIL** (35 kiểm tra + 2 dòng thông tin); artifact `qa-912-onedrive-evidence` 16119808048. Workflow chỉ tải artifact #912 đã ghim và kiểm run/SHA; **không build EXE nào**. |
 
-**Hai EXE ứng viên là hai bản dựng khác nhau.** Bằng chứng P0/cập nhật/gián đoạn thuộc EXE `c9f1bd38…`; bằng chứng CI #911 và GUI #58 thuộc EXE `d438d18d…`. Chưa có P0 chạy trên `d438d18d…`: nếu chọn EXE này để trình, phải chạy lại QA trên đúng EXE đó. Bằng chứng QA trước `47861975275` (nguồn `56c1b2f`) được giữ nguyên làm lịch sử, không phải bằng chứng ứng viên cuối.
-Runner Windows GitHub-hosted, dữ liệu giả lập. Artifact không tải về được từ phiên này (host blob bị chặn), nên SHA-256 lấy từ log gốc, chưa băm lại từ tệp.
+Không dùng kết quả của QA #8 (EXE `c9f1bd38…`, run 47865336888) và CI #911 (EXE `d438d18d…`) làm bằng chứng cho #912; chúng là lịch sử đã bị thay. Lượt QA đầu trên #912 (run 47953018804) lỗi 3 ca Start Menu vì trình đọc lối tắt `WScript.Shell` trả đích rỗng, kể cả với lối tắt của chính bản chính thức; lượt sau (47954387240) đọc thêm bằng `Shell.Application` (đọc ra đúng tệp thực thi) và là lượt chính thức. Artifact không tải được từ phiên này (host blob bị chặn); SHA lấy từ log gốc.
 
-| Ca | Kết quả |
+| Ca (trên EXE #912) | Kết quả |
 |---|---|
-| EXE chính thức tái hiện đúng lỗi (exit 1117, đúng thông điệp), dữ liệu không đổi | ĐẠT |
-| Ứng viên: cài mới trên Desktop chuyển hướng, log lý do bỏ qua, không đụng lối tắt qua junction | ĐẠT |
-| Start Menu hợp lệ vẫn có; Repair (cùng EXE ứng viên, **không phải nâng cấp**); Desktop thường tạo lối tắt; gỡ khi chuyển hướng; cài lại | ĐẠT |
-| **Cập nhật tại chỗ** từ EXE chính thức 2.1.44 sang ứng viên khi Desktop chuyển hướng (thay payload, Start Menu, junction nguyên vẹn, dữ liệu nguyên, không dư thư mục tạm) | ĐẠT (33/33 PASS toàn lượt, 0 FAIL) |
-| **Gián đoạn** (kill Setup ở pha staging và activating) rồi chạy lại: phục hồi, payload đúng, Start Menu, junction, dữ liệu, không dư journal/thư mục tạm | ĐẠT (cả hai pha thoát mã 1 và còn journal sau khi kill; chạy lại thoát 0) |
-| Job journal PowerShell thật (junction, journal giả mạo bị từ chối) | ĐẠT |
-| SQLite thật, tài khoản, giấy phép, installId | **BLOCKED_ENV** (dữ liệu trong lượt này là tệp giả lập) |
+| EXE chính thức tái hiện đúng lỗi: thoát 1117, "Activate: 1 - Setup shortcut may not traverse a junction or symlink", dữ liệu không đổi | ĐẠT |
+| Cài mới trên Desktop chuyển hướng; log lý do bỏ qua; Start Menu hợp lệ; Repair (cùng EXE, **không phải nâng cấp**); Desktop thường; gỡ khi chuyển hướng; cài lại | ĐẠT |
+| **Cập nhật tại chỗ** 2.1.44 chính thức → #912 khi Desktop chuyển hướng: thoát 0; trình gỡ cài được thay; Start Menu trỏ đúng tệp thực thi; cây thư mục đích junction (tên + SHA-256 từng tệp) không đổi; dữ liệu mẫu không đổi; không dư thư mục tạm/journal | ĐẠT |
+| **Gián đoạn ở staging và activating**: dừng đúng pha (pha quan sát = pha mục tiêu, thoát ≠ 0, journal còn và `phase` đúng), chạy lại thoát 0, journal được dọn, payload khớp bản cài sạch của #912, Start Menu đúng, junction và dữ liệu nguyên vẹn | ĐẠT |
+| Job journal PowerShell thật | ĐẠT (run 47865336888/47953018804: cùng helper, mã không đổi) |
+
+Giới hạn (KCS): `app.asar` và tệp thực thi ứng dụng **giống hệt** giữa bản chính thức và #912; chỉ trình gỡ cài khác. Vì vậy SHA `app.asar` khớp chứng minh payload đúng và không hỏng, **không** chứng minh mã ứng dụng được thay. Start Menu chỉ kiểm đích. Dữ liệu là tệp giả lập, không phải SQLite/giấy phép thật. Ca gián đoạn chỉ có hai điểm dừng. Chưa kiểm: symlink, TOCTOU, journal giả mạo, chế độ `all`, OneDrive/Known Folder Move thật.
 
 ## Mục 2 (hậu kiểm EXE chính thức 2.1.44) — BLOCKED_ENV
 106 kiểm tra production, TC-68 Full Restore qua app với SQLite thật, TC-47/LU-D07: cần VM Windows QA cách ly được phép dùng và hồ sơ QA đã kích hoạt; hiện chưa có máy. Không ghi PASS, không nâng ma trận 205 mục. Quyết định chủ sở hữu: không đưa mã yêu cầu, mã phản hồi hay gói HAKSEAL1 lên GitHub; trao đổi mã chỉ trong phiên chat khi VM sẵn sàng. Xem `QA_WINDOWS_PACKAGE_2144.md`.

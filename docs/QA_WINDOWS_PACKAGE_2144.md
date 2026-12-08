@@ -10,8 +10,7 @@ Gói gồm **hai phần tách biệt**. Không lấy kết quả phần này gá
 ## 1. Lấy EXE và kiểm SHA-256
 - **EXE chính thức** (Release v2.1.44): <https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.44>, tệp `TinhLuongHAK-V10.4-Setup-2.1.44.exe`.
   SHA-256 phải là `46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d`.
-- **EXE ứng viên:** artifact `candidate-exe` của lượt workflow *QA P0 Desktop redirect* trên đúng SHA nguồn ứng viên cuối. SHA nguồn, SHA-256 EXE, run, artifact được CI ghi trong `candidate-manifest.json` (artifact `p0-desktop-redirect-evidence`); chỉ dùng EXE có SHA-256 khớp manifest đó.
-  EXE của CI chính (`LUONG HAK V10.4 Windows Setup`) là một bản dựng khác của cùng nguồn và có SHA-256 riêng; ghi riêng, không đổi chỗ cho nhau.
+- **EXE ứng viên nghiệm thu: CI #912**, run 47871420417, artifact 16084309687 (`HAK-LUONG-V10.4-Windows-Setup-912`), SHA-256 `241f39db1c2dea32eb5dbdfddd85bd13b7b81bee1ef55e234711dd1e209e2c81`. Không dùng EXE khác thay thế; EXE của QA #8 (`c9f1bd38…`) và CI #911 (`d438d18d…`) là lịch sử.
 ```powershell
 (Get-FileHash .\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Algorithm SHA256).Hash
 (Get-FileHash .\candidate.exe -Algorithm SHA256).Hash
@@ -41,7 +40,7 @@ cd LuongHAK_Offline\tests\e2e
 # khôi phục snapshot, rồi:
 .\p0-update-interrupt.ps1 -Official C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Candidate C:\qa\candidate.exe -Evidence C:\qa\evidence-update
 ```
-Hai kịch bản đặt Desktop chuyển hướng qua junction `%USERPROFILE%\OneDriveFake`, cài vào `%LOCALAPPDATA%\Programs\hak-p0*`, dùng tệp dữ liệu giả lập, và luôn trả Desktop về giá trị ban đầu (khối `finally`).
+Trên GitHub runner, workflow `QA OneDrive acceptance on pinned CI #912 EXE` tải đúng artifact #912 và chạy hai kịch bản này (run 47954387240). Hai kịch bản đặt Desktop chuyển hướng qua junction `%USERPROFILE%\OneDriveFake`, cài vào `%LOCALAPPDATA%\Programs\hak-p0*`, dùng tệp dữ liệu giả lập, và luôn trả Desktop về giá trị ban đầu (khối `finally`).
 
 ## 5. Nơi lưu log
 - Kết quả: `<Evidence>\p0-results.json`, `<Evidence-update>\update-interrupt-results.json` (PASS/FAIL từng ca kèm chi tiết).
