@@ -21,7 +21,10 @@ const watchdog = setTimeout(() => { console.error("Timed out TC-68 UI"); process
 const dirOf = (n) => { const d = { root: path.join(base, n), data: path.join(base, n, "data"), lic: path.join(base, n, "lic"), out: path.join(base, n, "out") }; for (const x of [d.data, d.lic, d.out]) fs.mkdirSync(x, { recursive: true }); return d; };
 // HAK_FB_PICK: hook kiểm thử có sẵn của app thay hộp thoại chọn gói (rs-stage theo tên chỉ hoạt động với thư mục sao lưu do người dùng đặt)
 const launch = (d, pick) => _electron.launch({ executablePath: EXE, args: ["--no-sandbox"], env: { ...process.env, ...(pick ? { HAK_FB_PICK: pick } : {}), HAK_USER_DATA: d.data, HAK_LICENSE_DIR: d.lic, HAK_NO_SHELL: "1", HAK_DOWNLOAD_DIR: d.out, HAK_SQLITE_EXPORT_SYNC: "0", HAK_SQLITE_ADOPT_EXTERNAL: "0", HAK_SCHEDULE_TICK_MS: "300000" } });
-const killApp = async (app) => { const pid = app.process().pid; try { if (process.platform === "win32") cp.execSync("taskkill /PID " + pid + " /T /F", { stdio: "ignore" }); else process.kill(pid, "SIGKILL"); } catch (e) { /* đã thoát */ } await wait(2500); };
+// Kill THẬT tiến trình app (và con); sau đó dọn mọi tiến trình cùng tên để khóa single-instance không còn giữ cho lần mở sau
+const killApp = async (app) => { const pid = app.process().pid; try { if (process.platform === "win32") cp.execSync("taskkill /PID " + pid + " /T /F", { stdio: "ignore" }); else process.kill(pid, "SIGKILL"); } catch (e) { /* đã thoát */ }
+  await wait(1500); sweepApps(); await wait(2500); };
+const sweepApps = () => { try { if (process.platform === "win32") cp.execSync('taskkill /IM "Tinh Luong HAK.exe" /T /F', { stdio: "ignore" }); } catch (e) { /* không còn tiến trình */ } };
 const closeApp = async (app) => { await Promise.race([app.close().catch(() => {}), wait(8000)]); try { await killApp(app); } catch (e) { /* none */ } };
 async function login(app) {
   const page = await app.firstWindow();
@@ -29,6 +32,14 @@ async function login(app) {
   await page.fill("#main input[data-f=u]", USER); await page.fill("#main input[data-f=p]", PASS); await page.click("#main button.big");
   await page.waitForSelector("#nav button[data-k=home]", { timeout: 30000 });
   return page;
+}
+// Mở app và đăng nhập; nếu ô đăng nhập không xuất hiện (khóa single-instance còn sót), dọn tiến trình và thử lại đúng 1 lần
+async function openAndLogin(d, pick) {
+  for (let attempt = 1; ; attempt++) {
+    const app = await launch(d, pick);
+    try { return { app, page: await login(app) }; }
+    catch (e) { console.log("INFO mở/đăng nhập lần " + attempt + " thất bại: " + String(e.message).split("\n")[0]); await killApp(app).catch(() => {}); if (attempt >= 2) throw e; }
+  }
 }
 const journal = (d) => { try { return JSON.parse(fs.readFileSync(path.join(d.data, "restore-journal.json"), "utf8")).state; } catch (e) { return null; } };
 const sqliteOk = (d) => { const f = path.join(d.data, "data.sqlite"); if (!fs.existsSync(f)) return "no-sqlite"; const db = new DatabaseSync(f, { readOnly: true }); try { return db.prepare("PRAGMA integrity_check").get().integrity_check; } finally { db.close(); } };
@@ -56,7 +67,7 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
   if (PROFILE) { fs.cpSync(process.env.HAK_PROFILE_DATA, pre.data, { recursive: true }); fs.cpSync(process.env.HAK_PROFILE_LIC, pre.lic, { recursive: true }); } else { seed(pre, "PRE-MARK"); await activate(pre); }
   // 2. Hồ sơ nguồn: thêm dữ liệu PKG + 2 chứng từ rồi tạo Full Backup bằng app
   const src = dirOf("src"); cloneInto(pre, src);
-  let app = await launch(src), page = await login(app);
+  let { app, page } = await openAndLogin(src);
   const saved = await page.evaluate(() => { const r = window.hakStore.load(); const d = JSON.parse(r.text); d.nhanvien.push({ "Mã NV": "PKG-MARK", "Họ và tên": "Chỉ có trong gói" }); return window.hakStore.save(JSON.stringify(d)); });
   ok("Nguồn: lưu dữ liệu gói qua app", saved === true, saved);
   for (const [i, n] of ["bang-cong.png", "phieu.pdf"].entries()) {
@@ -71,7 +82,7 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
   const cases = [["stage", "stage", "rollback", "STAGED"], ["commit", "commit", "rollback", "ASSETS_DONE"], ["swap", "swap", "forward", "ASSETS_DONE"], ["postcheck", "postcheck", "forward", "ASSETS_DONE"], ["none", "finish", "forward", "DONE"]];
   for (const [name, upTo, expect, expJ] of cases) {
     const d = dirOf("run-" + name); cloneInto(pre, d); fs.copyFileSync(pkgFile, path.join(d.out, fb.name));
-    app = await launch(d, path.join(d.out, fb.name)); page = await login(app);
+    ({ app, page } = await openAndLogin(d, path.join(d.out, fb.name)));
     const pre0 = { staff: await staffOf(page), docs: await docsOf(page) };
     const st = await page.evaluate((n) => window.hakFull.stage({}));
     ok("[" + name + "] stage qua app", st && st.ok, JSON.stringify(st).slice(0, 300));
@@ -87,7 +98,7 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
     ok("[" + name + "] dừng đúng pha: journal lúc dừng = " + expJ, jr === expJ || (upTo === "postcheck" && jr === "ASSETS_DONE") , "journal=" + jr);
     if (name !== "none") await killApp(app); else await closeApp(app);
     // mở lại: app tự recover
-    app = await launch(d, path.join(d.out, fb.name)); page = await login(app);
+    ({ app, page } = await openAndLogin(d, path.join(d.out, fb.name)));
     const staff = await staffOf(page), docs = await docsOf(page), jn = journal(d);
     if (expect === "rollback") {
       ok("[" + name + "] hoàn tác: dữ liệu trước khôi phục, không có dữ liệu gói", staff.includes("PRE-MARK") || !staff.includes("PKG-MARK"), JSON.stringify(staff));
