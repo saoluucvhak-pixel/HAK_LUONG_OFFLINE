@@ -58,7 +58,8 @@ function Invoke-HakNode([string[]]$NodeArgs, [hashtable]$Env = @{}, [string]$Log
     [Environment]::SetEnvironmentVariable('PLAYWRIGHT_MODULE', (Join-Path $Root 'vendor\playwright-core'), 'Process')
     [Environment]::SetEnvironmentVariable('HAK_NODE_EXE', $Node, 'Process')
     foreach ($k in $Env.Keys) { [Environment]::SetEnvironmentVariable($k, [string]$Env[$k], 'Process') }
-    & $Node @NodeArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $Log | ForEach-Object { if ($_ -match '^(PASS|FAIL|NOT_RUN|TC68|TC47|SMOKE|ALL PASS|STAGE)') { Write-Host $_ } }
+    $wrap = Join-Path $Root 'tools\run.cjs'
+    & $Node $wrap @NodeArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $Log | ForEach-Object { if ($_ -match '^(PASS|FAIL|NOT_RUN|TC68|TC47|SMOKE|ALL PASS|STAGE)') { Write-Host $_ } }
     $script:NodeCode = $LASTEXITCODE
   } finally { foreach ($k in $save.Keys) { [Environment]::SetEnvironmentVariable($k, $save[$k], 'Process') } }
 }
