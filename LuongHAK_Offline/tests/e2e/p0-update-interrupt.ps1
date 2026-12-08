@@ -61,10 +61,18 @@ function Start-Link {
   $programs = (& $ps5 -NoProfile -Command "[Environment]::GetFolderPath('Programs')").Trim()
   Get-ChildItem $programs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'L.{1,3}ng HAK|Tinh Luong' } | Select-Object -First 1 -ExpandProperty FullName
 }
+function Link-Targets([string]$l) {
+  # Two independent readers; the Shell reader resolves through the shell like Explorer does.
+  $w = ''; $sh = ''
+  try { $w = (New-Object -ComObject WScript.Shell).CreateShortcut($l).TargetPath } catch { $w = "ERR:" + $_.Exception.Message }
+  try { $f = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $l)).ParseName((Split-Path $l -Leaf)); $sh = $f.GetLink.Path } catch { $sh = "ERR:" + $_.Exception.Message }
+  [pscustomobject]@{ wscript = $w; shell = $sh; size = (Get-Item -LiteralPath $l).Length }
+}
 function Start-Target {
   $l = Start-Link
   if (-not $l) { return '' }
-  (New-Object -ComObject WScript.Shell).CreateShortcut($l).TargetPath
+  $t = Link-Targets $l
+  if ($t.wscript) { $t.wscript } else { $t.shell }
 }
 function Start-Correct { $t = Start-Target; [bool]$t -and ($t -ieq (App-Exe).FullName) }
 function Tree-Snapshot([string]$dir) {
@@ -108,13 +116,15 @@ try {
   Install-Official-Normal
   $officialHash = Payload-Id
   Record 'U-official-asar-info' $true "official asar equals candidate asar: $((Payload 'asar') -eq ($candHash -replace '^asar=([0-9A-F]+) .*','$1')) (informational)"
+  $offLink = Start-Link
+  Record 'U-official-startmenu-diagnostic' $true ("official Start Menu lnk=[$offLink] " + $(if ($offLink) { (Link-Targets $offLink | ConvertTo-Json -Compress) } else { 'none' }) + " exe=$((App-Exe).FullName) (informational baseline)")
   Record 'U-official-installed' ($officialHash -match 'asar=[0-9A-F]{64}' -and $officialHash -ne $candHash) "official payload=[$officialHash]"
   Redirect-On
   [IO.File]::WriteAllText($sentinel, 'user file'); $script:junctionBefore = Tree-Snapshot $oneDriveTarget
   $code = Run-Setup $Candidate 'update'
   Record 'U-update-exit' ($code -eq 0) "exit=$code"
   Record 'U-update-payload-replaced' ((Payload-Id) -eq $candHash) "payload now=[$(Payload-Id)]"
-  Record 'U-update-startmenu' (Start-Correct) "Start Menu: $(Start-Link) -> $(Start-Target)"
+  Record 'U-update-startmenu' (Start-Correct) ("Start Menu: $(Start-Link) -> " + (Link-Targets (Start-Link) | ConvertTo-Json -Compress) + " expected=$((App-Exe).FullName)")
   Record 'U-update-junction-untouched' (Junction-Untouched) 'sentinel intact, nothing created through junction'
   Record 'U-update-data-intact' ((Hash-Data) -eq $dataBefore) 'synthetic SQLite/installId/licence files unchanged'
   Record 'U-update-no-leftovers' ((Leftovers) -eq 0 -and -not (Test-Path $journal)) "stage dirs=$(Leftovers) journal=$(Test-Path $journal)"
