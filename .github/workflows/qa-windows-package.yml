@@ -66,7 +66,7 @@ jobs:
         run: |
           $f = 'C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\README_QA_VI.md'; $bak = Get-Content $f -Raw
           Add-Content $f 'x'
-          $out = & C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\VERIFY_INSTALLER.ps1 -NoDownload 2>&1; $code = $LASTEXITCODE
+          $out = (& C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\VERIFY_INSTALLER.ps1 -NoDownload *>&1 | Out-String); $code = $LASTEXITCODE
           Set-Content $f $bak -NoNewline
           if ($code -eq 0 -or -not ($out -match 'khong khop')) { throw "tampering not detected: $code" }
           $global:LASTEXITCODE = 0
