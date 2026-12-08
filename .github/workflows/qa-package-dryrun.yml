@@ -1,0 +1,64 @@
+name: QA Windows package - preparation dry run (synthetic data)
+# Dry run of the VM package preparation steps on a GitHub-hosted runner with SYNTHETIC data and FAKE codes only.
+# Not a test of the product. Never contains real licence material.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+    paths:
+      - '.github/workflows/qa-package-dryrun.yml'
+      - 'LuongHAK_Offline/tests/e2e/qa-vm/**'
+permissions:
+  contents: read
+jobs:
+  dryrun:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Preflight - positive and negative
+        shell: pwsh
+        run: |
+          $qa = 'LuongHAK_Offline/tests/e2e/qa-vm'
+          Set-Content C:\HAK_QA_ISOLATED_VM.marker 'dry run on hosted runner'
+          $env:HAK_QA_ISOLATED_VM = '1'
+          $fake = Join-Path $env:RUNNER_TEMP 'fake.exe'; Set-Content $fake 'not an installer'
+          $sha = (Get-FileHash $fake -Algorithm SHA256).Hash
+          & "$qa/preflight.ps1" -Out "$env:RUNNER_TEMP\pf-ok" -SnapshotName 'dryrun-clean' -ExePaths $fake -ExpectedSha256 $sha -AllowExistingHakData
+          if ($LASTEXITCODE -ne 0) { throw 'preflight should pass with matching SHA' }
+          & "$qa/preflight.ps1" -Out "$env:RUNNER_TEMP\pf-bad" -SnapshotName 'dryrun-clean' -ExePaths $fake -ExpectedSha256 ('0' * 64) -AllowExistingHakData
+          if ($LASTEXITCODE -eq 0) { throw 'preflight must FAIL on SHA mismatch' }
+          "negative SHA case failed as expected"
+      - name: Result filtering - FAKE codes must be redacted
+        shell: pwsh
+        run: |
+          $qa = 'LuongHAK_Offline/tests/e2e/qa-vm'
+          $in = Join-Path $env:RUNNER_TEMP 'raw'; New-Item -ItemType Directory $in | Out-Null
+          @(
+            'PASS [swap] roll-forward ok',
+            'FAIL [x] something - detail',
+            'request HAK4.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+            'response HAKA4.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+            'PASS installId 0f8fad5b-d9cb-469f-a165-70867728950e sha256 abc',
+            'PASS seal HAKSEAL1:CCCCCCCCCCCCCC',
+            'PASS path C:\Users\someone\AppData\data.sqlite'
+          ) | Set-Content "$in\tc68-ui.txt"
+          Set-Content "$in\reset-request.local.txt" 'HAK4.DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD'
+          & "$qa/collect-results.ps1" -In $in -Out "$env:RUNNER_TEMP\out" -Label dry
+          if ($LASTEXITCODE -ne 0) { throw 'collect should succeed after redaction' }
+          $all = Get-ChildItem "$env:RUNNER_TEMP\out\filtered" -File | Get-Content -Raw
+          foreach ($p in 'HAK4\.A', 'HAKA4\.B', 'HAKSEAL1', '0f8fad5b', 'someone', 'HAK4\.D') { if ($all -match $p) { throw "leak: $p" } }
+          if (-not ($all -match 'PASS \[swap\]' -and $all -match 'FAIL \[x\]')) { throw 'PASS/FAIL lines must be kept' }
+          if (Get-ChildItem "$env:RUNNER_TEMP\out\filtered" -File | Where-Object Name -match 'reset-request') { throw 'request file must be excluded' }
+          Get-Content "$env:RUNNER_TEMP\out\filtered-manifest.json"
+          "redaction OK"
+      - name: Official-EXE runner refuses a wrong SHA
+        shell: pwsh
+        run: |
+          $env:HAK_QA_ISOLATED_VM = '1'
+          $fake = Join-Path $env:RUNNER_TEMP 'fake.exe'
+          $threw = $false
+          try { & 'LuongHAK_Offline/tests/e2e/qa-vm/run-official-tc68-tc47.ps1' -Official $fake -Repo . -ProfileData . -ProfileLic . -Out "$env:RUNNER_TEMP\o" -Password x } catch { $threw = $true; $_.Exception.Message }
+          if (-not $threw) { throw 'must refuse EXE with different SHA-256' }
