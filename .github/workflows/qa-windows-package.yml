@@ -70,31 +70,6 @@ jobs:
           Set-Content $f $bak -NoNewline
           if ($code -eq 0 -or -not ($out -match 'khong khop')) { throw "tampering not detected: $code" }
           $global:LASTEXITCODE = 0
-      - name: Diagnostic - node-host launch experiments (temporary)
-        shell: powershell
-        run: |
-          $ProgressPreference = 'SilentlyContinue'
-          $root = 'C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA'
-          & $root\VERIFY_INSTALLER.ps1 *>&1 | Out-Null
-          $hostDir = 'C:\hak-diag\nodehost'
-          Start-Process "$root\installers\TinhLuongHAK-V10.4-Setup-2.1.44.exe" -ArgumentList '/S', "/D=$hostDir" -Wait
-          Copy-Item "$hostDir\Tinh Luong HAK.exe" "$hostDir\hak-node.exe"
-          $env:ELECTRON_RUN_AS_NODE = '1'
-          Set-Content C:\hak-diag\t.cjs 'console.log("NODE_OK", process.version, process.cwd())'
-          "--- A: cwd=C:\ ---"; & "$hostDir\hak-node.exe" C:\hak-diag\t.cjs; "exit=$LASTEXITCODE"
-          Push-Location "$root\harness\LuongHAK_Offline"
-          "--- B: cwd=harness ---"; & "$hostDir\hak-node.exe" C:\hak-diag\t.cjs; "exit=$LASTEXITCODE"
-          $ErrorActionPreference = 'Continue'
-          $env:PLAYWRIGHT_MODULE = "$root\vendor\playwright-core"; $env:HAK_NODE_EXE = "$hostDir\hak-node.exe"
-          $env:HAK_REQUEST_CHANNEL='local'; $env:HAK_LOCAL_RESPONSE_FILE='C:\hak-diag\r.json'; $env:HAK_OWNER_GATE='0'; $env:HAK_SEAL_AUTHORS='local-qa'; $env:HAK_WAIT_MINUTES='90'
-          Set-Content C:\hak-diag\u.cjs 'console.log("ARGS", process.argv.slice(2).join(" "))'
-          "--- C: wrapper + args ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" C:\hak-diag\u.cjs --stable a --prev41 b --candidate c --route chain --out o 2>&1 | Out-String; "exit=$LASTEXITCODE"
-          $i = "$root\installers"
-          "--- D: harness real args + real installers ---"; $sw = [Diagnostics.Stopwatch]::StartNew()
-          & "$hostDir\hak-node.exe" "$root\tools\run.cjs" tests/e2e/production-upgrade.cjs --stable "$i\TinhLuongHAK-V10.4-Setup-2.1.38.exe" --prev41 "$i\TinhLuongHAK-V10.4-Setup-2.1.41.exe" --candidate "$i\TinhLuongHAK-V10.4-Setup-2.1.44.exe" --route chain --out C:\hak-diag\o 2>&1 | ForEach-Object { "$_" } | Select-Object -First 60
-          "exit=$LASTEXITCODE seconds=$($sw.Elapsed.TotalSeconds)"
-          Pop-Location
-          $global:LASTEXITCODE = 0
       - name: RUN_QA Auto (smoke + group A/B) - no licence
         shell: powershell
         run: |

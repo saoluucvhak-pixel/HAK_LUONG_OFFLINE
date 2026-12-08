@@ -43,11 +43,18 @@ function Assert-Isolated {
 # ---- 2. Node host = chinh EXE cong khai da cai, doi ten de khong bi taskkill nham ----
 function Ensure-NodeHost {
   if (Test-Path $Node) { return }
-  Log 'Cai EXE cong khai vao thu muc node-host (chi de lay moi truong Node cua Electron)...'
-  $p = Start-Process $Official -ArgumentList '/S', "/D=$NodeDir" -Wait -PassThru
+  Log 'Cai tam EXE cong khai de lay moi truong Node cua Electron, sao chep roi go cai dat de khong de lai dang ky/ung dung...'
+  $tmpInst = Join-Path $Work 'nodehost-install'
+  $p = Start-Process $Official -ArgumentList '/S', "/D=$tmpInst" -Wait -PassThru
   if ($p.ExitCode -ne 0) { throw "Cai node-host that bai, exit $($p.ExitCode)" }
-  $src = Get-ChildItem $NodeDir -Filter '*.exe' | Where-Object { $_.Name -notmatch '^(uninstall|Uninstall)' } | Select-Object -First 1
-  Copy-Item $src.FullName $Node -Force
+  $src = Get-ChildItem $tmpInst -Filter '*.exe' | Where-Object { $_.Name -notmatch '^(uninstall|Uninstall)' } | Select-Object -First 1
+  if (-not $src) { throw 'Khong thay EXE ung dung sau khi cai node-host' }
+  [void][IO.Directory]::CreateDirectory($NodeDir)
+  Copy-Item (Join-Path $tmpInst '*') $NodeDir -Recurse -Force
+  Copy-Item (Join-Path $NodeDir $src.Name) $Node -Force
+  Get-ChildItem $NodeDir -Filter '*.exe' | Where-Object { $_.Name -match '^(uninstall|Uninstall)' } | Remove-Item -Force
+  $un = Get-ChildItem $tmpInst -Filter '*.exe' | Where-Object { $_.Name -match '^(uninstall|Uninstall)' } | Select-Object -First 1
+  if ($un) { Start-Process $un.FullName -ArgumentList '/S', "_?=$tmpInst" -Wait; Remove-Item $tmpInst -Recurse -Force -ErrorAction SilentlyContinue }
   Set-Content (Join-Path $Work 'qa-owned.marker') 'goi QA tao' -Encoding ASCII
 }
 function Invoke-HakNode([string[]]$NodeArgs, [hashtable]$Env = @{}, [string]$Log = '') {
@@ -129,7 +136,7 @@ function Phase-GroupC {
 }
 function Phase-Collect { & (Join-Path $Root 'COLLECT_EVIDENCE.ps1') -In $Out -Out $Ev }
 function Phase-Cleanup {
-  if (Test-Path (Join-Path $NodeDir 'Uninstall Tinh Luong HAK.exe')) { Start-Process (Join-Path $NodeDir 'Uninstall Tinh Luong HAK.exe') -ArgumentList '/S' -Wait }
+  Remove-Item $NodeDir -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item (Join-Path $Work 'qa-owned.marker') -Force -ErrorAction SilentlyContinue
 }
 
