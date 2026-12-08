@@ -5,8 +5,8 @@ param([Parameter(Mandatory)][string]$Official, [Parameter(Mandatory)][string]$Re
   [string]$ResetResponseFile = 'C:\hak-qa\reset-response.json')
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or $env:HAK_QA_ISOLATED_VM -ne '1' -or -not (Test-Path 'C:\HAK_QA_ISOLATED_VM.marker')) { throw 'Chỉ chạy trên VM QA cách ly có dấu C:\HAK_QA_ISOLATED_VM.marker' }
-$OFFICIAL = '46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d'
-$h = (Get-FileHash $Official -Algorithm SHA256).Hash.ToLowerInvariant(); if ($h -ne $OFFICIAL) { throw "SHA-256 EXE công khai không khớp: $h" }
+$OfficialPinnedSha = '46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d'
+$h = (Get-FileHash $Official -Algorithm SHA256).Hash.ToLowerInvariant(); if ($h -ne $OfficialPinnedSha) { throw "SHA-256 EXE công khai không khớp: $h" }
 [void][IO.Directory]::CreateDirectory($Out)
 $inst = Join-Path $env:LOCALAPPDATA 'Programs\hak-official-qa'
 Start-Process $Official -ArgumentList '/S', "/D=$inst" -Wait
