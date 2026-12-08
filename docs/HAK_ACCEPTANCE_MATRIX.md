@@ -306,3 +306,6 @@ Nguyên tắc: mọi dòng dưới đây là bằng chứng bổ sung. Không d�
 | 106 kiểm tra production: mục 35–106 (nhóm C) | — | — | — | chưa chạy | — | **BLOCKED_ENV**: cần giấy phép production thật cho máy QA (chủ sở hữu cấp qua chat, không qua GitHub) |
 
 Chi tiết phân loại: `docs/PRODUCTION_106_CLASSIFICATION_2144.md`. `TC-50`, `LC-26` giữ `DEFERRED`; 7 mục `N/A`, `LU-D17A/B` không đổi.
+
+### Gói nghiệm thu Windows QA độc lập (PR #242, bổ sung — KHÔNG đổi trạng thái hay tổng số)
+Gói `HAK_LUONG_WINDOWS_QA.zip` và phân loại từng tiêu chí còn phụ thuộc xem `docs/QA_GAP_BY_CRITERION_2144.md`. Tổng 205 tiêu chí và trạng thái giữ nguyên (196 PASS · 2 DEFERRED · 7 N/A); dòng TC-68 “thao tác qua giao diện app chưa có” nay đã có kịch bản `tests/e2e/tc68-ui.cjs` (47/47 trên EXE QA-key, run 47985269543) nhưng PASS production vẫn chờ EXE công khai.

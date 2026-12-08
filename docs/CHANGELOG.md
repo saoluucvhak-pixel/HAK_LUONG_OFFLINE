@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.44] — bổ sung QA (PR #242, chưa phát hành)
+- Gói nghiệm thu Windows QA độc lập `HAK_LUONG_WINDOWS_QA.zip` (START_QA/RUN_QA/VERIFY_INSTALLER/COLLECT_EVIDENCE, manifest SHA-256, dữ liệu giả lập); kịch bản TC-68 qua giao diện app và TC-47/LU-D07 trên hồ sơ đã kích hoạt; Standard User trên đúng EXE #912; không đổi mã sản phẩm, Product ID, App ID, khóa công khai.
+
 ## [2.1.44] — 06/12/2026
 - **Bản vá hậu kiểm TC-47 / LU-D07 (Issue #234, PR #241):** Chặn đầy đủ đọc/ghi/job chạy nền khi giấy phép hết hạn giữa phiên (`main.js`, `main/year-job.js`), giữ nguyên 25 công thức lương, Product ID, App ID, public key, HAK V4, ngoại lệ `TC-50`/`LC-26` `DEFERRED`, `7 N/A`, `LU-D17A/B` và `HAKR1/HAKRA1 production OFF`. Chi tiết: `docs/releases/v2.1.44.md`.
 
