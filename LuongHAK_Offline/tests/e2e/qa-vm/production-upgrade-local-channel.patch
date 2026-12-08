@@ -1,0 +1,30 @@
+diff --git a/LuongHAK_Offline/tests/e2e/production-upgrade.cjs b/LuongHAK_Offline/tests/e2e/production-upgrade.cjs
+index 559d864..c324709 100644
+--- a/LuongHAK_Offline/tests/e2e/production-upgrade.cjs
++++ b/LuongHAK_Offline/tests/e2e/production-upgrade.cjs
+@@ -80,6 +80,25 @@ async function askOwner(title, wire, lines) {
+   const note = [title, "", "Mã yêu cầu HAK4 (công khai, dùng một lần, chỉ đúng máy thử này). Yêu cầu này THAY THẾ mọi yêu cầu trước.", ...lines, "", "```", wire, "```", "",
+     `Phiên: \`${session}\` — máy thử giữ phiên tối đa ${WAIT_MIN} phút (workflow: ${process.env.GITHUB_SERVER_URL}/${REPO}/actions/runs/${process.env.GITHUB_RUN_ID}). Dữ liệu thử là giả lập.`, "",
+     "Cấp HAKA4 + file .haksetup từ License Center production. Niêm phong bằng `docs/tools/seal-response.html`, rồi đăng **đúng một bình luận** vào Issue này.", "", "Khóa niêm phong công khai:", "```", pub, "```"].join("\n");
++  if (process.env.HAK_REQUEST_CHANNEL === "local") {
++    // Kênh cục bộ trên VM QA cách ly: KHÔNG đăng GitHub, KHÔNG in mã vào log. Yêu cầu ghi ra tệp trong thư mục kết quả của VM;
++    // người vận hành lấy mã ở đó, nhận phản hồi trong phiên chat riêng rồi đặt JSON {"response","file"} vào HAK_LOCAL_RESPONSE_FILE.
++    const respFile = process.env.HAK_LOCAL_RESPONSE_FILE;
++    if (!respFile) throw new Error("Thiếu HAK_LOCAL_RESPONSE_FILE cho kênh cục bộ");
++    const reqFile = path.join(OUT, "local-request-" + session + ".txt");
++    fs.writeFileSync(reqFile, note + "\n");
++    console.log("Yêu cầu HAK4 đã ghi ra tệp cục bộ " + reqFile + " (không đăng GitHub, không in nội dung). Chờ tệp phản hồi " + respFile + " tối đa " + WAIT_MIN + " phút.");
++    const until = Date.now() + WAIT_MIN * 60000;
++    while (Date.now() < until) {
++      if (fs.existsSync(respFile)) {
++        const j = JSON.parse(fs.readFileSync(respFile, "utf8")); fs.rmSync(respFile, { force: true });
++        if (typeof j.response !== "string" || typeof j.file !== "string") throw new Error("Tệp phản hồi cục bộ thiếu response/file");
++        console.log("::add-mask::" + j.response); return j;
++      }
++      await sleep(5000);
++    }
++    return null;
++  }
+   if (process.env.HAK_REQUEST_CHANNEL === "chat") {
+     // Kênh riêng (LU-D09): KHÔNG in mã, KHÔNG đăng GitHub. Yêu cầu được mã hóa lai cho khóa công khai kiểm thử (HAK_CHANNEL_PUB)
+     // và ghi ra file; chỉ chủ kênh giữ khóa riêng mới mở được. Log chỉ ghi trạng thái.

@@ -49,7 +49,26 @@ Hai kịch bản đặt Desktop chuyển hướng qua junction `%USERPROFILE%\On
 - Nguồn gốc trên máy: `%LOCALAPPDATA%\HAK\LuongOffline\` (`setup-transaction-error.txt`, `setup-shortcut-log.txt`, `setup-shortcut-skip-nsis.txt`).
 - Chỉ đưa lên GitHub phần kết quả đã lọc (PASS/FAIL, SHA, run/ID). **Không** đưa mã yêu cầu, mã phản hồi, gói HAKSEAL1, `.haksetup`, installId hay dữ liệu lương lên GitHub.
 
-## 6. Phần B — hậu kiểm EXE chính thức 2.1.44: `BLOCKED_ENV`
-Thiếu: (1) VM Windows QA được phép dùng và gắn vào phiên làm việc; (2) hồ sơ QA đã kích hoạt hợp lệ (hoặc cấp mới qua phiên chat khi VM sẵn sàng).
-Harness production hiện có (nhánh `claude/lucid-johnson-cbg4sg`) trao đổi cấp phép qua Issue #234; theo quyết định chủ sở hữu, kênh đó **không dùng**.
-Phần B phải chạy trên VM với kênh trao đổi trong chat, nên cần chỉnh harness trước. Trạng thái: 106 kiểm tra `BLOCKED_ENV`, TC-68 qua app `BLOCKED_ENV`, TC-47/LU-D07 `BLOCKED_ENV`. Không ghi PASS; không nâng ma trận 205 mục.
+## 6. Phần B — hậu kiểm EXE chính thức 2.1.44 (VM QA cách ly)
+**Trạng thái hiện tại: `BLOCKED_ENV`** — chưa có VM Windows QA cách ly được phép dùng và chưa có hồ sơ QA đã kích hoạt. Không ghi PASS; không nâng ma trận 205 mục; không hỏi mã cho đến khi phiên sẵn sàng.
+
+### 6.1 106 kiểm tra production (chuỗi 2.1.38 → 2.1.41 → **2.1.44 công khai**)
+Dùng harness production sẵn có (nhánh `claude/lucid-johnson-cbg4sg`, commit `302d78cf00a5351262e8f7b4ec18bbc8b510435b`, `tests/e2e/production-upgrade.cjs`) với EXE công khai 2.1.44 làm `--candidate`.
+Đường trao đổi qua Issue được thay bằng **kênh cục bộ**: `tests/e2e/qa-vm/production-upgrade-local-channel.patch` (đã kiểm `git apply --check` trên đúng commit và `node --check`) thêm `HAK_REQUEST_CHANNEL=local`: yêu cầu ghi ra tệp `local-request-<phiên>.txt` trên VM (không in log, không đăng GitHub), phản hồi đọc từ `HAK_LOCAL_RESPONSE_FILE` (JSON `{"response","file"}`) do người vận hành đặt vào trong phiên QA riêng.
+```powershell
+# Lấy 2.1.38 (SHA 7a761741…404c) và 2.1.41 (da72d0f6…1918) từ Releases; kiểm SHA trước khi chạy (script tự kiểm).
+git clone https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE harness; git -C harness checkout 302d78cf00a5351262e8f7b4ec18bbc8b510435b
+$env:HAK_QA_ISOLATED_VM='1'
+# Preflight (không cần giấy phép): dữ liệu giữ nguyên qua 2.1.38 -> 2.1.41 -> 2.1.44 chưa kích hoạt
+.\run-official-106.ps1 -Official C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Stable C:\qa\...-2.1.38.exe -Prev41 C:\qa\...-2.1.41.exe -Harness C:\qa\harness -Out C:\qa\out-preflight
+# Đầy đủ (cần hồ sơ đã kích hoạt; phản hồi đặt vào C:\hak-qa\response.json khi harness yêu cầu):
+.\run-official-106.ps1 -Full ... -Out C:\qa\out-full
+```
+Kết quả: `<Out>\results.json` (từng ca) và `<Out>\filtered-summary.json` (chỉ số ca PASS/FAIL và SHA — phần duy nhất được báo lên GitHub).
+Lưu ý: preflight **không** phải bằng chứng TC-56/RC-59 (harness tự ghi `preflight.txt`).
+
+### 6.2 TC-68 và TC-47/LU-D07 trên EXE công khai
+Repo chỉ có kịch bản mức SOURCE (`tc68-full-restore-kill.cjs`, `audit-mid-session-read-check.cjs`, khóa phát hành thử): **không thay** cho EXE công khai. Chưa có kịch bản mức EXE nối kênh cục bộ; cần dựng trên VM có hồ sơ đã kích hoạt. Trạng thái `BLOCKED_ENV` (thiếu VM, hồ sơ và kịch bản mức EXE).
+
+### 6.3 Còn thiếu để mở khóa
+VM Windows QA có snapshot được gắn vào phiên; hồ sơ QA đã kích hoạt hợp lệ (nếu cần cấp mới: chỉ trao đổi mã trong chat này khi VM sẵn sàng); viết kịch bản mức EXE cho TC-68 và TC-47/LU-D07.
