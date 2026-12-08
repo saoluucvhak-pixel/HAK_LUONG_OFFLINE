@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const ri = require("../../v33/read-isolation");
-const { applyMutationToDoc, withMergedNguoidung } = require("../../main/mutation-apply");
+const { applyMutationToDoc, withMergedNguoidung } = require("../../v33/mutation-apply");
 const gate = require("../../main/payroll-gate");
 const { createPolicy } = require("../../main/write-policy.js");
 const companyData = require("../../v33/company-data-dir");

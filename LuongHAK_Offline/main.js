@@ -33,7 +33,7 @@ function outsideDataDir(dir, base, P, plat) {
 const payGate = require("./main/payroll-gate");
 const passwordKdf = require("./v33/password-kdf");
 const readIsolation = require("./v33/read-isolation");
-const { applyMutationToDoc, withMergedNguoidung } = require("./main/mutation-apply");
+const { applyMutationToDoc, withMergedNguoidung } = require("./v33/mutation-apply");
 const { createCompanyRegistry } = require("./v33/company-registry");
 const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
