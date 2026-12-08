@@ -84,9 +84,12 @@ jobs:
           "--- A: cwd=C:\ ---"; & "$hostDir\hak-node.exe" C:\hak-diag\t.cjs; "exit=$LASTEXITCODE"
           Push-Location "$root\harness\LuongHAK_Offline"
           "--- B: cwd=harness ---"; & "$hostDir\hak-node.exe" C:\hak-diag\t.cjs; "exit=$LASTEXITCODE"
-          "--- C: wrapper + harness no args ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" tests/e2e/production-upgrade.cjs 2>&1 | Select-Object -First 8; "exit=$LASTEXITCODE"
-          $env:HAK_SEAL_AUTHORS = 'x'
-          "--- D: with HAK_SEAL_AUTHORS ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" tests/e2e/production-upgrade.cjs --stable a --prev41 b --candidate c --out C:\hak-diag\o 2>&1 | Select-Object -First 8; "exit=$LASTEXITCODE"
+          $ErrorActionPreference = 'Continue'
+          $env:PLAYWRIGHT_MODULE = "$root\vendor\playwright-core"; $env:HAK_NODE_EXE = "$hostDir\hak-node.exe"
+          $env:HAK_REQUEST_CHANNEL='local'; $env:HAK_LOCAL_RESPONSE_FILE='C:\hak-diag\r.json'; $env:HAK_OWNER_GATE='0'; $env:HAK_SEAL_AUTHORS='local-qa'; $env:HAK_WAIT_MINUTES='90'
+          Set-Content C:\hak-diag\u.cjs 'console.log("ARGS", process.argv.slice(2).join(" "))'
+          "--- C: wrapper + args ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" C:\hak-diag\u.cjs --stable a --prev41 b --candidate c --route chain --out o 2>&1 | Out-String; "exit=$LASTEXITCODE"
+          "--- D: harness real args (fake files) ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" tests/e2e/production-upgrade.cjs --stable a --prev41 b --candidate c --route chain --out C:\hak-diag\o 2>&1 | Out-String; "exit=$LASTEXITCODE"
           Pop-Location
           $global:LASTEXITCODE = 0
       - name: RUN_QA Auto (smoke + group A/B) - no licence
