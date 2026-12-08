@@ -2,6 +2,7 @@
 # 1) Doi chieu MANIFEST.sha256.txt cho moi tep trong goi. 2) Tai (neu thieu) bo cai CHINH THUC tu GitHub Release va doi chieu SHA-256 ghim san.
 param([string]$Root = $PSScriptRoot, [string]$Installers = (Join-Path $PSScriptRoot 'installers'), [switch]$NoDownload)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # PowerShell 5.1: thanh tien trinh lam tai rat cham
 $fail = 0
 function Say([string]$r, [string]$m) { Write-Host ("{0} {1}" -f $r, $m); if ($r -eq 'FAIL') { $script:fail++ } }
 $man = Join-Path $Root 'MANIFEST.sha256.txt'
@@ -34,4 +35,4 @@ foreach ($k in $pins.Keys) {
   $sig = (Get-AuthenticodeSignature $f).Status
   Write-Host "INFO $k Authenticode: $sig (ban 2.1.44 chua ky so la dung thiet ke; SmartScreen co the canh bao - KHONG tat SmartScreen, chon 'Van chay' tren may ao)"
 }
-if ($fail) { Write-Host 'VERIFY FAIL'; exit 1 } else { Write-Host 'VERIFY PASS' }
+if ($fail) { Write-Host 'VERIFY FAIL'; exit 1 } else { Write-Host 'VERIFY PASS'; exit 0 }
