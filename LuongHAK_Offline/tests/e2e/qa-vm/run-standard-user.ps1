@@ -59,6 +59,8 @@ try {
   if (Test-Path $ev) { Copy-Item $ev\* $Evidence -Recurse -Force }
   [ordered]@{ user = "$env:COMPUTERNAME\$name"; inAdministrators = $isAdmin; taskRunLevel = "$($info.Principal.RunLevel)"; taskLogonType = "$($info.Principal.LogonType)"; lastTaskResult = $res } |
     ConvertTo-Json | Set-Content (Join-Path $Evidence 'rights-outer.json')
+  Write-Host '--- rights seen INSIDE the test session ---'
+  $ri = Join-Path $Evidence 'rights-inner.json'; if (Test-Path $ri) { $r = Get-Content $ri -Raw | ConvertFrom-Json; Write-Host ("user={0} isAdministratorRole={1} highIntegrity={2} integrity=[{3}] hasSeDebug={4}" -f $r.user, $r.isAdministratorRole, $r.highIntegrity, $r.integrity, $r.hasSeDebug); Write-Host ('enabled privileges: ' + ($r.enabledPrivileges -join ', ')) }
   Get-Content (Join-Path $Evidence 'inner-status.txt') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
   foreach ($l in 'p0-update-interrupt.log', 'p0-desktop-redirect.log') { $f = Join-Path $Evidence $l; if (Test-Path $f) { Get-Content $f | Select-String -Pattern '^(PASS|FAIL)' | ForEach-Object { Write-Host $_.Line } } }
   if ($res -ne 0) { throw "Standard User run failed (task result $res)" }
