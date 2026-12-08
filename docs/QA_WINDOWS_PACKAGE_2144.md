@@ -25,12 +25,25 @@ $env:HAK_QA_ISOLATED_VM = '1'
 ```
 Các kịch bản từ chối chạy nếu thiếu dấu này (và ngoài GitHub-hosted runner).
 
+**Phần mềm cần cài trên VM (một lần, rồi tạo snapshot sạch):** Windows 10/11 x64 cập nhật; Node.js 22 LTS; PowerShell 7; Git; (tùy chọn) Hyper-V để snapshot. Không cài sẵn bản HAK nào, không đăng nhập OneDrive thật.
+
+**Preflight (chạy trước MỖI lượt; ghi `preflight.json`):**
+```powershell
+cd <kho>\LuongHAK_Offline	ests\e2e\qa-vm
+.\preflight.ps1 -Out C:\hak-qa\out -SnapshotName hak-qa-clean-2144 `
+  -ExePaths C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe,C:\qa\candidate.exe `
+  -ExpectedSha256 46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d,241f39db1c2dea32eb5dbdfddd85bd13b7b81bee1ef55e234711dd1e209e2c81
+```
+Kiểm: dấu VM cách ly, HĐH, dung lượng, Node/pwsh/git, không có dữ liệu HAK sẵn (snapshot sạch; với snapshot đã kích hoạt thêm `-AllowExistingHakData`), tên snapshot, SHA-256 từng EXE. Thoát mã 1 nếu có FAIL — không chạy tiếp.
+
 ## 3. Snapshot (Hyper-V; hypervisor khác dùng chức năng tương đương)
 ```powershell
 Checkpoint-VM -Name <TênVM-QA> -SnapshotName hak-qa-clean-2144     # trước khi chạy
 Restore-VMSnapshot -VMSnapshot (Get-VMSnapshot -VMName <TênVM-QA> -Name hak-qa-clean-2144) -Confirm:$false   # khôi phục sau mỗi lượt
 ```
 Khôi phục snapshot sau mỗi lượt để cấu hình Desktop chuyển hướng, thư mục cài và dữ liệu QA trở về trạng thái sạch.
+
+**Hai snapshot:** (1) `hak-qa-clean-2144` — sạch, chưa cài HAK, dùng cho Phần A và preflight 106; (2) `hak-qa-activated-2144` — tạo SAU KHI công ty thử đã kích hoạt giấy phép QA hợp lệ (xem 6.4), dùng cho nhóm C, TC-68 và TC-47/LU-D07. Ghi tên snapshot vào `preflight.json`.
 
 ## 4. Phần A — lệnh chạy (đã chạy trên GitHub runner; chạy lại trên VM nếu cần)
 Từ thư mục chứa kho mã (nhánh PR #242), PowerShell 7 hoặc Windows PowerShell:
@@ -42,6 +55,9 @@ cd LuongHAK_Offline\tests\e2e
 ```
 Trên GitHub runner, workflow `QA OneDrive acceptance on pinned CI #912 EXE` tải đúng artifact #912 và chạy hai kịch bản này (run 47954387240). Hai kịch bản đặt Desktop chuyển hướng qua junction `%USERPROFILE%\OneDriveFake`, cài vào `%LOCALAPPDATA%\Programs\hak-p0*`, dùng tệp dữ liệu giả lập, và luôn trả Desktop về giá trị ban đầu (khối `finally`).
 
+### 4.1 Standard User (đã chạy trên GitHub runner)
+Workflow `QA Standard User on pinned CI #912 EXE` (`qa-912-standard-user.yml`, script `qa-vm/run-standard-user.ps1` + `std-user-inner.ps1`) tạo tài khoản cục bộ tạm `hakstd` (chỉ nhóm Users), đăng ký tác vụ `RunLevel=Limited` và chạy hai kịch bản P0 bằng tài khoản đó; quyền thực tế được ghi vào `rights-outer.json` / `rights-inner.json`. Quyền quản trị chỉ dùng để tạo tài khoản và sao chép tệp. Trên VM, cách tương đương: đăng nhập bằng tài khoản người dùng thường và chạy trực tiếp mục 4.
+
 ## 5. Nơi lưu log
 - Kết quả: `<Evidence>\p0-results.json`, `<Evidence-update>\update-interrupt-results.json` (PASS/FAIL từng ca kèm chi tiết).
 - Log Setup: `<Evidence>\*-setup-transaction-error.txt`, `*-setup-shortcut-log.txt` (helper, UTF-8), `*-setup-shortcut-skip-nsis.txt` (NSIS, UTF-16LE).
@@ -49,25 +65,68 @@ Trên GitHub runner, workflow `QA OneDrive acceptance on pinned CI #912 EXE` t�
 - Chỉ đưa lên GitHub phần kết quả đã lọc (PASS/FAIL, SHA, run/ID). **Không** đưa mã yêu cầu, mã phản hồi, gói HAKSEAL1, `.haksetup`, installId hay dữ liệu lương lên GitHub.
 
 ## 6. Phần B — hậu kiểm EXE chính thức 2.1.44 (VM QA cách ly)
-**Trạng thái hiện tại: `BLOCKED_ENV`** — chưa có VM Windows QA cách ly được phép dùng và chưa có hồ sơ QA đã kích hoạt. Không ghi PASS; không nâng ma trận 205 mục; không hỏi mã cho đến khi phiên sẵn sàng.
+Trạng thái từng khâu: xem bảng cuối mục. Nhóm C và PASS production của TC-47/LU-D07/TC-68 **chỉ** tính khi chạy trên đúng EXE công khai 2.1.44 (`46419cd4…8b8d`); EXE QA-key, #912 hay #925 **không** thay thế.
 
 ### 6.1 106 kiểm tra production (chuỗi 2.1.38 → 2.1.41 → **2.1.44 công khai**)
-Dùng harness production sẵn có (nhánh `claude/lucid-johnson-cbg4sg`, commit `302d78cf00a5351262e8f7b4ec18bbc8b510435b`, `tests/e2e/production-upgrade.cjs`) với EXE công khai 2.1.44 làm `--candidate`.
-Đường trao đổi qua Issue được thay bằng **kênh cục bộ**: `tests/e2e/qa-vm/production-upgrade-local-channel.patch` (đã kiểm `git apply --check` trên đúng commit và `node --check`) thêm `HAK_REQUEST_CHANNEL=local`: yêu cầu ghi ra tệp `local-request-<phiên>.txt` trên VM (không in log, không đăng GitHub), phản hồi đọc từ `HAK_LOCAL_RESPONSE_FILE` (JSON `{"response","file"}`) do người vận hành đặt vào trong phiên QA riêng.
+Harness: nhánh `claude/lucid-johnson-cbg4sg`, commit `302d78cf00a5351262e8f7b4ec18bbc8b510435b`, `tests/e2e/production-upgrade.cjs`, với EXE công khai 2.1.44 làm `--candidate`. Kênh trao đổi Issue được thay bằng **kênh cục bộ** (`qa-vm/production-upgrade-local-channel.patch`): yêu cầu ghi ra tệp trên VM, phản hồi đọc từ `C:\hak-qa\response.json`; không đăng GitHub.
 ```powershell
-# Lấy 2.1.38 (SHA 7a761741…404c) và 2.1.41 (da72d0f6…1918) từ Releases; kiểm SHA trước khi chạy (script tự kiểm).
 git clone https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE harness; git -C harness checkout 302d78cf00a5351262e8f7b4ec18bbc8b510435b
 $env:HAK_QA_ISOLATED_VM='1'
-# Preflight (không cần giấy phép): dữ liệu giữ nguyên qua 2.1.38 -> 2.1.41 -> 2.1.44 chưa kích hoạt
-.\run-official-106.ps1 -Official C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Stable C:\qa\...-2.1.38.exe -Prev41 C:\qa\...-2.1.41.exe -Harness C:\qa\harness -Out C:\qa\out-preflight
-# Đầy đủ (cần hồ sơ đã kích hoạt; phản hồi đặt vào C:\hak-qa\response.json khi harness yêu cầu):
-.\run-official-106.ps1 -Full ... -Out C:\qa\out-full
+.\run-official-106.ps1 -Official C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Stable C:\qa\...-2.1.38.exe -Prev41 C:\qa\...-2.1.41.exe -Harness C:\qa\harness -Out C:\qa\out-preflight          # nhóm A/B, không cần giấy phép
+.\run-official-106.ps1 -Full ... -Out C:\qa\out-full                                                                                          # nhóm C, cần hồ sơ đã kích hoạt
 ```
-Kết quả: `<Out>\results.json` (từng ca) và `<Out>\filtered-summary.json` (chỉ số ca PASS/FAIL và SHA — phần duy nhất được báo lên GitHub).
-Lưu ý: preflight **không** phải bằng chứng TC-56/RC-59 (harness tự ghi `preflight.txt`).
+Nhóm A/B (mục xấp xỉ 1–34) **đã đạt** trên EXE công khai ở GitHub runner (run 47957576898): không cần chạy lại nếu EXE và kịch bản không đổi. Phân loại đầy đủ: `docs/PRODUCTION_106_CLASSIFICATION_2144.md`.
 
-### 6.2 TC-68 và TC-47/LU-D07 trên EXE công khai
-Repo chỉ có kịch bản mức SOURCE (`tc68-full-restore-kill.cjs`, `audit-mid-session-read-check.cjs`, khóa phát hành thử): **không thay** cho EXE công khai. Chưa có kịch bản mức EXE nối kênh cục bộ; cần dựng trên VM có hồ sơ đã kích hoạt. Trạng thái `BLOCKED_ENV` (thiếu VM, hồ sơ và kịch bản mức EXE).
+### 6.2 TC-68 qua giao diện app trên EXE công khai
+Kịch bản `tests/e2e/tc68-ui.cjs` (Playwright điều khiển EXE đã cài): tạo Full Backup bằng app, rồi với từng ca dừng đúng pha — sau `stage` (journal `STAGED`), sau `commit` tài sản (`ASSETS_DONE`), sau khi app thay dữ liệu sống, sau `postcheck`, và ca không kill — **kill tiến trình app thật**, mở lại app (tự recover), kiểm: dữ liệu về đúng trước/sau khôi phục, chứng từ đủ/không nửa tài sản/không trùng, journal kết thúc hợp lệ, khôi phục lại sau sự cố không nhân đôi, `PRAGMA integrity_check = ok`. Chạy bằng:
+```powershell
+.\run-official-tc68-tc47.ps1 -Which tc68 -Official C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Repo C:\qa\repo -ProfileData C:\hak-qa\profile\data -ProfileLic C:\hak-qa\profile\lic -Password <mật khẩu admin công ty thử> -Out C:\hak-qa\out-tc68
+```
+Script không cấp phép; cần hồ sơ đã kích hoạt của công ty thử (snapshot `hak-qa-activated-2144`). Ca "gói của công ty khác bị chặn" mức giao diện cần công ty thứ hai: hiện chỉ có bằng chứng mức module (`tc68-full-restore-kill.cjs`, ca `[wrongco]`).
 
-### 6.3 Còn thiếu để mở khóa
-VM Windows QA có snapshot được gắn vào phiên; hồ sơ QA đã kích hoạt hợp lệ (nếu cần cấp mới: chỉ trao đổi mã trong chat này khi VM sẵn sàng); viết kịch bản mức EXE cho TC-68 và TC-47/LU-D07.
+### 6.3 TC-47 / LU-D07 trên EXE công khai
+Kịch bản `tests/e2e/tc47-profile.cjs`: dùng hồ sơ đã kích hoạt bằng giấy phép **sống ngắn** (khuyến nghị 20–30 phút; script từ chối chờ quá `TC47_MAX_WAIT_MIN`, mặc định 180). Script đăng nhập, ghi một bản ghi dấu, chờ tới hạn rồi kiểm: màn khôi phục, phiên bị thu hồi, không còn dữ liệu nghiệp vụ trong DOM, quét toàn bộ hàm cầu IPC không lộ dữ liệu/đường dẫn, ghi và đọc (store/chứng từ/kho năm) bị chặn, không xuất tệp; rồi hiện mã yêu cầu đặt lại mật khẩu (ghi cục bộ `reset-request.local.txt`, không in, không đưa lên GitHub). Bước **đặt lại mật khẩu hợp lệ vẫn khóa nghiệp vụ** chỉ chạy khi có phản hồi do chủ sở hữu cấp trong chat (tệp `C:\hak-qa\reset-response.json` dạng `{"response":"HAKA4...","file":"<nội dung .haksetup>"}`); thiếu → ghi `NOT_RUN` (không phải PASS).
+```powershell
+.\run-official-tc68-tc47.ps1 -Which tc47 -Official C:\qa\TinhLuongHAK-V10.4-Setup-2.1.44.exe -Repo C:\qa\repo -ProfileData ... -ProfileLic ... -Password ... -Out C:\hak-qa\out-tc47
+```
+
+### 6.4 Đường chuẩn bị giấy phép QA (không cấp phép tại đây)
+1. Trên VM (snapshot sạch): cài EXE công khai 2.1.44, mở app → màn kích hoạt hiện **mã yêu cầu HAK4**; công ty thử là công ty giả lập của QA.
+2. Mã yêu cầu **chỉ** được gửi cho chủ sở hữu trong chat riêng khi VM đã sẵn sàng và yêu cầu còn hiệu lực; chủ sở hữu cấp lại phản hồi HAKA4 + `.haksetup`. Không đăng GitHub.
+3. Kiểm trước khi dùng (app tự kiểm; ghi vào log đã lọc): Product ID, installId khớp máy, phiên bản, chữ ký người cấp, toàn vẹn phản hồi, ràng buộc máy, hạn dùng, đúng công ty, phản hồi đã dùng không phát lại được.
+4. Với TC-47 cần thêm một giấy phép **hết hạn sau ~20–30 phút** (và một phản hồi đặt lại mật khẩu cho LU-D07 sau khi hết hạn): đây là các lần trao đổi duy nhất cần chủ sở hữu.
+
+### 6.5 Thu kết quả và đối chiếu
+```powershell
+.\collect-results.ps1 -In C:\hak-qa\out-tc68 -Out C:\hak-qa\to-github -Label tc68
+```
+Giữ chỉ các dòng PASS/FAIL/NOT_RUN, SHA-256 và mã thoát; xóa mẫu `HAK4.`/`HAKA4.`/`HAKSEAL1`, GUID (installId), khóa riêng, đường dẫn người dùng; loại tệp có tên chứa request/response/haksetup/seal/license/installId; thoát mã 3 nếu còn mẫu nhạy cảm; ghi `filtered-manifest.json` (SHA-256 từng tệp). Chỉ nội dung thư mục `filtered` được báo lên GitHub.
+
+## 7. Mẫu Expected / Actual
+| ID | Expected | Actual (dán dòng đã lọc) | EXE SHA-256 | Snapshot | Run/Ngày | Kết quả (PASS/FAIL/NOT_RUN/BLOCKED_ENV) | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| TC-68 / [swap] | Roll-forward: dữ liệu = gói; đủ 2 chứng từ; journal DONE | | | | | | |
+| TC-47 | Hết hạn giữa phiên: ghi/đọc bị chặn; không lộ dữ liệu | | | | | | |
+| LU-D07 | Đặt lại mật khẩu hợp lệ nhưng nghiệp vụ vẫn khóa | | | | | | |
+
+## 8. Khôi phục môi trường
+Sau mỗi lượt: (1) chạy `collect-results.ps1`; (2) sao chép thư mục `to-github` và `preflight.json` ra ngoài VM; (3) `Restore-VMSnapshot` về `hak-qa-clean-2144` hoặc `hak-qa-activated-2144`; (4) xác nhận snapshot đã khôi phục bằng `preflight.ps1` (không còn dữ liệu của lượt trước).
+
+## 9. Xử lý sự cố
+| Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
+|---|---|---|
+| `Chỉ chạy trên VM QA cách ly` | thiếu dấu hoặc biến môi trường | tạo `C:\HAK_QA_ISOLATED_VM.marker`, `$env:HAK_QA_ISOLATED_VM='1'` (chỉ trên VM QA) |
+| `SHA-256 không khớp` | tải sai/hỏng EXE | tải lại từ Release; không chạy tiếp |
+| `Timed out` ở TC-47 | hạn giấy phép dài hơn `TC47_MAX_WAIT_MIN` | xin giấy phép hạn ngắn hơn hoặc tăng biến, không hạ assertion |
+| App không mở lại sau kill | khóa tiến trình cũ | `taskkill /IM "Tinh Luong HAK.exe" /T /F`, chạy lại từ snapshot |
+| `collect-results` thoát mã 3 | còn mẫu nhạy cảm | không đưa lên GitHub; kiểm tệp nguồn, báo trong chat |
+| Defender/UAC chặn Setup | chính sách máy | dùng VM mặc định; không tắt kiểm tra SHA-256 |
+
+## 10. Trạng thái từng khâu của gói
+| Khâu | Trạng thái |
+|---|---|
+| Phần A trên GitHub runner (#912), Standard User | xem báo cáo run (không lấy CI xanh thay kết quả) |
+| Chuẩn bị gói (preflight, lọc kết quả, từ chối SHA sai) | đã chạy thử bằng dữ liệu giả lập: workflow `qa-package-dryrun.yml` |
+| `tc68-ui.cjs` / `tc47-profile.cjs` | chạy thử bằng EXE QA-key và hồ sơ giả lập (workflow `qa-packaged-tc47.yml`); chưa chạy trên EXE công khai |
+| Nhóm A/B của 106 kiểm tra (EXE công khai) | PASS preflight, run 47957576898 |
+| Nhóm C, PASS production TC-47/LU-D07/TC-68 | **BLOCKED_ENV**: cần VM QA cách ly gắn vào phiên + giấy phép QA do chủ sở hữu cấp |
