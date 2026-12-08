@@ -50,7 +50,7 @@ function Ensure-NodeHost {
   Copy-Item $src.FullName $Node -Force
   Set-Content (Join-Path $Work 'qa-owned.marker') 'goi QA tao' -Encoding ASCII
 }
-function Invoke-HakNode([string[]]$NodeArgs, [hashtable]$Env = @{}) {
+function Invoke-HakNode([string[]]$NodeArgs, [hashtable]$Env = @{}, [string]$Log = '') {
   $ErrorActionPreference = 'Continue'   # stderr cua node khong duoc lam dung script (PowerShell 5.1)
   $save = @{}; foreach ($k in $Env.Keys + 'ELECTRON_RUN_AS_NODE' + 'PLAYWRIGHT_MODULE' + 'HAK_NODE_EXE') { $save[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
   try {
@@ -58,16 +58,16 @@ function Invoke-HakNode([string[]]$NodeArgs, [hashtable]$Env = @{}) {
     [Environment]::SetEnvironmentVariable('PLAYWRIGHT_MODULE', (Join-Path $Root 'vendor\playwright-core'), 'Process')
     [Environment]::SetEnvironmentVariable('HAK_NODE_EXE', $Node, 'Process')
     foreach ($k in $Env.Keys) { [Environment]::SetEnvironmentVariable($k, [string]$Env[$k], 'Process') }
-    & $Node @NodeArgs 2>&1 | ForEach-Object { "$_" }
-    return $LASTEXITCODE
+    & $Node @NodeArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $Log | ForEach-Object { if ($_ -match '^(PASS|FAIL|NOT_RUN|TC68|TC47|SMOKE|ALL PASS|STAGE)') { Write-Host $_ } }
+    $script:NodeCode = $LASTEXITCODE
   } finally { foreach ($k in $save.Keys) { [Environment]::SetEnvironmentVariable($k, $save[$k], 'Process') } }
 }
 function Run-Node([string]$Label, [string[]]$NodeArgs, [hashtable]$Env = @{}) {
   $log = Join-Path $Out "$Label.log"
   Log "Chay $Label ..."
-  $code = 0
-  & { $r = Invoke-HakNode $NodeArgs $Env; $script:__code = $r[-1] } | Tee-Object -FilePath $log | ForEach-Object { if ($_ -match '^(PASS|FAIL|NOT_RUN|TC68|TC47|ALL PASS|STAGE)') { Write-Host $_ } }
-  $code = $script:__code
+  $script:NodeCode = 0
+  Invoke-HakNode $NodeArgs $Env $log
+  $code = $script:NodeCode
   Log "$Label exit=$code"
   if ($code -ne 0) { Write-Host "--- 25 dong cuoi cua $log (da loc mau nhay cam) ---"; Get-Content $log -Tail 25 -Encoding UTF8 | ForEach-Object { [regex]::Replace($_, '(HAK4|HAKA4)\.[A-Za-z0-9_\-\.=]{20,}|HAKSEAL1[A-Za-z0-9_\-\.=:]*', '[REDACTED]') } }
   return $code

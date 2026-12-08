@@ -90,3 +90,9 @@ jobs:
           name: qa-windows-package-cleanroom-evidence
           path: C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA\evidence\HAK_QA_EVIDENCE.zip
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-windows-package-cleanroom-rawlogs-synthetic
+          path: C:\hak-qa\out\**\*.log
+          if-no-files-found: ignore
