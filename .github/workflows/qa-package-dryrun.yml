@@ -31,6 +31,7 @@ jobs:
           & "$qa/preflight.ps1" -Out "$env:RUNNER_TEMP\pf-bad" -SnapshotName 'dryrun-clean' -ExePaths $fake -ExpectedSha256 ('0' * 64) -AllowExistingHakData
           if ($LASTEXITCODE -eq 0) { throw 'preflight must FAIL on SHA mismatch' }
           "negative SHA case failed as expected"
+          $global:LASTEXITCODE = 0
       - name: Result filtering - FAKE codes must be redacted
         shell: pwsh
         run: |
@@ -54,6 +55,7 @@ jobs:
           if (Get-ChildItem "$env:RUNNER_TEMP\out\filtered" -File | Where-Object Name -match 'reset-request') { throw 'request file must be excluded' }
           Get-Content "$env:RUNNER_TEMP\out\filtered-manifest.json"
           "redaction OK"
+          $global:LASTEXITCODE = 0
       - name: Official-EXE runner refuses a wrong SHA
         shell: pwsh
         run: |
