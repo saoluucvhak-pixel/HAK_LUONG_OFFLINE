@@ -60,7 +60,7 @@ const launch = () => _electron.launch({ executablePath: EXE, args: ["--no-sandbo
     await page.setInputFiles("[data-hak-file]", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(resp.file) });
     const f = (k) => page.locator('#main [data-f="' + k + '"]'); const NEWPW = "TC47-MatKhauMoi-2026";
     await f("r").fill(resp.response); await f("u").fill(process.env.TC47_USER); await f("p").fill(NEWPW); await f("p2").fill(NEWPW); await page.locator("#main button.big").click(); await wait(2500);
-    assert.equal((await page.evaluate((u, p) => window.hakStore.login(u, p), process.env.TC47_USER, NEWPW)).ok, false, "đặt lại xong vẫn không đăng nhập được khi hết hạn");
+    assert.equal((await page.evaluate(([u, p]) => window.hakStore.login(u, p), [process.env.TC47_USER, NEWPW])).ok, false, "đặt lại xong vẫn không đăng nhập được khi hết hạn");
     assert.equal((await page.evaluate(() => window.hakStore.authState())).ok, false);
     assert.equal(await page.evaluate(() => window.hakExpiredRecovery.active()), true, "vẫn ở chế độ hết hạn");
   });
