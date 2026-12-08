@@ -50,17 +50,11 @@ async function run() {
   // HAK_PACKAGED_EXE: chạy trên BẢN ĐÓNG GÓI QA (policy.json do scripts/license-policy.cjs --qa tạo; khóa riêng ở HAK_QA_ISSUER_PEM) thay vì mã nguồn.
   const PACKAGED = process.env.HAK_PACKAGED_EXE || "";
   const issuer = PACKAGED ? fromPem(fs.readFileSync(process.env.HAK_QA_ISSUER_PEM, "utf8")) : newIssuer();
-  const expiresAt = Math.floor(Date.now() / 1000) + (PACKAGED ? 100 : 40);
-  if (!PACKAGED) {
-    const service = createService({ publicKey: issuer.x, store: createStore(lic, plainProtector), machine: fingerprint });
-    const issued = issue(issuer, service.request({ fresh: true }).wire, { config: company, expiresAt });
-    service.activate(issued.response, Buffer.from(issued.file));
-    assert.equal(service.status().ok, true);
-  } else { // bản đóng gói dùng DPAPI thật, bỏ qua HAK_LICENSE_PROTECTOR=plain → kích hoạt qua giao diện
+  const uiActivate = async (exp) => {
     const first = await _electron.launch({ executablePath: PACKAGED, args: ["--no-sandbox"], env: { ...process.env, HAK_USER_DATA: data, HAK_LICENSE_DIR: lic, HAK_NO_SHELL: "1" } });
     const w = await first.firstWindow();
     await w.waitForSelector("#wire");
-    const act = issue(issuer, await w.locator("#wire").inputValue(), { config: company, expiresAt });
+    const act = issue(issuer, await w.locator("#wire").inputValue(), { config: company, expiresAt: exp });
     await w.fill("#response", act.response);
     await w.setInputFiles("#file", { name: "HAK-CaiDat.haksetup", mimeType: "application/json", buffer: Buffer.from(act.file) });
     await w.waitForFunction(() => document.getElementById("file-name").textContent !== "Chưa chọn file.");
@@ -68,7 +62,14 @@ async function run() {
     for (const t0 = Date.now(); !first.windows().some((x) => /index\.html$/.test(x.url())); await wait(400)) if (Date.now() - t0 > 60000) throw new Error("không vào được app sau kích hoạt (QA)");
     await Promise.race([first.close(), wait(15000)]).catch(() => {});
     try { require("node:child_process").execSync('taskkill /IM "Tinh Luong HAK.exe" /T /F', { stdio: "ignore" }); } catch (e) { /* none */ }
-  }
+  };
+  const expiresAt = Math.floor(Date.now() / 1000) + (PACKAGED ? 100 : 40);
+  if (!PACKAGED) {
+    const service = createService({ publicKey: issuer.x, store: createStore(lic, plainProtector), machine: fingerprint });
+    const issued = issue(issuer, service.request({ fresh: true }).wire, { config: company, expiresAt });
+    service.activate(issued.response, Buffer.from(issued.file));
+    assert.equal(service.status().ok, true);
+  } else await uiActivate(expiresAt);
 
   const app = await _electron.launch({
     executablePath: PACKAGED || require("electron"),
@@ -155,9 +156,13 @@ async function run() {
     assert.equal(backupsAfterClose, backupsBeforeClose, "Không tạo backupOnClose khi đã hết hạn");
 
     // Tái kích hoạt hợp lệ sau hết hạn giữa phiên: mở lại app hoạt động bình thường, không mất dữ liệu
-    const renewed = issue(issuer, service.request({ fresh: true }).wire, { config: company, expiresAt: Math.floor(Date.now() / 1000) + 3600 });
-    service.activate(renewed.response, Buffer.from(renewed.file));
-    assert.equal(service.status().ok, true, "Tái kích hoạt hợp lệ sau hết hạn");
+    if (PACKAGED) await uiActivate(Math.floor(Date.now() / 1000) + 3600);
+    else {
+      const service = createService({ publicKey: issuer.x, store: createStore(lic, plainProtector), machine: fingerprint });
+      const renewed = issue(issuer, service.request({ fresh: true }).wire, { config: company, expiresAt: Math.floor(Date.now() / 1000) + 3600 });
+      service.activate(renewed.response, Buffer.from(renewed.file));
+      assert.equal(service.status().ok, true, "Tái kích hoạt hợp lệ sau hết hạn");
+    }
     const app2 = await _electron.launch({
       executablePath: PACKAGED || require("electron"),
       args: PACKAGED ? ["--no-sandbox"] : ["--no-sandbox", path.resolve(__dirname, "../..")],
