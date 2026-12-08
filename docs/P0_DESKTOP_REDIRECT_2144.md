@@ -39,3 +39,22 @@ Giới hạn (KCS): `app.asar` và tệp thực thi ứng dụng **giống hệt
 ## Mục 2 (hậu kiểm EXE chính thức 2.1.44) — BLOCKED_ENV
 106 kiểm tra production, TC-68 Full Restore qua app với SQLite thật, TC-47/LU-D07: cần VM Windows QA cách ly được phép dùng và hồ sơ QA đã kích hoạt; hiện chưa có máy. Không ghi PASS, không nâng ma trận 205 mục. Quyết định chủ sở hữu: không đưa mã yêu cầu, mã phản hồi hay gói HAKSEAL1 lên GitHub; trao đổi mã chỉ trong phiên chat khi VM sẵn sàng. Xem `QA_WINDOWS_PACKAGE_2144.md`.
 Giữ nguyên CI #906 (36/36, 35/35 dist-qa; 79/79, 40/40 ứng viên #898), TC-50, LC-26 DEFERRED, 7 N/A, LU-D17A/B.
+
+## Bổ sung: Desktop là symlink thư mục (Standard User, #912)
+
+Bộ cài thử #912 (artifact 16084309687, SHA-256 `241f39db1c2dea32eb5dbdfddd85bd13b7b81bee1ef55e234711dd1e209e2c81`), EXE chính thức 2.1.44 `46419cd4…8b8d`. Run [48069186837](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48069186837), job 147487160654, commit `6ac7998`, windows-latest. Người dùng cục bộ `hakstd` (không thuộc Administrators, token Limited, Medium integrity, chỉ bật SeChangeNotifyPrivilege). Không dùng junction thay thế; ca junction không chạy lại.
+
+Kịch bản (`tests/e2e/p0-desktop-symlink.ps1`): cài 2.1.44 chính thức (Desktop thường) → Desktop chuyển sang **symlink thư mục** → nâng cấp tại chỗ bằng #912 → gỡ cài đặt. Chạy hai lần: (A) Standard User thuần, (B) Standard User được cấp riêng quyền SeCreateSymbolicLinkPrivilege. Cả hai tạo được symlink (LinkType=SymbolicLink) và cho cùng kết quả:
+
+| Ca | A | B |
+|---|---|---|
+| Tạo symlink bằng quyền Standard User | ĐẠT | ĐẠT |
+| Nền: cài 2.1.44 chính thức, thoát 0 | ĐẠT | ĐẠT |
+| Desktop trỏ vào symlink (tiến trình mới) | ĐẠT | ĐẠT |
+| Nâng cấp tại chỗ thoát 0; log "Skipped optional Desktop shortcut" | ĐẠT | ĐẠT |
+| Start Menu trỏ đúng tệp cài sau nâng cấp | ĐẠT | ĐẠT |
+| Thư mục đích (tên + SHA-256 từng tệp, gồm tệp mẫu của người dùng) không đổi sau nâng cấp | ĐẠT | ĐẠT |
+| Symlink còn nguyên; dữ liệu mẫu (data.sqlite/installId/license.fixture) không đổi | ĐẠT | ĐẠT |
+| Gỡ cài đặt thoát 0; thư mục đích và tệp mẫu không đổi; symlink không bị theo/xóa; dữ liệu mẫu không đổi; Start Menu được gỡ | ĐẠT | ĐẠT |
+
+Giới hạn (KCS): kiểm đích Start Menu bằng chuỗi đường dẫn trong byte tệp .lnk vì COM `TargetPath` trả rỗng trong phiên tác vụ; lý do symlink tạo được không cần quyền bổ sung chưa xác định (không suy đoán). Dữ liệu là tệp giả lập, không phải SQLite/giấy phép thật; không phải OneDrive/Known Folder Move thật. Nhóm C, TC-68, TC-47/LU-D07 vẫn **chưa chạy** (BLOCKED_ENV: chưa có đường nhận mã); không lặp lượt chờ mã.
