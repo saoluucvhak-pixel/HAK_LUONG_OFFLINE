@@ -69,6 +69,7 @@ function Run-Node([string]$Label, [string[]]$NodeArgs, [hashtable]$Env = @{}) {
   & { $r = Invoke-HakNode $NodeArgs $Env; $script:__code = $r[-1] } | Tee-Object -FilePath $log | ForEach-Object { if ($_ -match '^(PASS|FAIL|NOT_RUN|TC68|TC47|ALL PASS|STAGE)') { Write-Host $_ } }
   $code = $script:__code
   Log "$Label exit=$code"
+  if ($code -ne 0) { Write-Host "--- 25 dong cuoi cua $log (da loc mau nhay cam) ---"; Get-Content $log -Tail 25 -Encoding UTF8 | ForEach-Object { [regex]::Replace($_, '(HAK4|HAKA4)\.[A-Za-z0-9_\-\.=]{20,}|HAKSEAL1[A-Za-z0-9_\-\.=:]*', '[REDACTED]') } }
   return $code
 }
 
