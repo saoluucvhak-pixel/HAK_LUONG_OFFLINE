@@ -33,7 +33,10 @@ try {
   if ($info.Principal.RunLevel -ne 'Limited') { throw 'Task is not RunLevel=Limited' }
   Start-ScheduledTask -TaskName 'HakStdUser'
   $t0 = Get-Date
-  do { Start-Sleep 10; $st = (Get-ScheduledTask -TaskName 'HakStdUser').State } while ($st -ne 'Ready' -and ((Get-Date) - $t0).TotalMinutes -lt 44)
+  # Start is asynchronous: first wait until the task has really started (Running, or a result other than "not run yet"), then until it ends.
+  do { Start-Sleep 2; $st = (Get-ScheduledTask -TaskName 'HakStdUser').State; $lr = (Get-ScheduledTaskInfo -TaskName 'HakStdUser').LastTaskResult } while ($st -ne 'Running' -and $lr -eq 267011 -and ((Get-Date) - $t0).TotalSeconds -lt 90)
+  if ($st -ne 'Running' -and $lr -eq 267011) { throw 'Scheduled task did not start within 90 s' }
+  do { Start-Sleep 10; $st = (Get-ScheduledTask -TaskName 'HakStdUser').State } while ($st -eq 'Running' -and ((Get-Date) - $t0).TotalMinutes -lt 44)
   $res = (Get-ScheduledTaskInfo -TaskName 'HakStdUser').LastTaskResult
   Write-Host "Task finished: state=$st lastResult=$res"
   $ev = Join-Path $stage 'evidence'
