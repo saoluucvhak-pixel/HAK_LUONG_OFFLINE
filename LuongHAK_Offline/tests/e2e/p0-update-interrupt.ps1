@@ -50,18 +50,30 @@ function Seed-Data {
   [IO.File]::WriteAllText((Join-Path $stateRoot 'license.fixture'), 'licence-fixture-not-a-secret')
 }
 function App-Exe { Get-ChildItem $installDir -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -notmatch 'nstall' | Select-Object -First 1 }
-# Payload identity = SHA-256 of the installed uninstaller (the Electron app exe is byte-identical across builds,
-# so hashing it cannot tell official from candidate). The uninstaller differs: the candidate adds customUnInstall.
-function App-Hash {
-  $u = Get-ChildItem $installDir -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-  $e = App-Exe
-  if ($u -and $e) { (Get-FileHash $u.FullName -Algorithm SHA256).Hash } else { '' }
+# Payload identity of the installed program: SHA-256 of resources\app.asar (the application code), the uninstaller
+# and the application exe. app.asar is compared with a clean install of the candidate EXE made on the same runner.
+function Payload([string]$name) {
+  $f = switch ($name) { 'asar' { Join-Path $installDir 'resources\app.asar' } 'uninstaller' { (Get-ChildItem $installDir -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName } 'exe' { (App-Exe).FullName } }
+  if ($f -and (Test-Path $f)) { (Get-FileHash $f -Algorithm SHA256).Hash } else { '' }
 }
+function Payload-Id { 'asar=' + (Payload 'asar') + ' uninstaller=' + (Payload 'uninstaller') + ' exe=' + (Payload 'exe') }
 function Start-Link {
   $programs = (& $ps5 -NoProfile -Command "[Environment]::GetFolderPath('Programs')").Trim()
   Get-ChildItem $programs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'L.{1,3}ng HAK|Tinh Luong' } | Select-Object -First 1 -ExpandProperty FullName
 }
-function Junction-Untouched { (Test-Path $sentinel) -and ((Get-Content $sentinel -Raw) -eq 'user file') -and -not (Get-ChildItem $oneDriveTarget -Recurse -Filter *.lnk | Where-Object { $_.Name -ne 'Tính Lương HAK.lnk' }) }
+function Start-Target {
+  $l = Start-Link
+  if (-not $l) { return '' }
+  (New-Object -ComObject WScript.Shell).CreateShortcut($l).TargetPath
+}
+function Start-Correct { $t = Start-Target; [bool]$t -and ($t -ieq (App-Exe).FullName) }
+function Tree-Snapshot([string]$dir) {
+  (Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object {
+    $_.FullName.Substring($dir.Length) + '|' + $(if ($_.PSIsContainer) { 'dir' } else { (Get-FileHash $_.FullName -Algorithm SHA256).Hash })
+  }) -join "`n"
+}
+function Junction-Untouched { (Tree-Snapshot $oneDriveTarget) -ceq $script:junctionBefore }
+function Junction-Untouched-OLD { (Test-Path $sentinel) -and ((Get-Content $sentinel -Raw) -eq 'user file') -and -not (Get-ChildItem $oneDriveTarget -Recurse -Filter *.lnk | Where-Object { $_.Name -ne 'Tính Lương HAK.lnk' }) }
 function Leftovers { @(Get-ChildItem (Split-Path $installDir) -Filter 'hak-p0b.hak-stage-*' -ErrorAction SilentlyContinue).Count }
 function Run-Setup([string]$exe,[string]$name) {
   $p = Start-Process $exe -ArgumentList '/S',"/D=$installDir" -PassThru -Wait
@@ -88,20 +100,21 @@ try {
   # ---- Candidate clean install: reference payload hash ----
   Redirect-Off
   $code = Run-Setup $Candidate 'ref-candidate'
-  $candHash = App-Hash
-  Record 'U-ref-candidate-payload' ($code -eq 0 -and $candHash) "exit=$code exe=$candHash"
+  $candHash = Payload-Id
+  Record 'U-ref-candidate-payload' ($code -eq 0 -and $candHash -match 'asar=[0-9A-F]{64} uninstaller=[0-9A-F]{64} exe=[0-9A-F]{64}') "exit=$code payload=[$candHash]"
   Clean-All
 
   # ---- A. In-place update official -> candidate, Desktop redirected ----
   Install-Official-Normal
-  $officialHash = App-Hash
-  Record 'U-official-installed' ($officialHash -ne '' -and $officialHash -ne $candHash) "official exe=$officialHash"
+  $officialHash = Payload-Id
+  Record 'U-official-asar-info' $true "official asar equals candidate asar: $((Payload 'asar') -eq ($candHash -replace '^asar=([0-9A-F]+) .*','$1')) (informational)"
+  Record 'U-official-installed' ($officialHash -match 'asar=[0-9A-F]{64}' -and $officialHash -ne $candHash) "official payload=[$officialHash]"
   Redirect-On
-  [IO.File]::WriteAllText($sentinel, 'user file')
+  [IO.File]::WriteAllText($sentinel, 'user file'); $script:junctionBefore = Tree-Snapshot $oneDriveTarget
   $code = Run-Setup $Candidate 'update'
   Record 'U-update-exit' ($code -eq 0) "exit=$code"
-  Record 'U-update-payload-replaced' ((App-Hash) -eq $candHash) "exe now=$(App-Hash)"
-  Record 'U-update-startmenu' ([bool](Start-Link)) "Start Menu: $(Start-Link)"
+  Record 'U-update-payload-replaced' ((Payload-Id) -eq $candHash) "payload now=[$(Payload-Id)]"
+  Record 'U-update-startmenu' (Start-Correct) "Start Menu: $(Start-Link) -> $(Start-Target)"
   Record 'U-update-junction-untouched' (Junction-Untouched) 'sentinel intact, nothing created through junction'
   Record 'U-update-data-intact' ((Hash-Data) -eq $dataBefore) 'synthetic SQLite/installId/licence files unchanged'
   Record 'U-update-no-leftovers' ((Leftovers) -eq 0 -and -not (Test-Path $journal)) "stage dirs=$(Leftovers) journal=$(Test-Path $journal)"
@@ -111,7 +124,7 @@ try {
   foreach ($phase in @('staging','activating')) {
     Install-Official-Normal
     Redirect-On
-    [IO.File]::WriteAllText($sentinel, 'user file')
+    [IO.File]::WriteAllText($sentinel, 'user file'); $script:junctionBefore = Tree-Snapshot $oneDriveTarget
     $p = Start-Process $Candidate -ArgumentList '/S',"/D=$installDir" -PassThru
     $observed = ''
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -126,13 +139,16 @@ try {
     $p.WaitForExit()
     $killedExit = $p.ExitCode
     $journalAfterKill = Test-Path $journal
-    Record "I-$phase-interrupted" ([bool]$observed) "killed at observed phase=[$observed] exit=$killedExit journalLeft=$journalAfterKill (FAIL means the window was missed, not a product defect)"
+    $phaseAfterKill = ''
+    if ($journalAfterKill) { try { $phaseAfterKill = (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($journal))).phase } catch { $phaseAfterKill = 'unreadable' } }
+    Record "I-$phase-stopped-at-phase" ($observed -eq $phase -and $killedExit -ne 0 -and $phaseAfterKill -eq $phase) "observed=[$observed] exit=$killedExit journalLeft=$journalAfterKill journalPhase=[$phaseAfterKill] (all three must match the intended phase)"
     $code = Run-Setup $Candidate "rerun-$phase"
     Record "I-$phase-rerun-exit" ($code -eq 0) "exit=$code"
-    Record "I-$phase-rerun-payload" ((App-Hash) -eq $candHash) "exe=$(App-Hash)"
-    Record "I-$phase-rerun-startmenu" ([bool](Start-Link)) "Start Menu: $(Start-Link)"
+    Record "I-$phase-rerun-payload" ((Payload-Id) -eq $candHash) "payload=[$(Payload-Id)]"
+    Record "I-$phase-rerun-startmenu" (Start-Correct) "Start Menu: $(Start-Link) -> $(Start-Target)"
     Record "I-$phase-rerun-junction-untouched" (Junction-Untouched) 'sentinel intact'
     Record "I-$phase-rerun-data-intact" ((Hash-Data) -eq $dataBefore) 'synthetic data unchanged'
+ Record "I-$phase-rerun-journal-cleaned" (-not (Test-Path $journal)) 'journal removed after recovery'
     Record "I-$phase-rerun-clean" ((Leftovers) -eq 0 -and -not (Test-Path $journal)) "stage dirs=$(Leftovers) journal=$(Test-Path $journal)"
     Clean-All
   }
