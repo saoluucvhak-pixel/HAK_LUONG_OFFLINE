@@ -125,8 +125,8 @@ Sau mỗi lượt: (1) chạy `collect-results.ps1`; (2) sao chép thư mục `t
 ## 10. Trạng thái từng khâu của gói
 | Khâu | Trạng thái |
 |---|---|
-| Phần A trên GitHub runner (#912), Standard User | xem báo cáo run (không lấy CI xanh thay kết quả) |
-| Chuẩn bị gói (preflight, lọc kết quả, từ chối SHA sai) | đã chạy thử bằng dữ liệu giả lập: workflow `qa-package-dryrun.yml` |
-| `tc68-ui.cjs` / `tc47-profile.cjs` | chạy thử bằng EXE QA-key và hồ sơ giả lập (workflow `qa-packaged-tc47.yml`); chưa chạy trên EXE công khai |
+| Phần A trên GitHub runner (#912), Standard User | run 47979539172 @22ba798: người dùng `hakstd` (không phải Administrators, Medium integrity, chỉ `SeChangeNotifyPrivilege`), EXE #912 SHA-256 `241f39db…2c81` + 2.1.44 chính thức `46419cd4…8b8d`; 37 PASS / 0 FAIL (cài mới, cập nhật + gián đoạn staging/activating, Repair, gỡ/cài lại, Start Menu, không ghi qua junction, dữ liệu mẫu giữ nguyên) |
+| Chuẩn bị gói (preflight, lọc kết quả, từ chối SHA sai) | đã chạy thử bằng dữ liệu giả lập: `qa-package-dryrun.yml`, run 47979965226 @8d041a5 — success |
+| `tc68-ui.cjs` / `tc47-profile.cjs` | chạy thử bằng EXE QA-key (không phải EXE công khai) và hồ sơ giả lập, `qa-packaged-tc47.yml` run 47985269543 @998e209 — success: TC68-UI 47/47 PASS (5 ca dừng đúng pha stage/commit/swap/postcheck/none, phục hồi qua app, SQLite integrity ok, chứng từ không trùng); TC47-PROFILE 11/11 PASS (LU-D07 reset bằng phản hồi do issuer thử cấp). Chưa chạy trên EXE công khai |
 | Nhóm A/B của 106 kiểm tra (EXE công khai) | PASS preflight, run 47957576898 |
 | Nhóm C, PASS production TC-47/LU-D07/TC-68 | **BLOCKED_ENV**: cần VM QA cách ly gắn vào phiên + giấy phép QA do chủ sở hữu cấp |
