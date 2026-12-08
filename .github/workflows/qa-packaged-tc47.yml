@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/dreamy-brahmagupta-8585i1']
-    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
+    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/e2e/tc68-ui.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
 permissions:
   contents: read
 jobs:
@@ -58,9 +58,19 @@ jobs:
           $env:ELECTRON_RUN_AS_NODE = '1'
           & $exe tests/e2e/tc68-full-restore-kill.cjs 2>&1 | Tee-Object -FilePath tc68-packaged-results.txt
           if ($LASTEXITCODE -ne 0) { throw "TC-68 packaged failed" }
+      - name: TC-68 through the packaged app (IPC), real kill between phases, real SQLite and documents
+        shell: pwsh
+        run: |
+          $env:HAK_PACKAGED_EXE = $env:QA_EXE
+          node tests/e2e/tc68-ui.cjs 2>&1 | Tee-Object -FilePath tc68-ui-results.txt
+          if ($LASTEXITCODE -ne 0) { throw 'TC-68 UI failed' }
+        env:
+          HAK_QA_ISSUER_PEM: ${{ runner.temp }}\qa-issuer.pem
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: qa-packaged-tc68-results
-          path: LuongHAK_Offline/tc68-packaged-results.txt
+          path: |
+            LuongHAK_Offline/tc68-packaged-results.txt
+            LuongHAK_Offline/tc68-ui-results.txt
           if-no-files-found: ignore
