@@ -16,3 +16,4 @@ foreach ($f in Get-ChildItem $dest -File) { $t = Get-Content $f.FullName -Raw; f
 $man | ConvertTo-Json | Set-Content (Join-Path $Out 'filtered-manifest.json')
 if ($bad) { Write-Host 'Lọc chưa sạch: KHÔNG đưa lên GitHub'; exit 3 }
 Write-Host "Đã lọc $($man.Count) tệp vào $dest"
+exit 0
