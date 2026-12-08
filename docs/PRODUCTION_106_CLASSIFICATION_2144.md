@@ -5,8 +5,8 @@ EXE chính thức: SHA-256 `46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e3
 
 | Nhóm | Ý nghĩa | Số kiểm tra | Trạng thái |
 |---|---|---|---|
-| A | Chạy được trên EXE chính thức, không cần kích hoạt, không cần máy production | 1–34 (chuẩn bị, cài 2.1.38, baseline dữ liệu giả lập, nâng cấp 2.1.38→2.1.41→2.1.44 chưa kích hoạt, cổng HAK4, mã yêu cầu dạng HAK4, dữ liệu giữ nguyên) | **PASS có bằng chứng** (xem dưới) |
-| B | Chạy được trên EXE chính thức, cần hạ tầng CI (runner Windows), không cần giấy phép | gộp vào nhóm A ở trên (route chain và direct) | **PASS có bằng chứng** |
+| A | Chạy được trên EXE chính thức, không cần kích hoạt, không cần máy production | xấp xỉ 1–34 (chuẩn bị, cài 2.1.38, baseline dữ liệu giả lập, nâng cấp 2.1.38→2.1.41→2.1.44 chưa kích hoạt, cổng HAK4, mã yêu cầu dạng HAK4, dữ liệu giữ nguyên) | **PASS preflight (dữ liệu giả lập)** (xem dưới) |
+| B | Chạy được trên EXE chính thức, cần hạ tầng CI (runner Windows), không cần giấy phép | gộp vào nhóm A ở trên (route chain và direct) | **PASS preflight (dữ liệu giả lập)** |
 | C | Cần hồ sơ đã kích hoạt bằng giấy phép production thật (đáp ứng HAK4 ký bằng khóa riêng của chủ sở hữu) | 35–106 (kích hoạt, recovery trước/sau nâng cấp, giữ giấy phép/đồng hồ, Repair, rollback…) | **BLOCKED_ENV** – chưa có phản hồi giấy phép thật |
 | D | Cần chủ sở hữu duyệt/cấp | cấp giấy phép cho mã yêu cầu từ máy QA | chờ chủ sở hữu, chỉ trao đổi trong chat |
 
