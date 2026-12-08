@@ -25,7 +25,7 @@ const password = "FixtureAdmin2026a";
 const company = { TenCty: "HAK Audit Fixture", MaCty: "HAKAU", MST: "4000123456" };
 const staff = "AUDIT-EXPIRY";
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const watchdog = setTimeout(() => { console.error("Timed out in mid-session read check"); process.exit(1); }, 115000);
+const watchdog = setTimeout(() => { console.error("Timed out in mid-session read check"); process.exit(1); }, process.env.HAK_PACKAGED_EXE ? 600000 : 115000);
 watchdog.unref();
 
 function recordsDigest() {
