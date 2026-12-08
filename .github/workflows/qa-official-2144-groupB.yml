@@ -1,0 +1,63 @@
+name: QA official 2.1.44 EXE - group B (production harness, no activation)
+# Chạy phần harness production 106 kiểm tra KHÔNG cần kích hoạt trên ĐÚNG EXE công khai 2.1.44 (SHA-256 ghim).
+# Dữ liệu giả lập, runner GitHub-hosted; KHÔNG phải bằng chứng production TC-56/RC-59/TC-66. Không có mã cấp phép.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/dreamy-brahmagupta-8585i1']
+    paths:
+      - '.github/workflows/qa-official-2144-groupB.yml'
+permissions:
+  contents: read
+env:
+  HARNESS_SHA: 302d78cf00a5351262e8f7b4ec18bbc8b510435b
+  OFFICIAL_SHA256: 46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d
+  STABLE_SHA256: 7a7617410d51d164e43ab1ca4f9f5890c986df0035f757ecdf21b7d6abd4404c
+  PREV41_SHA256: da72d0f6279ccc282ac4877de08ea3d83b949feda62ec341a7dcc7e240a11918
+jobs:
+  groupB:
+    name: Group B (${{ matrix.route }})
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [chain, direct]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.HARNESS_SHA }}
+          path: harness
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Download and verify the three EXEs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Path exe | Out-Null
+          foreach ($v in '2.1.38','2.1.41','2.1.44') { gh release download "v$v" --repo $env:GITHUB_REPOSITORY --pattern "TinhLuongHAK-V10.4-Setup-$v.exe" --dir exe; if ($LASTEXITCODE -ne 0) { throw "download v$v" } }
+          $pins = @{ '2.1.38' = $env:STABLE_SHA256; '2.1.41' = $env:PREV41_SHA256; '2.1.44' = $env:OFFICIAL_SHA256 }
+          foreach ($v in $pins.Keys) { $h = (Get-FileHash "exe/TinhLuongHAK-V10.4-Setup-$v.exe" -Algorithm SHA256).Hash.ToLowerInvariant(); "$v sha256 $h"; if ($h -ne $pins[$v]) { throw "SHA-256 mismatch for $v" } }
+      - name: Install harness dependencies
+        working-directory: harness/LuongHAK_Offline
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.64.1 --no-audit --no-fund
+      - name: Harness (HAK_OWNER_GATE=0, candidate = official 2.1.44)
+        working-directory: harness/LuongHAK_Offline
+        shell: pwsh
+        env:
+          HAK_OWNER_GATE: '0'
+          HAK_SEAL_AUTHORS: ci
+        run: node tests/e2e/production-upgrade.cjs --stable "$env:GITHUB_WORKSPACE/exe/TinhLuongHAK-V10.4-Setup-2.1.38.exe" --prev41 "$env:GITHUB_WORKSPACE/exe/TinhLuongHAK-V10.4-Setup-2.1.41.exe" --candidate "$env:GITHUB_WORKSPACE/exe/TinhLuongHAK-V10.4-Setup-2.1.44.exe" --route ${{ matrix.route }} --out "$env:GITHUB_WORKSPACE/out"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: groupB-${{ matrix.route }}
+          path: |
+            out/results.json
+            out/preflight.txt
+          if-no-files-found: ignore
