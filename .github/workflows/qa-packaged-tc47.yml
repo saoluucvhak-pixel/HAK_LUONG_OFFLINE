@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/dreamy-brahmagupta-8585i1']
-    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
+    paths: ['.github/workflows/qa-packaged-tc47.yml', 'LuongHAK_Offline/tests/e2e/tc68-full-restore-kill.cjs', 'LuongHAK_Offline/tests/fixtures/tc68-restore-child.cjs', 'LuongHAK_Offline/tests/e2e/audit-mid-session-read-check.cjs', 'LuongHAK_Offline/tests/e2e/license-reset-expired.cjs']
 permissions:
   contents: read
 jobs:
@@ -46,3 +46,20 @@ jobs:
         env:
           HAK_PACKAGED_EXE: ${{ env.QA_EXE }}
           HAK_QA_ISSUER_PEM: ${{ runner.temp }}\qa-issuer.pem
+      - name: TC-68 full restore, real SIGKILL, real SQLite, code from the packaged app.asar
+        shell: pwsh
+        run: |
+          $exe = $env:QA_EXE
+          $asar = Join-Path (Split-Path $exe) 'resources\app.asar'
+          if (-not (Test-Path -LiteralPath $asar)) { throw "app.asar not found: $asar" }
+          "asar sha256: " + (Get-FileHash $asar -Algorithm SHA256).Hash
+          $env:HAK_APP_ROOT = $asar
+          $env:HAK_NODE_EXE = $exe
+          node tests/e2e/tc68-full-restore-kill.cjs 2>&1 | Tee-Object -FilePath tc68-packaged-results.txt
+          if ($LASTEXITCODE -ne 0) { throw "TC-68 packaged failed" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-packaged-tc68-results
+          path: LuongHAK_Offline/tc68-packaged-results.txt
+          if-no-files-found: ignore

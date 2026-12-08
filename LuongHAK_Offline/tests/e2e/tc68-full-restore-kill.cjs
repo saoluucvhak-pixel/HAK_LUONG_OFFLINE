@@ -8,15 +8,18 @@
 // Chạy: node tests/e2e/tc68-full-restore-kill.cjs   (Linux và Windows; thoát 1 nếu có ca FAIL)
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), cp = require("node:child_process");
 const ROOT = path.resolve(__dirname, "../..");
-const { createVault } = require(path.join(ROOT, "main/documents"));
-const { createStore } = require(path.join(ROOT, "main/ocr-library.js"));
-const FB = require(path.join(ROOT, "main/fullbackup")), { createRestorer } = require(path.join(ROOT, "main/restore"));
+// HAK_APP_ROOT: mã ứng dụng cần kiểm (EXE đóng gói: <cài đặt>/resources/app.asar). HAK_NODE_EXE: chạy tiến trình con bằng chính EXE đó (ELECTRON_RUN_AS_NODE).
+const APP = process.env.HAK_APP_ROOT || ROOT, NODE_EXE = process.env.HAK_NODE_EXE || process.execPath;
+const { createSqliteStorage } = require(path.join(APP, "main/sqlite-storage.js"));
+const { createVault } = require(path.join(APP, "main/documents"));
+const { createStore } = require(path.join(APP, "main/ocr-library.js"));
+const FB = require(path.join(APP, "main/fullbackup")), { createRestorer } = require(path.join(APP, "main/restore"));
 const S = require(path.join(ROOT, "tests/fixtures/synth-digits.js"));
 const CHILD = path.join(ROOT, "tests/fixtures/tc68-restore-child.cjs");
 const results = []; const ok = (n, c, x) => { results.push(!!c); console.log((c ? "PASS " : "FAIL ") + n + (!c && x ? " — " + String(x).slice(0, 400) : "")); };
 const bb = (a, b, c, d) => ({ x0: a, y0: b, x1: c, y1: d });
 const base = fs.mkdtempSync(path.join(os.tmpdir(), "tc68-"));
-const dirs = (root) => ({ ud: path.join(root, "ud"), docs: path.join(root, "documents"), lib: path.join(root, "lib"), live: path.join(root, "ud", "live.json") });
+const dirs = (root) => ({ ud: path.join(root, "ud"), docs: path.join(root, "documents"), lib: path.join(root, "lib"), live: path.join(root, "ud", "data.sqlite") });
 
 function buildPackage() {
   const root = path.join(base, "source"); let n = 0;
@@ -32,15 +35,18 @@ function buildPackage() {
 }
 const PRE_LIVE = JSON.stringify({ schemaVersion: 2, congty: [{ "Tên công ty": "Công ty TC68", "Mã số thuế": "0100000001" }], nhanvien: [{ "Mã NV": "NV999", "Họ và tên": "Dữ liệu trước khôi phục" }] });
 const snapAssets = (d) => ({ docs: createVault(d.docs, {}).list().map((x) => x.id).sort(), samples: createStore(d.lib, { spoolDir: path.join(path.dirname(d.docs), "spool") }).verify().samples });
-function fresh(root) { const d = dirs(root); fs.mkdirSync(d.ud, { recursive: true }); fs.mkdirSync(d.docs, { recursive: true }); fs.mkdirSync(d.lib, { recursive: true }); fs.writeFileSync(d.live, PRE_LIVE, "utf8"); return d; }
+const withLive = (d, fn) => { const st = createSqliteStorage(d.ud, { exportDelayMs: 600000 }); try { return fn(st); } finally { try { st.close(); } catch (e) { /* đã đóng */ } } };
+const liveRead = (d) => withLive(d, (st) => { const r = st.load(); return r.ok === false ? "<LOAD_FAIL " + r.error + ">" : JSON.stringify(JSON.parse(r.text)); });
+const canon = (text) => JSON.stringify(JSON.parse(text));
+function fresh(root) { const d = dirs(root); fs.mkdirSync(d.ud, { recursive: true }); fs.mkdirSync(d.docs, { recursive: true }); fs.mkdirSync(d.lib, { recursive: true }); withLive(d, (st) => { if (st.save(PRE_LIVE) !== true) throw new Error("không ghi được dữ liệu sống vào SQLite"); }); return d; }
 function child(d, pkg, killAt) {
-  const r = cp.spawnSync(process.execPath, ["--no-warnings", CHILD, d.ud, pkg.file, killAt, d.docs, d.lib, d.live], { encoding: "utf8", timeout: 120000 });
+  const r = cp.spawnSync(NODE_EXE, ["--no-warnings", CHILD, d.ud, pkg.file, killAt, d.docs, d.lib, d.live], { encoding: "utf8", timeout: 120000, env: Object.assign({}, process.env, { HAK_APP_ROOT: APP }, NODE_EXE !== process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) });
   return r;
 }
 const killed = (r) => (process.platform === "win32" ? r.status !== 0 && r.status !== null : r.signal === "SIGKILL");
 function reopen(d) {
   const v = createVault(d.docs, { now: () => new Date(2026, 9, 13, 9, 0, 0) }), lib = createStore(d.lib, { spoolDir: path.join(path.dirname(d.docs), "spool") });
-  return createRestorer({ userData: d.ud, getVault: () => v, getOcrLib: () => lib, readData: () => ({ ok: true, text: fs.readFileSync(d.live, "utf8") }), maxSchema: 5 });
+  return createRestorer({ userData: d.ud, getVault: () => v, getOcrLib: () => lib, readData: () => { const r = withLive(d, (st) => st.load()); return { ok: r.ok !== false, text: r.text }; }, maxSchema: 5 });
 }
 const journalState = (d) => { const f = path.join(d.ud, "restore-journal.json"); if (!fs.existsSync(f)) return null; try { return JSON.parse(fs.readFileSync(f, "utf8")).state; } catch (e) { return "UNREADABLE"; } };
 const stagingLeft = (d) => { const s = path.join(d.ud, "restore-staging"); try { return fs.readdirSync(s).filter((x) => /^RS-/.test(x)).length; } catch (e) { return 0; } };
@@ -63,21 +69,21 @@ for (const [killAt, expect, label] of cases) {
   ok("[" + killAt + "] tiến trình con bị SIGKILL đúng lúc (" + label + ")", killed(r), "exit=" + r.status + " signal=" + r.signal + " out=" + (r.stdout || "").slice(0, 200) + " err=" + (r.stderr || "").slice(0, 200));
   const rs = reopen(d); const rec = rs.recover();
   ok("[" + killAt + "] mở lại kho: recover() không báo nhật ký bị chặn", !!rec && rec.ok !== false, JSON.stringify(rec).slice(0, 300));
-  const a = snapAssets(d), live = fs.readFileSync(d.live, "utf8");
+  const a = snapAssets(d), live = liveRead(d);
   const st = journalState(d);
   if (expect === "rollback") {
     ok("[" + killAt + "] hoàn tác: không còn chứng từ/mẫu OCR nào (không nửa tài sản)", a.docs.length === 0 && a.samples === 0, JSON.stringify(a));
-    ok("[" + killAt + "] hoàn tác: dữ liệu sống giữ nguyên như trước khôi phục", live === PRE_LIVE, live.slice(0, 120));
+    ok("[" + killAt + "] hoàn tác: dữ liệu sống giữ nguyên như trước khôi phục", live === canon(PRE_LIVE), live.slice(0, 120));
     ok("[" + killAt + "] nhật ký ở trạng thái kết thúc hợp lệ (đã hoàn tác, chưa commit, hoặc đã xóa)", st === null || st === "ROLLED_BACK" || st === "STAGED", "state=" + st);
   } else {
     ok("[" + killAt + "] roll-forward: đủ đúng " + pkg.docCount + " chứng từ và " + pkg.sampleCount + " mẫu OCR, không trùng", a.docs.length === pkg.docCount && a.samples === pkg.sampleCount, JSON.stringify(a));
-    ok("[" + killAt + "] roll-forward: dữ liệu sống bằng đúng dữ liệu của gói", live === pkg.dataText, live.slice(0, 120));
+    ok("[" + killAt + "] roll-forward: dữ liệu sống bằng đúng dữ liệu của gói", live === canon(pkg.dataText), live.slice(0, 120));
     ok("[" + killAt + "] nhật ký ở trạng thái DONE", st === "DONE", "state=" + st);
   }
   ok("[" + killAt + "] không còn phiên dở trong thư mục tạm", stagingLeft(d) === 0, "còn " + stagingLeft(d));
   // Chạy lại khôi phục cùng gói sau sự cố: không được nhân đôi (đối chiếu số lượng đúng)
   const r2 = rs.stage(pkg.file);
-  if (r2.ok) { const c2 = rs.commitAssets(r2.rid); if (c2.ok) { fs.writeFileSync(d.live, r2.text, "utf8"); rs.postcheck(r2.rid); rs.finish(r2.rid); } }
+  if (r2.ok) { const c2 = rs.commitAssets(r2.rid); if (c2.ok) { withLive(d, (st) => st.save(r2.text)); rs.postcheck(r2.rid); rs.finish(r2.rid); } }
   const a2 = snapAssets(d);
   ok("[" + killAt + "] khôi phục lại sau sự cố: đúng số lượng, không nhân đôi", a2.docs.length === pkg.docCount && a2.samples === pkg.sampleCount, JSON.stringify(a2) + " stage=" + (r2.ok ? "ok" : r2.error));
 }
