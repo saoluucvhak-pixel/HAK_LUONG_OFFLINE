@@ -16,6 +16,18 @@ try {
   $isAdmin = [bool]($admins | Where-Object { $_ -match "\\$name$" })
   Write-Host "Administrators group: $($admins -join ', ')"
   if ($isAdmin) { throw 'Test user unexpectedly in Administrators' }
+  # Preparation only: let the throw-away user log on as a batch job (a logon right, NOT a privilege and NOT group membership in Administrators).
+  $sid = (New-Object Security.Principal.NTAccount("$env:COMPUTERNAME\$name")).Translate([Security.Principal.SecurityIdentifier]).Value
+  $inf = Join-Path $env:RUNNER_TEMP 'sec.inf'; $sdb = Join-Path $env:RUNNER_TEMP 'sec.sdb'
+  secedit /export /cfg $inf /areas USER_RIGHTS | Out-Null
+  $lines = [Collections.Generic.List[string]](Get-Content $inf -Encoding Unicode)
+  foreach ($right in 'SeBatchLogonRight', 'SeInteractiveLogonRight') {
+    $idx = $lines.FindIndex({ param($l) $l -match "^$right\s*=" })
+    if ($idx -ge 0) { $lines[$idx] = $lines[$idx] + ",*$sid" } else { $lines.Insert($lines.FindIndex({ param($l) $l -match '^\[Privilege Rights\]' }) + 1, "$right = *$sid") }
+  }
+  Set-Content $inf $lines -Encoding Unicode
+  secedit /configure /db $sdb /cfg $inf /areas USER_RIGHTS | Out-Null
+  Write-Host 'Granted logon-as-batch/interactive right to the test user (no administrative privilege).'
   if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
   [void][IO.Directory]::CreateDirectory($stage)
   Copy-Item $Official (Join-Path $stage 'official.exe'); Copy-Item $Candidate (Join-Path $stage 'candidate.exe')
@@ -35,7 +47,11 @@ try {
   $t0 = Get-Date
   # Start is asynchronous: first wait until the task has really started (Running, or a result other than "not run yet"), then until it ends.
   do { Start-Sleep 2; $st = (Get-ScheduledTask -TaskName 'HakStdUser').State; $lr = (Get-ScheduledTaskInfo -TaskName 'HakStdUser').LastTaskResult } while ($st -ne 'Running' -and $lr -eq 267011 -and ((Get-Date) - $t0).TotalSeconds -lt 90)
-  if ($st -ne 'Running' -and $lr -eq 267011) { throw 'Scheduled task did not start within 90 s' }
+  if ($st -ne 'Running' -and $lr -eq 267011) {
+    Write-Host '--- Task Scheduler operational log (diagnostic) ---'
+    Get-WinEvent -LogName 'Microsoft-Windows-TaskScheduler/Operational' -MaxEvents 25 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("{0} id={1} {2}" -f $_.TimeCreated.ToString('s'), $_.Id, ($_.Message -replace '\s+', ' ')) }
+    throw 'Scheduled task did not start within 90 s'
+  }
   do { Start-Sleep 10; $st = (Get-ScheduledTask -TaskName 'HakStdUser').State } while ($st -eq 'Running' -and ((Get-Date) - $t0).TotalMinutes -lt 44)
   $res = (Get-ScheduledTaskInfo -TaskName 'HakStdUser').LastTaskResult
   Write-Host "Task finished: state=$st lastResult=$res"
