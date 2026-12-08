@@ -292,7 +292,7 @@ function createSqliteStorage(dir, opts) {
         if (!m || !m.table) return;
         const tbl = m.table;
         if (!changedTables.includes(tbl)) changedTables.push(tbl);
-        const currentList = Array.isArray(cur.doc[tbl]) ? cur.doc[tbl] : [];
+        const currentList = Array.isArray(next[tbl]) ? next[tbl] : (Array.isArray(cur.doc[tbl]) ? cur.doc[tbl] : []); // lũy tiến: thao tác sau đọc kết quả thao tác trước trên cùng bảng
 
         if (m.action === "saveRows" || m.action === "replace") {
           next[tbl] = Array.isArray(m.delta) ? m.delta : [];

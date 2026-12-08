@@ -33,6 +33,7 @@ function outsideDataDir(dir, base, P, plat) {
 const payGate = require("./main/payroll-gate");
 const passwordKdf = require("./v33/password-kdf");
 const readIsolation = require("./v33/read-isolation");
+const { applyMutationToDoc, withMergedNguoidung } = require("./v33/mutation-apply");
 const { createCompanyRegistry } = require("./v33/company-registry");
 const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
@@ -288,55 +289,6 @@ function registerIpc() {
   const policy = () => wpol || (wpol = createPolicy({ readText: () => { const l = storage.load(); return l && l.ok ? l.text : null; }, readObj: storage.currentDoc ? () => storage.currentDoc() : null, sigOf: storage.sig ? () => storage.sig() : fileSig(storage.dataFile), gate: payGate }));
   const sigNow = () => (storage.sig ? storage.sig() : fileSig(storage.dataFile)());
   ipcMain.on("store-sig", (e) => { try { e.returnValue = String(sigNow()); } catch (err) { e.returnValue = ""; } });
-  function applyMutationToDoc(doc, mutation) {
-    const src = (doc && doc.doc && typeof doc.doc === "object" && !doc.schemaVersion) ? doc.doc : (doc || {});
-    const next = Object.assign({}, src);
-    if (src.schemaVersion && !next.schemaVersion) next.schemaVersion = src.schemaVersion;
-    if (mutation && mutation.schemaVersion) {
-      const targetVersion = Math.max(next.schemaVersion || 0, mutation.schemaVersion);
-      if (targetVersion < 5 || next._inputReviews !== undefined || mutation.table === "_inputReviews" || (mutation.tables && mutation.tables._inputReviews)) {
-        next.schemaVersion = targetVersion;
-      }
-    }
-    if (next.schemaVersion >= 5 && next._inputReviews === undefined) {
-      next.schemaVersion = (src && src.schemaVersion && src.schemaVersion < 5) ? src.schemaVersion : 4;
-    }
-    function matchTarget(row, keys) {
-      if (!row || !keys) return false;
-      if (typeof keys === "string" || typeof keys === "number") {
-        return row._id === keys || row["Mã NV"] === keys || row.id === keys;
-      }
-      return Object.keys(keys).every((k) => String(row[k]) === String(keys[k]));
-    }
-    function applySingle(m) {
-      if (!m || !m.table) return;
-      const tbl = m.table;
-      const currentList = Array.isArray(src[tbl]) ? src[tbl] : [];
-      if (m.action === "saveRows" || m.action === "replace") {
-        next[tbl] = Array.isArray(m.delta) ? m.delta : [];
-      } else if (m.action === "insert") {
-        const toAdd = Array.isArray(m.delta) ? m.delta : [m.delta];
-        next[tbl] = currentList.concat(toAdd);
-      } else if (m.action === "update") {
-        next[tbl] = currentList.map((r) => matchTarget(r, m.keys) ? Object.assign({}, r, m.delta) : r);
-      } else if (m.action === "delete" || m.action === "remove") {
-        next[tbl] = currentList.filter((r) => !matchTarget(r, m.keys));
-      }
-    }
-    if (Array.isArray(mutation.mutations)) {
-      mutation.mutations.forEach(applySingle);
-    } else if (mutation.tables && typeof mutation.tables === "object") {
-      Object.keys(mutation.tables).forEach((tbl) => {
-        next[tbl] = Array.isArray(mutation.tables[tbl]) ? mutation.tables[tbl] : [];
-      });
-      if (mutation.top && typeof mutation.top === "object") Object.assign(next, mutation.top);
-      if (Array.isArray(mutation.dropTables)) mutation.dropTables.forEach((tbl) => delete next[tbl]);
-    } else if (mutation.table) {
-      applySingle(mutation);
-    }
-    return next;
-  }
-
   function handleDeltaSave(mutation, baseSig, e, opts) {
     try {
       const restoreError = restorer && restorer.writeBlockReason();
@@ -364,9 +316,7 @@ function registerIpc() {
       const mergeSess = c || (rcv ? { user: rcv.user, perms: [], recovery: true } : null);
       if (mergeSess) {
         nextDoc = readIsolation.mergePreservingHidden(nextDoc, curDoc, mergeSess);
-        if (mutation && mutation.tables && mutation.tables.nguoidung && Array.isArray(nextDoc.nguoidung)) {
-          mutation = Object.assign({}, mutation, { tables: Object.assign({}, mutation.tables, { nguoidung: nextDoc.nguoidung }) });
-        }
+        mutation = withMergedNguoidung(mutation, nextDoc.nguoidung); // mọi dạng payload: tables / table / mutations
       }
       const hasKyluong = nextDoc.kyluong !== curDoc.kyluong;
       const nextText = (hasKyluong || !storage.saveDelta) ? JSON.stringify(nextDoc) : "";
@@ -1322,7 +1272,7 @@ app.whenReady().then(() => {
     app.exit(1);
     return;
   }
-  if (!showLauncher && activeCompany.externalData) {
+  if (!showLauncher && (activeCompany.externalData || !activeCompany.isLegacySingleCompany)) { // hồ sơ nội bộ: chỉ chặn khi kho CÓ dòng company_binding mà không khớp
     const data = companyData.inspect(activeCompany, true);
     if (!data.ok) {
       dialog.showErrorBox("Lỗi định danh cơ sở dữ liệu", data.error);

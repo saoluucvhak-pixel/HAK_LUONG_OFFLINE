@@ -268,6 +268,7 @@ function createPolicy(opts) {
     let next; try { next = opts && opts.parsed ? opts.parsed : JSON.parse(text); } catch (e) { return { ok: false, error: "Dữ liệu cần lưu không hợp lệ" }; }
     if (!next || typeof next !== "object" || Array.isArray(next)) return { ok: false, error: "Dữ liệu cần lưu không hợp lệ" };
     const rows = {}, prev = ensurePrev(), nx = snapshot(next, rows); lastRows = { next, rows };
+    const gateDoc = () => JSON.parse(JSON.stringify(next)); // dùng đúng bản đã parse (opts.parsed hoặc text); bản sao để cổng tính kỳ không làm đổi `next`
     try { require("../core/production-carry.js").validate(next, opts && opts.restoring ? null : oldObj()); } catch (e) { return {ok:false,error:String(e.message||e)}; }
     try { require("../core/input-review.js").validate(next); var old = oldObj(); if (old && old.schemaVersion >= 5 && !(next.schemaVersion >= 5) && !(opts && opts.restoring)) throw Error("Không được hạ cấu trúc dữ liệu lưu nhập liệu"); } catch (e) { return {ok:false,error:e.message}; }
     pending = nx;
@@ -379,9 +380,9 @@ function createPolicy(opts) {
         if (added.length && gate) {
           for (const key of added) {
             const snap = (next.kyluong || []).filter((k) => kyKey(k) === key)[0] || {};
-            let bl; try { bl = gate.blockers(JSON.parse(text), snap.ky, { quyChe: snap.quyChe || "2026", bu: snap.buTheoNgay }); } catch (e) { return deny("không kiểm tra lại được kỳ " + snap.ky + ": " + (e && e.message || e)); }
+            let bl; try { bl = gate.blockers(gateDoc(), snap.ky, { quyChe: snap.quyChe || "2026", bu: snap.buTheoNgay }); } catch (e) { return deny("không kiểm tra lại được kỳ " + snap.ky + ": " + (e && e.message || e)); }
             if (bl.length) return deny("kỳ " + snap.ky + " còn lỗi chặn chốt: " + bl.map((b) => b.code + " ×" + b.count).join(", "));
-            if (gate.verifySnapshot) { let vs; try { vs = gate.verifySnapshot(JSON.parse(text), snap); } catch (e) { return deny("không xác minh được bản chốt kỳ " + snap.ky + ": " + (e && e.message || e)); } if (vs.length) return deny("bản chốt kỳ " + snap.ky + " không khớp tính lại tại tiến trình chính: " + vs.join("; ")); }
+            if (gate.verifySnapshot) { let vs; try { vs = gate.verifySnapshot(gateDoc(), snap); } catch (e) { return deny("không xác minh được bản chốt kỳ " + snap.ky + ": " + (e && e.message || e)); } if (vs.length) return deny("bản chốt kỳ " + snap.ky + " không khớp tính lại tại tiến trình chính: " + vs.join("; ")); }
           }
         }
         continue;

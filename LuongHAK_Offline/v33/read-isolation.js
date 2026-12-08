@@ -5,9 +5,12 @@
 // - Khi lưu toàn phần (store-save fallback): bảo toàn các bảng/trường bị ẩn trên đĩa để không bao giờ ghi đè mất dữ liệu.
 "use strict";
 
-const HR_TABLES = ["nhansu", "hopdong", "nguoithan", "nghiepvu_nhansu"];
-const PAYROLL_TABLES = ["ttluong", "kyluong", "kyluong_lichsu", "thanhtoan", "tamung", "phucap", "baohiem"];
-const INPUT_TABLES = ["chamcong", "sanluong", "_inputReviews"];
+// Tên bảng THỰC TẾ của kho dữ liệu (app-src/00-mo-dau-dinh-nghia-bang.js, main/write-policy.js).
+const HR_TABLES = ["nhanvien", "nhanthan", "nghiepvu_nhansu", "hopdong"];
+const PAYROLL_TABLES = ["ttluong", "kyluong", "kyluong_lichsu"];
+const INPUT_TABLES = ["chamcong", "sanluong", "bandam", "psluong", "ungluong", "tiencom", "_inputReviews"];
+// Thưởng/trừ, tạm ứng, suất cơm: người xem được bảng lương (payroll.view/payroll.calc) cũng cần đọc để đối chiếu → chỉ ẩn khi thiếu CẢ input.view lẫn quyền lương.
+const INPUT_OR_PAYROLL_TABLES = ["psluong", "ungluong", "tiencom"];
 const BOOTSTRAP_SCALARS = ["schemaVersion", "migVersion", "caiDatTruyCap", "namLuuTru"];
 
 function stripUserSecrets(u) {
@@ -63,7 +66,10 @@ function hiddenTablesForPerms(perms) {
   if (!p.includes("payroll.view") && !p.includes("payroll.calc")) {
     PAYROLL_TABLES.forEach((t) => hidden.add(t));
   }
-  if (!p.includes("input.view")) INPUT_TABLES.forEach((t) => hidden.add(t));
+  if (!p.includes("input.view")) {
+    const payrollReader = p.includes("payroll.view") || p.includes("payroll.calc");
+    INPUT_TABLES.forEach((t) => { if (!(payrollReader && INPUT_OR_PAYROLL_TABLES.includes(t))) hidden.add(t); });
+  }
   return hidden;
 }
 
