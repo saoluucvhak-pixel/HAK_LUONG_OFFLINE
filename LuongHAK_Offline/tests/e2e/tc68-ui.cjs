@@ -112,6 +112,11 @@ const cloneInto = (src, dst) => { fs.rmSync(dst.root, { recursive: true, force: 
       ok("[" + name + "] roll-forward: dữ liệu = dữ liệu gói", staff.includes("PKG-MARK"), JSON.stringify(staff));
       ok("[" + name + "] roll-forward: đủ đúng 2 chứng từ (không trùng)", docs === pre0.docs + 2, docs + " vs " + pre0.docs);
     }
+    if (name === "stage") {
+      // Pha stage chưa đổi dữ liệu sống: journal STAGED là trạng thái không phá hủy; recover phải dọn thư mục staging mồ côi.
+      let left = []; try { left = fs.readdirSync(path.join(d.data, "restore-staging")); } catch (e) { /* không có thư mục = sạch */ }
+      ok("[" + name + "] journal sau recover hợp lệ (STAGED không đổi dữ liệu sống) và staging mồ côi đã dọn", (jn === null || ["STAGED", "DONE", "ROLLED_BACK"].includes(jn)) && left.length === 0, "journal=" + jn + " staging=" + JSON.stringify(left));
+    } else
     ok("[" + name + "] journal kết thúc hợp lệ sau recover", jn === null || ["DONE", "ROLLED_BACK"].includes(jn), "journal=" + jn);
     // khôi phục lại sau sự cố: đủ số lượng, không nhân đôi
     if (expect === "rollback") {
