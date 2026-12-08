@@ -75,7 +75,7 @@ jobs:
         run: |
           $ProgressPreference = 'SilentlyContinue'
           $root = 'C:\HAK_QA_PACKAGE\HAK_LUONG_WINDOWS_QA'
-          & $root\VERIFY_INSTALLER.ps1 -NoDownload *>&1 | Out-Null
+          & $root\VERIFY_INSTALLER.ps1 *>&1 | Out-Null
           $hostDir = 'C:\hak-diag\nodehost'
           Start-Process "$root\installers\TinhLuongHAK-V10.4-Setup-2.1.44.exe" -ArgumentList '/S', "/D=$hostDir" -Wait
           Copy-Item "$hostDir\Tinh Luong HAK.exe" "$hostDir\hak-node.exe"
@@ -89,7 +89,8 @@ jobs:
           $env:HAK_REQUEST_CHANNEL='local'; $env:HAK_LOCAL_RESPONSE_FILE='C:\hak-diag\r.json'; $env:HAK_OWNER_GATE='0'; $env:HAK_SEAL_AUTHORS='local-qa'; $env:HAK_WAIT_MINUTES='90'
           Set-Content C:\hak-diag\u.cjs 'console.log("ARGS", process.argv.slice(2).join(" "))'
           "--- C: wrapper + args ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" C:\hak-diag\u.cjs --stable a --prev41 b --candidate c --route chain --out o 2>&1 | Out-String; "exit=$LASTEXITCODE"
-          "--- D: harness real args (fake files) ---"; & "$hostDir\hak-node.exe" "$root\tools\run.cjs" tests/e2e/production-upgrade.cjs --stable a --prev41 b --candidate c --route chain --out C:\hak-diag\o 2>&1 | Out-String; "exit=$LASTEXITCODE"
+          $i = "$root\installers"
+          "--- D: harness real args + real installers ---"; $t = Measure-Command { & "$hostDir\hak-node.exe" "$root\tools\run.cjs" tests/e2e/production-upgrade.cjs --stable "$i\TinhLuongHAK-V10.4-Setup-2.1.38.exe" --prev41 "$i\TinhLuongHAK-V10.4-Setup-2.1.41.exe" --candidate "$i\TinhLuongHAK-V10.4-Setup-2.1.44.exe" --route chain --out C:\hak-diag\o 2>&1 | Select-Object -First 40 | Out-String }; "exit=$LASTEXITCODE seconds=$($t.TotalSeconds)"
           Pop-Location
           $global:LASTEXITCODE = 0
       - name: RUN_QA Auto (smoke + group A/B) - no licence
