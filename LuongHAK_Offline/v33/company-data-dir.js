@@ -23,9 +23,68 @@ function matches(company, binding) {
   return !!binding && Object.entries(bindingOf(company)).every(([key, expected]) => binding[key] === expected);
 }
 
+/** Hồ sơ nội bộ CÓ QUẢN LÝ: không phải kho ngoài, không phải hồ sơ đơn công ty cũ (legacy / default-legacy) và có databaseId. */
+function isManagedInternal(company) {
+  if (!company || company.externalData || company.isLegacySingleCompany || company.isLegacyRoot) return false;
+  const id = company.id || company.companyId;
+  return !!id && id !== "default-legacy" && !!company.databaseId;
+}
+
+const MISMATCH_MSG = "Cơ sở dữ liệu không khớp định danh công ty.";
+
 function assertDbBinding(company, db) {
+  if (isManagedInternal(company)) {
+    // Hồ sơ nội bộ: kho mới (chưa có bảng meta, trước migrate) cho qua; đã có dòng binding thì PHẢI khớp; chưa có dòng thì tự đóng dấu.
+    let hasMeta;
+    try { hasMeta = !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get(); }
+    catch (e) { throw new Error(MISMATCH_MSG); }
+    if (!hasMeta) return;
+    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(bindingKey);
+    if (row) {
+      let binding; try { binding = JSON.parse(row.value); } catch (e) { throw new Error(MISMATCH_MSG); }
+      if (!matches(company, binding)) throw new Error(MISMATCH_MSG);
+      return;
+    }
+    try { db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)").run(bindingKey, JSON.stringify(bindingOf(company))); }
+    catch (e) { /* kho mở chỉ-đọc hoặc bị khóa: không đóng dấu được thì bỏ qua, lần mở ghi sau sẽ đóng dấu */ }
+    return;
+  }
   const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(bindingKey);
-  if (!row || !matches(company, JSON.parse(row.value))) throw new Error("Cơ sở dữ liệu không khớp định danh công ty.");
+  if (!row || !matches(company, JSON.parse(row.value))) throw new Error(MISMATCH_MSG);
+}
+
+/** So bốn trường định danh (product, companyId, databaseId, normalizedMst); company-meta.json không có trường phiên bản `v`. */
+function sameIdentity(company, data) {
+  const b = bindingOf(company);
+  return ["product", "companyId", "databaseId", "normalizedMst"].every((k) => data[k] === b[k]);
+}
+
+/** company-meta.json / hak-company-data.json của hồ sơ nội bộ: nếu có thì phải đọc được và khớp công ty. Trả null nếu ổn, hoặc kết quả unavailable(). */
+function internalMetaFilesProblem(company, dir) {
+  for (const name of ["company-meta.json", marker]) {
+    const file = path.join(dir, name);
+    let st;
+    try { st = fs.lstatSync(file); } catch (e) { continue; } // không có thì bỏ qua (hồ sơ cũ / mới tạo)
+    let data;
+    try {
+      if (!st.isFile() || st.size > 65536) throw new Error("Invalid");
+      data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (!data || typeof data !== "object") throw new Error("Invalid");
+    } catch (e) {
+      return unavailable("BINDING_UNKNOWN", "Không xác minh được định danh hồ sơ công ty (" + name + " bị hỏng).");
+    }
+    if (!sameIdentity(company, data)) return unavailable("BINDING_MISMATCH", "Hồ sơ dữ liệu này không thuộc công ty đã chọn (" + name + " không khớp).");
+  }
+  return null;
+}
+
+function hasSqliteHeader(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const buf = Buffer.alloc(16);
+    return fs.readSync(fd, buf, 0, 16, 0) === 16 && buf.toString("latin1") === "SQLite format 3\0";
+  } catch (e) { return false; } finally { try { if (fd !== undefined) fs.closeSync(fd); } catch (e) { /* đã đóng */ } }
 }
 
 /**
@@ -36,7 +95,7 @@ function assertDbBinding(company, db) {
 function internalBindingMismatch(company, file) {
   let opened;
   try {
-    if (!fs.lstatSync(file).isFile()) return false;
+    if (!fs.lstatSync(file).isFile() || !hasSqliteHeader(file)) return false;
     const { DatabaseSync } = require("node:sqlite");
     opened = new DatabaseSync(file, { readOnly: true });
     const row = opened.prepare("SELECT value FROM meta WHERE key = ?").get(bindingKey);
@@ -52,6 +111,10 @@ function inspect(company, verifyDatabase = false) {
     const st = fs.statSync(dir, { bigint: true });
     if (!st.isDirectory()) throw new Error("Not a directory");
     if (!company.externalData) {
+      if (isManagedInternal(company)) {
+        const problem = internalMetaFilesProblem(company, dir);
+        if (problem) return problem;
+      }
       if (verifyDatabase && internalBindingMismatch(company, path.join(dir, "data.sqlite"))) {
         return unavailable("DATABASE_ID_MISMATCH", "Cơ sở dữ liệu trong hồ sơ không thuộc công ty đã chọn. Hãy kiểm tra lại hồ sơ hoặc khôi phục từ bản sao lưu.");
       }
@@ -159,4 +222,4 @@ function guardedFileSystem(assertAvailable) {
 }
 
 module.exports = {
-  internalBindingMismatch, rootOf, inspect, assertDbBinding, marker, provision, guardedFileSystem };
+  internalBindingMismatch, isManagedInternal, rootOf, inspect, assertDbBinding, marker, provision, guardedFileSystem };

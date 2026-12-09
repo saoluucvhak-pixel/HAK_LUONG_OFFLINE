@@ -1,40 +1,60 @@
-# HAK_ACCEPTANCE — Nghiệm thu tinh gọn V4.0 · LƯƠNG 2.1.45
+# HAK_ACCEPTANCE — Nghiệm thu V4.0 · LƯƠNG 2.1.47
 
-Nguồn thật: `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí, không đổi). Tài liệu này ánh xạ 15 mục chỉ đạo V4.0 vào bằng chứng; mục "CI" điền run/job/SHA-256 sau khi chạy.
+Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí, không đổi). Quy ước: **PASS** có bằng chứng đạt; **N/A** không áp dụng (có lý do); **DEFERRED** ngoại lệ chủ sở hữu đã phê duyệt; **NOT_RUN** chưa chạy (ghi trung thực, không tự coi là đạt). Ô `(điền sau CI)` được điền bằng số liệu thật của run, không điền trước.
 
-| # | Yêu cầu V4.0 | Bằng chứng | Trạng thái |
+## Định danh bản phát hành
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.47 |
+| Commit SHA (main) | (điền sau CI) |
+| CI Run ID (push trên main) | (điền sau CI) |
+| Artifact ID / tên | (điền sau CI) |
+| EXE `TinhLuongHAK-V10.4-Setup-2.1.47.exe` SHA-256 | (điền sau CI) |
+| Release / link bộ cài | (điền sau khi phát hành) |
+
+## 30 tiêu chí
+| TC | Nội dung | Bằng chứng | Trạng thái |
 |---|---|---|---|
-| 1 | Chính sách tinh gọn V4.0, dừng thủ tục V3.3 | Tài liệu này; không thêm cổng V3.3 | Áp dụng |
-| 2 | Tận dụng kết quả 2.1.43 và candidate mới | Ma trận 205 giữ nguyên; P0 #912 | Đạt |
-| 3 | Công thức lương, phụ cấp, tăng ca, tạm ứng, BHXH/BHYT/BHTN, TNCN, đoàn phí, KPCĐ | `docs/PAYROLL_FORMULAS.md`; unit/integration/regression 1.803 PASS; `v40-independent-reconciliation.test.js` (số tính tay) | Đạt (đoàn phí: xem ghi chú) |
-| 4 | Đối chiếu tổng lương, tổng khấu trừ, thực lĩnh | V40-03; `integration/flows`, `payroll-scenarios` | Đạt |
-| 5 | Cách ly HAK ĐN / HAK QN / Đại Hiệp / CN Quế Sơn | `multi-company*.test.js`, `tests/e2e/multi-company-v33*.cjs`, `company-external-data.cjs` | Đạt (CI) |
-| 6 | Chuyển công ty, tài khoản, dữ liệu, backup, restore, nâng cấp | `fullbackup*`, `period-restore*`, `tc68-*`, `legacy-upgrade.cjs`, `installed-setup.cjs` (nâng cấp từ bản Stable trước) | Đạt (CI) |
-| 7 | Nhập/xuất Excel, mẫu in bảng lương/chấm công/chứng từ | `bh-xlsx`, `exports`, `import-*`, `slip-pdf.cjs`, `payment-voucher.cjs`, `pdf-*` | Đạt (CI); mẫu in kiểm bằng PDF/ảnh tự động, không có người xem trực quan ngoài CI |
-| 8 | Giữ LU-D01..D08, HAKR1 production OFF | `LICENSING_HAK_V4.md`; `license-policy.cjs --check` | Giữ nguyên |
-| 9 | LU-D07 đặt lại mật khẩu hợp lệ, nghiệp vụ vẫn khóa | `license-reset*.test.js`, `tc47-profile` (khóa QA 11/11) | Đạt với khóa QA |
-| 10 | LU-D08 không cấp phép hàng loạt | Không có thay đổi cấp phép | Giữ nguyên |
-| 11 | TC-50 DEFERRED | Ma trận | DEFERRED |
-| 12 | Kiểm thử giấy phép bằng khóa QA tự động | `scripts/license-test-provision.cjs`, workflows `qa-*` | Đạt với khóa QA |
-| 13 | Không cần Windows QA riêng/ký số/SmartScreen | Không dùng | Theo chỉ đạo |
-| 14 | GitHub-hosted Windows runner | Workflow `luong-hak-v10-4-setup.yml`, `qa-*` | Đạt |
-| 15 | Kiểm tra độc lập, cập nhật HAK_ACCEPTANCE và CHANGELOG | Tài liệu này, `docs/CHANGELOG.md`, `docs/releases/v2.1.45.md` | Cập nhật |
+| 01 | Đầy đủ chức năng nghiệp vụ | Ma trận 205; `npm test` 1820/1820; E2E Electron (CI) | PASS |
+| 02 | Công thức tính toán | `docs/PAYROLL_FORMULAS.md`; file khóa SHA-256 trong `check-consolidation` không đổi; `v40-independent-reconciliation.test.js` (số tính tay) | PASS (đoàn phí: xem giới hạn) |
+| 03 | Nhập, sửa, xóa đúng nghiệp vụ | `integration/flows`, `payroll-scenarios`, `v40-logic-fixes` (V40-03/04/08/14) | PASS |
+| 04 | Kiểm soát dữ liệu sai và trùng | `import-*`, write-policy, gate lương (V40-05/06) | PASS |
+| 05 | Tổng hợp, báo cáo, đối chiếu | Σ thu nhập − Σ khấu trừ = Σ thực lĩnh (V40 đối chiếu độc lập); `integration` báo cáo | PASS |
+| 06 | Nhập xuất đúng định dạng | `bh-xlsx`, `exports`, `import-*`, `pdf-*` | PASS |
+| 07 | Hồ sơ in đầy đủ, chính xác | `slip-pdf.cjs`, `payment-voucher.cjs`, `pdf-*` (kiểm tự động) | PASS (tự động; không có người xem trực quan trên Windows thật) |
+| 08 | Bố cục, phân trang, chữ ký | `pdf-*`, workspace-visual (CI) | PASS (tự động) |
+| 09 | Lưu trữ ổn định | SQLite/crash-durability, `sqlite-storage` tests, V40-08/13 | PASS |
+| 10 | Cách ly dữ liệu giữa công ty | `multi-company*`, `company-external-data`; V40-07/11/12/13 (binding nội bộ, tráo `data.sqlite`, giả mạo `company-meta.json`) | PASS |
+| 11 | Phân quyền và bảo vệ tài khoản | `read-isolation`, V40-01/02/09/10/14 (`canhan`, `chitiethd`, `thanhtoan`, `baomat`, bảng ẩn) | PASS |
+| 12 | Sao lưu hoạt động | `fullbackup*` | PASS |
+| 13 | Khôi phục hoạt động | `period-restore*`, `tc68-*`; workflow `qa-tc68-restore` (điền sau CI) | (điền sau CI) |
+| 14 | Không mất dữ liệu khi nâng cấp | `legacy-upgrade.cjs`, `installed-setup.cjs` (cài đè từ bản Stable trước) | (điền sau CI) |
+| 15 | Phục hồi khi nâng cấp lỗi | P0 gián đoạn staging/activating (`qa-2147-p0`), `installed-setup.cjs` | (điền sau CI) |
+| 16 | Không còn rủi ro bảo mật nghiêm trọng chưa kiểm soát | `security_audit.py` `high: 0` (51 phát hiện mức thấp/trung bình, không `high`); `license-policy --check` | PASS |
+| 17 | Cấp phép offline thống nhất | `LICENSING_HAK_V4.md`; `license-*` tests | PASS |
+| 18 | Kích hoạt giấy phép hợp lệ | Khóa QA cách ly (`license-test-provision.cjs`); production không chạy | PASS với khóa QA; production NOT_RUN |
+| 19 | Từ chối giấy phép sai, giả mạo, hết hạn | `license-*`, `tc47-profile` (khóa QA) | PASS với khóa QA |
+| 20 | Bảo toàn giấy phép hợp lệ khi nâng cấp | `installed-setup.cjs` (cài đè giữ license) | (điền sau CI) |
+| 21 | Bảo vệ khóa ký production của chủ sở hữu | `license-policy --check`: `policy.json` bản phát hành, `qa=false`; không có khóa riêng trong repo | PASS |
+| 22 | Kiểm thử QA tự động, cách ly production | Workflows `qa-*`, khóa QA chỉ trong CI | PASS |
+| 23 | Tạo bộ cài Windows | Job "Build bộ cài Windows" (CI) | (điền sau CI) |
+| 24 | Kiểm thử cài đặt, khởi động, gỡ cài đặt | `installed-setup.cjs` | (điền sau CI) |
+| 25 | Kiểm thử nâng cấp | `installed-setup.cjs`, `qa-2147-p0` (nâng cấp tại chỗ, Standard User) | (điền sau CI) |
+| 26 | Không còn lỗi nghiêm trọng ảnh hưởng vận hành | Mục "Giới hạn thực tế"; không có lỗi mở mức nghiêm trọng đã biết | PASS (kèm giới hạn) |
+| 27 | Giao diện thuận tiện | workspace-visual, `ui/*` tests (kiểm tự động) | PASS (tự động) |
+| 28 | Kiểm thử bắt buộc đạt | 8/8 job bắt buộc của `luong-hak-v10-4-setup.yml` | (điền sau CI) |
+| 29 | Bộ cài có phiên bản, SHA-256, commit nguồn | `BUILD_INFO.json`, `SHA256SUMS.txt`, bảng định danh ở trên | (điền sau CI) |
+| 30 | Kiểm tra độc lập và bàn giao bộ cài | `scripts/post-merge-check.cjs 2.1.47 --wait` + báo cáo bàn giao | (điền sau phát hành) |
+| — | `TC-50` / `LC-26` | Ngoại lệ chủ sở hữu | DEFERRED |
+| — | 7 mục N/A trong ma trận 205; `LU-D17A/B` | Ma trận | N/A |
 
-## Ghi chú trung thực
-- **Đoàn phí:** engine không có khoản "đoàn phí" riêng; không có test nào mang tên đó. Phần đang tính là KPCĐ (NLĐ/DN). Nếu đoàn phí là khoản nhập tay thì đi qua "Trừ khác". Chưa tuyên bố đã kiểm công thức đoàn phí riêng.
-- **Giấy phép production:** không chạy (V4.0 mục 12). Nhóm C harness 106, TC-68 UI, TC-47/LU-D07 trên khóa production chưa chạy; không chấm PASS production.
-- **Mẫu in:** kiểm tự động, không phải xem trực quan bằng mắt trên Windows thật.
-- Lỗi tính tay lần đầu trong test V40-01 là của người viết kỳ vọng (cộng sai 100.000), không phải của engine; đã sửa kỳ vọng sau khi đối chiếu từng bước.
+## Giới hạn thực tế
+- **Giấy phép production:** không chạy trong CI (V4.0). Nhóm C harness 106, TC-68 giao diện và TC-47/LU-D07 trên khóa production: **NOT_RUN**; chỉ có bằng chứng với khóa QA cách ly.
+- **Đoàn phí:** engine không có khoản "đoàn phí" riêng; phần đang tính là KPCĐ. Nếu đoàn phí là khoản nhập tay thì đi qua "Trừ khác". Chưa tuyên bố đã kiểm công thức đoàn phí riêng.
+- **Mẫu in:** kiểm tự động bằng PDF/ảnh, không có người xem trực quan trên Windows thật.
+- **Ký số / SmartScreen:** không ký OV/EV, không đánh giá SmartScreen (theo V4.0).
+- **`company_binding` hồ sơ nội bộ:** tự đóng dấu ở lần mở ghi sau khi kho đã có bảng `meta`; lần mở đầu của kho mới chưa có dấu.
+- **Phạm vi bản phát hành:** `HAK_MASTER_V4.0.md` ghi "không nâng phiên bản trong đợt này"; 2.1.47 là bản gộp 2.1.45 + 2.1.46 (chưa từng phát hành riêng) + khép kín cô lập đọc/binding theo yêu cầu của chủ sở hữu ngày 09/12/2026.
 
-## Kết quả CI trên EXE 2.1.45
-EXE `TinhLuongHAK-V10.4-Setup-2.1.45.exe`, SHA-256 `1964ec0e68e607ce6c36dce3e4432f059a233ae8b37705a66d63b7a9de633f53` (artifact `HAK-LUONG-V10.4-Windows-Setup-969`, id 16173644659).
-
-| Hạng mục | Run / job | Kết quả |
-|---|---|---|
-| Build + kiểm thử đầy đủ trên commit `96279f94` | run [48071600156](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48071600156) (CI #969); job build 147512782499 | 8/8 job bắt buộc xanh: lint, unit/integration/regression, DOM, E2E Electron, workspace-visual, build Windows |
-| Cài thử bộ cài thật: cài mới, nâng cấp đè từ bản Stable trước, đổi thư mục, gỡ cài, giữ dữ liệu | cùng job 147512782499 | 98 PASS / 0 FAIL |
-| P0 junction + gián đoạn staging/activating, Standard User, đúng EXE 2.1.45 | run [48078810787](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48078810787), job 147520928712 | đạt toàn bộ; EXE 2.1.44 chính thức tái hiện lỗi 1117, EXE 2.1.45 đạt |
-| P0 symlink (nâng cấp tại chỗ + gỡ cài), Standard User, 2 lượt (thuần / cấp SeCreateSymbolicLinkPrivilege) | cùng run/job | 14/14 mỗi lượt |
-| QA mid-session expiry (TC-47/LU-D07 với khóa QA) | run 48071600137 | success |
-
-Chưa làm: merge và phát hành. Cổng gộp (`docs/handoff/CONG_GOP.md`) cần bình luận `/dong-y-gop` của CEO_LUONG đúng SHA và xử lý mục 7 (PR sửa `.github/workflows/**`); lệnh `publish` cần `approved_commit`/`approved_run`/`approved_setup_sha256`.
+## Bằng chứng CI
+(điền sau CI: bảng run/job/kết quả của PR, của main, của `qa-2147-p0`, `qa-packaged-tc47`, `qa-tc68-restore`)

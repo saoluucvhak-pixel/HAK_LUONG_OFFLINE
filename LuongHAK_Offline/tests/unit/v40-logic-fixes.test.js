@@ -126,3 +126,131 @@ test("V40-08 kho SQLite: saveDelta với 2+ thao tác trên cùng bảng ghi đ�
     assert.deepEqual(got.map((x) => x._id).sort(), expected.map((x) => x._id).sort());
   } finally { s.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- V40-09..14: khép kín cô lập đọc (canhan/chitiethd/thanhtoan), company_binding hồ sơ nội bộ, bảo vệ delta baomat/bảng ẩn ----
+const { syncMergedDeltaMutation } = require("../../v33/mutation-apply");
+const { createCompanyRegistry } = require("../../v33/company-registry");
+const SENS = Object.assign({}, REAL, {
+  canhan: [{ "Mã NV": "NV1", CCCD: "001099000001" }], chitiethd: [{ "Mã NV": "NV1", "Số HĐLĐ": "H1", "Lương CB": 1 }], thanhtoan: [{ "Mã NV": "NV1", "Số TK": "0123" }],
+  baomat: [{ id: 1, khoiPhuc: { hash: "secret", taoLuc: "t" } }] });
+function sqliteOrSkip(t) { try { return require("node:sqlite"); } catch (e) { t.skip("không có node:sqlite"); return null; } }
+
+test("V40-09 canhan chỉ hr.view; chitiethd/thanhtoan cần hr.view HOẶC payroll.view/payroll.calc; thiếu cả hai thì ẩn", () => {
+  const dm = ri.filterDocForSession(SENS, { user: "x", perms: ["dm.view"] });
+  for (const k of ["canhan", "chitiethd", "thanhtoan"]) assert.equal(dm[k], undefined, k + " phải ẩn với dm.view");
+  const pay = ri.filterDocForSession(SENS, { user: "x", perms: ["payroll.view"] });
+  assert.ok(pay.chitiethd && pay.thanhtoan, "payroll.view đọc được chitiethd/thanhtoan");
+  assert.equal(pay.canhan, undefined, "payroll.view KHÔNG đọc được canhan (CCCD)");
+  const calc = ri.filterDocForSession(SENS, { user: "x", perms: ["payroll.calc"] });
+  assert.ok(calc.chitiethd && calc.thanhtoan && !calc.canhan);
+  const hr = ri.filterDocForSession(SENS, { user: "x", perms: ["hr.view"] });
+  assert.ok(hr.canhan && hr.chitiethd && hr.thanhtoan);
+  const legacy = ri.filterDocForSession({ nhansu: [{ a: 1 }] }, { user: "x", perms: [] });
+  assert.equal(legacy.nhansu, undefined, "bảng cũ nhansu cũng ẩn");
+});
+
+test("V40-10 mergePreservingHidden bảo toàn canhan/chitiethd/thanhtoan khi phiên thiếu quyền lưu toàn phần", () => {
+  const incoming = ri.filterDocForSession(SENS, { user: "x", perms: ["dm.view"] });
+  incoming.canhan = [{ "Mã NV": "NV1", CCCD: "GIẢ" }]; incoming.thanhtoan = []; // phiên cố ghi đè
+  const m = ri.mergePreservingHidden(incoming, SENS, { user: "x", perms: ["dm.view"] });
+  assert.deepEqual(m.canhan, SENS.canhan); assert.deepEqual(m.chitiethd, SENS.chitiethd); assert.deepEqual(m.thanhtoan, SENS.thanhtoan);
+  const mPay = ri.mergePreservingHidden(Object.assign({}, ri.filterDocForSession(SENS, { user: "x", perms: ["payroll.view"] }), { canhan: [] }), SENS, { user: "x", perms: ["payroll.view"] });
+  assert.deepEqual(mPay.canhan, SENS.canhan, "payroll.view không ghi đè được canhan");
+});
+
+test("V40-11 hồ sơ nội bộ có quản lý tự đóng dấu company_binding; kho thiếu bảng meta (mới) cho qua; binding hỏng/lệch bị chặn", (t) => {
+  const sqlite = sqliteOrSkip(t); if (!sqlite) return;
+  const company = { product: "luong", id: "C1", databaseId: "D1", normalizedMst: "123", externalData: false };
+  const mk = () => new sqlite.DatabaseSync(":memory:");
+  const fresh = mk(); assert.doesNotThrow(() => companyData.assertDbBinding(company, fresh), "chưa có bảng meta: cho qua"); fresh.close();
+  const db = mk(); db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
+  assert.doesNotThrow(() => companyData.assertDbBinding(company, db));
+  const row = db.prepare("SELECT value FROM meta WHERE key='company_binding'").get();
+  assert.deepEqual(JSON.parse(row.value), { v: 1, product: "luong", companyId: "C1", databaseId: "D1", normalizedMst: "123" }, "đã tự đóng dấu");
+  assert.doesNotThrow(() => companyData.assertDbBinding(company, db), "đóng dấu rồi vẫn khớp");
+  assert.throws(() => companyData.assertDbBinding(Object.assign({}, company, { id: "C2", databaseId: "D2" }), db), /không khớp định danh/);
+  db.prepare("UPDATE meta SET value=? WHERE key='company_binding'").run("{hỏng");
+  assert.throws(() => companyData.assertDbBinding(company, db), /không khớp định danh/, "binding hỏng JSON bị chặn");
+  db.close();
+  // hồ sơ legacy / không databaseId: giữ hành vi cũ, không tự đóng dấu
+  const legacyDb = mk(); legacyDb.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
+  assert.equal(companyData.isManagedInternal({ id: "default-legacy", databaseId: "legacy-root", isLegacyRoot: true }), false);
+  assert.equal(companyData.isManagedInternal({ id: "C1", databaseId: "D1", externalData: true }), false);
+  legacyDb.close();
+});
+
+test("V40-12 tráo data.sqlite giữa hai công ty nội bộ và giả mạo company-meta.json bị chặn ở inspect; hồ sơ mới/legacy vẫn mở", (t) => {
+  const sqlite = sqliteOrSkip(t); if (!sqlite) return;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hak-v40-12-")); t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const reg = createCompanyRegistry(path.join(tmp, "registry"));
+  const a = reg.registerCompany({ name: "HAK ĐN", mst: "0301234567" }), b = reg.registerCompany({ name: "HAK QN", mst: "0309876543" });
+  assert.ok(a.ok && b.ok, JSON.stringify([a, b]));
+  const A = a.company, B = b.company;
+  const bind = (c) => ({ v: 1, product: c.product, companyId: c.id, databaseId: c.databaseId, normalizedMst: c.normalizedMst });
+  const makeDb = (dir, c) => { fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, "data.sqlite"); fs.rmSync(f, { force: true }); const d = new sqlite.DatabaseSync(f); d.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)"); d.prepare("INSERT INTO meta VALUES (?,?)").run("company_binding", JSON.stringify(bind(c))); d.close(); return f; };
+  assert.equal(companyData.inspect(A, true).ok, true, "hồ sơ mới chưa có kho: mở được");
+  makeDb(A.profileDir, A); makeDb(B.profileDir, B);
+  assert.equal(companyData.inspect(A, true).ok, true); assert.equal(companyData.inspect(B, true).ok, true);
+  // tráo: chép kho của A vào hồ sơ của B
+  fs.copyFileSync(path.join(A.profileDir, "data.sqlite"), path.join(B.profileDir, "data.sqlite"));
+  const swapped = companyData.inspect(B, true);
+  assert.equal(swapped.ok, false); assert.equal(swapped.code, "DATABASE_ID_MISMATCH");
+  assert.equal(companyData.inspect(B, false).ok, true, "không verifyDatabase: không mở kho");
+  // reattach (sau khi gỡ) cũng phải chặn
+  assert.ok(reg.tombstoneCompany(B.id, "kiểm thử", { confirmMst: "0309876543" }).ok);
+  assert.equal(reg.reattachCompany(B.id).code, "DATABASE_ID_MISMATCH");
+  // trả lại kho đúng → đăng ký lại được
+  makeDb(B.profileDir, B);
+  assert.equal(reg.reattachCompany(B.id).ok, true);
+  // giả mạo company-meta.json (databaseId của công ty khác) → BINDING_MISMATCH; hỏng → BINDING_UNKNOWN
+  const metaFile = path.join(A.profileDir, "company-meta.json");
+  const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  fs.writeFileSync(metaFile, JSON.stringify(Object.assign({}, meta, { databaseId: B.databaseId })));
+  assert.equal(companyData.inspect(A, true).code, "BINDING_MISMATCH");
+  fs.writeFileSync(metaFile, "{hỏng");
+  assert.equal(companyData.inspect(A, true).code, "BINDING_UNKNOWN");
+  fs.writeFileSync(metaFile, JSON.stringify(meta));
+  assert.equal(companyData.inspect(A, true).ok, true, "khôi phục meta đúng thì mở lại được");
+  // không có file định danh (hồ sơ cũ) vẫn mở; hồ sơ legacy không bị ảnh hưởng
+  fs.rmSync(metaFile);
+  assert.equal(companyData.inspect(A, true).ok, true);
+  assert.equal(companyData.inspect({ id: "default-legacy", databaseId: "legacy-root", isLegacyRoot: true, profileDir: tmp, product: "luong" }, true).ok, true);
+});
+
+test("V40-13 kho SQLite nội bộ: lần mở GHI đầu tiên đóng dấu binding rồi lần sau chặn kho của công ty khác (đường createSqliteStorage thật)", (t) => {
+  const sqlite = sqliteOrSkip(t); if (!sqlite) return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hak-v40-13-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { createSqliteStorage } = require("../../main/sqlite-storage");
+  const A = { product: "luong", id: "A", databaseId: "DA", normalizedMst: "111", externalData: false };
+  const B = { product: "luong", id: "B", databaseId: "DB", normalizedMst: "222", externalData: false };
+  const open = (c, d) => createSqliteStorage(d, { assertDatabase: (db) => companyData.assertDbBinding(c, db) });
+  const s1 = open(A, dir); assert.equal(s1.load().ok, true);
+  assert.equal(s1.save(JSON.stringify(Object.assign(baseDb(), { schemaVersion: 4 }))), true);
+  if (s1.close) s1.close();
+  const s2 = open(A, dir); assert.equal(s2.load().ok, true); if (s2.close) s2.close(); // lần mở sau: kho đã có meta → đóng dấu A
+  const d = new sqlite.DatabaseSync(path.join(dir, "data.sqlite"), { readOnly: true });
+  const row = d.prepare("SELECT value FROM meta WHERE key='company_binding'").get(); d.close();
+  assert.equal(JSON.parse(row.value).companyId, "A", "đã đóng dấu công ty A");
+  const s3 = open(B, dir); const r3 = s3.load();
+  assert.equal(r3.ok === false || r3.error != null || false, true, "công ty B không mở được kho của A: " + JSON.stringify(r3).slice(0, 120));
+});
+
+test("V40-14 syncMergedDeltaMutation: payload (tables / table / mutations[]) ghi baomat hoặc bảng ẩn bị thay bằng bản đã bảo toàn; payload không liên quan giữ nguyên", () => {
+  const perms = ["dm.view"], sess = { user: "x", perms };
+  const names = [...ri.hiddenTablesForPerms(perms), "baomat"];
+  const forged = { canhan: [{ x: "giả" }], baomat: [], psluong: [] };
+  const merged = ri.mergePreservingHidden(Object.assign({}, SENS, forged), SENS, sess);
+  // dạng tables
+  let m = syncMergedDeltaMutation({ tables: { canhan: forged.canhan, baomat: [], dm_x: [1] } }, merged, names);
+  assert.deepEqual(m.tables.canhan, SENS.canhan); assert.deepEqual(m.tables.baomat, SENS.baomat); assert.deepEqual(m.tables.dm_x, [1]);
+  // dạng một bảng
+  m = syncMergedDeltaMutation({ table: "baomat", action: "insert", delta: { id: 9 }, keys: { id: 1 } }, merged, names);
+  assert.equal(m.action, "replace"); assert.deepEqual(m.delta, SENS.baomat); assert.equal(m.keys, undefined);
+  // dạng mutations[]: thêm thao tác replace cuối cho từng bảng bị đụng
+  m = syncMergedDeltaMutation({ mutations: [{ table: "canhan", action: "delete", keys: { "Mã NV": "NV1" } }, { table: "dm_x", action: "insert", delta: { a: 1 } }] }, merged, names);
+  const tail = m.mutations.slice(2); assert.equal(tail.length, 1); assert.deepEqual(tail[0], { table: "canhan", action: "replace", delta: SENS.canhan });
+  const out = applyMutationToDoc(SENS, m); assert.deepEqual(out.canhan, SENS.canhan, "kết quả cuối giữ bản trên đĩa");
+  // payload không đụng bảng được bảo vệ → nguyên vẹn
+  const plain = { table: "dm_x", action: "insert", delta: { a: 1 } };
+  assert.equal(syncMergedDeltaMutation(plain, merged, names), plain);
+});

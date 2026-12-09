@@ -460,7 +460,7 @@ function createCompanyRegistry(rootDir) {
           return { ok: false, code: "MST_MISMATCH", error: "Mã số thuế trong company-meta.json không khớp" };
         }
       }
-      if (found.externalData) {
+      if (found.externalData || !found.isLegacyRoot) {
         const status = companyData.inspect(found, true);
         if (!status.ok) return status;
       }

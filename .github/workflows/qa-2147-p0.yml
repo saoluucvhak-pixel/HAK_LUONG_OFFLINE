@@ -1,0 +1,74 @@
+name: QA 2.1.47 P0 Desktop redirect (junction + symlink) Standard User on a chosen CI run EXE
+# Standard User (non-admin, Limited token) run of the OneDrive scenarios on the EXE of a SUCCESSFUL luong-hak-v10-4-setup.yml run (input run_id). Sample data only.
+# Không merge/tag/ký/phát hành; không chứa mã cấp phép. Chạy: gh workflow run qa-2147-p0.yml --ref <nhánh> -f run_id=<id> [-f expected_exe_sha256=<sha>]
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'ID run luong-hak-v10-4-setup.yml (thành công) chứa bộ cài cần kiểm'
+        required: true
+      expected_exe_sha256:
+        description: 'SHA-256 mong đợi của EXE (tuỳ chọn; nếu có thì phải khớp)'
+        required: false
+        default: ''
+permissions:
+  actions: read
+  contents: read
+env:
+  OFFICIAL_EXE_SHA256: 46419cd4e1bee18b5aa061f8abd4b5e0fbe5048c4e3d87c375e30e4039c98b8d
+jobs:
+  symlink:
+    name: P0 junction + symlink as Standard User on the chosen EXE
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download and verify the EXE of the chosen CI run and the official 2.1.44 EXE
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          EXPECTED_SHA: ${{ inputs.expected_exe_sha256 }}
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          if ($env:RUN_ID -notmatch '^\d+$') { throw 'run_id phải là số' }
+          $run = gh api "repos/$repo/actions/runs/$env:RUN_ID" | ConvertFrom-Json
+          if ($run.conclusion -ne 'success' -or $run.path -cne '.github/workflows/luong-hak-v10-4-setup.yml') { throw "Run $env:RUN_ID không phải luong-hak-v10-4-setup.yml thành công" }
+          $name = "HAK-LUONG-V10.4-Windows-Setup-$($run.run_number)"
+          $arts = (gh api "repos/$repo/actions/runs/$env:RUN_ID/artifacts" | ConvertFrom-Json).artifacts | Where-Object { $_.name -ceq $name -and -not $_.expired }
+          if (@($arts).Count -ne 1) { throw "Không có đúng một artifact $name trong run" }
+          $art = @($arts)[0]
+          gh run download $env:RUN_ID --repo $repo --name $name --dir pinned
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the artifact' }
+          $exe = @(Get-ChildItem pinned -Recurse -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw "Expected exactly one EXE in the artifact, found $($exe.Count)" }
+          $h = (Get-FileHash $exe[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "candidate EXE $($exe[0].Name) sha256 $h (run $env:RUN_ID #$($run.run_number), head $($run.head_sha))"
+          if ($env:EXPECTED_SHA -and $h -ne $env:EXPECTED_SHA.ToLowerInvariant()) { throw 'EXE SHA-256 không khớp expected_exe_sha256' }
+          Copy-Item $exe[0].FullName candidate.exe
+          gh release download v2.1.44 --repo $repo --pattern 'TinhLuongHAK-V10.4-Setup-2.1.44.exe' --dir official
+          $o = (Get-FileHash official/TinhLuongHAK-V10.4-Setup-2.1.44.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "official EXE sha256 $o"
+          if ($o -ne $env:OFFICIAL_EXE_SHA256) { throw 'Official EXE SHA-256 mismatch' }
+          [ordered]@{ ciRun=$env:RUN_ID; ciRunNumber=$run.run_number; artifactId=$art.id; artifactDigest=$art.digest; ciHeadSha=$run.head_sha
+            candidateExeSha256=$h; officialExeSha256=$o; qaRunId='${{ github.run_id }}'; qaSourceSha='${{ github.sha }}'
+            os=(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + (Get-CimInstance Win32_OperatingSystem).Version } | ConvertTo-Json | Set-Content pinned-manifest.json
+      - name: P0 junction scenarios (interrupt + redirect) as Standard User
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/qa-vm/run-standard-user.ps1 -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence-junction"
+      - name: A - plain Standard User (no extra rights) creates a Desktop symlink
+        id: plain
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/qa-vm/run-standard-user.ps1 -SymlinkOnly -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence-symlink-plain"
+      - name: B - Standard User granted only SeCreateSymbolicLinkPrivilege (user right, not Administrators)
+        shell: pwsh
+        run: ./LuongHAK_Offline/tests/e2e/qa-vm/run-standard-user.ps1 -SymlinkOnly -GrantSymlinkRight -Official "$PWD/official/TinhLuongHAK-V10.4-Setup-2.1.44.exe" -Candidate "$PWD/candidate.exe" -Evidence "$PWD/evidence-symlink-granted"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-2147-p0-evidence
+          path: |
+            evidence-junction
+            evidence-symlink-plain
+            evidence-symlink-granted
+            pinned-manifest.json
