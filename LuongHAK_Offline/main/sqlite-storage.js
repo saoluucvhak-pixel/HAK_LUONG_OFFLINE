@@ -163,7 +163,7 @@ function createSqliteStorage(dir, opts) {
         return { ok: true, text };
       }
       store.close(db); db = null; // kho dở dang (chưa chuyển xong): bỏ, chuyển lại từ data.json
-      if (opts.assertDatabase) return { ok: false, error: "Kho SQLite của công ty không được nhận diện là kho nguồn chính." };
+      if (opts.assertDatabase && opts.requirePrimary) return { ok: false, error: "Kho SQLite của công ty không được nhận diện là kho nguồn chính." };
       for (const f of [dbFile, dbFile + "-wal", dbFile + "-shm"]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* bỏ qua */ } }
     }
     const ld = json.load(); // cũng dọn .tmp sót lại; kiểm JSON hợp lệ

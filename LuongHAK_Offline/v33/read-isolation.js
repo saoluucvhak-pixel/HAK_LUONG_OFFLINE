@@ -6,7 +6,10 @@
 "use strict";
 
 // Tên bảng THỰC TẾ của kho dữ liệu (app-src/00-mo-dau-dinh-nghia-bang.js, main/write-policy.js).
-const HR_TABLES = ["nhanvien", "nhanthan", "nghiepvu_nhansu", "hopdong"];
+// canhan = CCCD/thông tin cá nhân (chỉ hr.view); nhansu = tên bảng cũ của dữ liệu đời trước (giữ tương thích ngược).
+const HR_TABLES = ["nhanvien", "nhanthan", "nghiepvu_nhansu", "hopdong", "canhan", "nhansu"];
+// chitiethd (phụ lục/chi tiết lương hợp đồng) và thanhtoan (tài khoản ngân hàng): hr.view HOẶC payroll.view/payroll.calc đọc được; thiếu cả hai thì ẩn.
+const HR_OR_PAYROLL_TABLES = ["chitiethd", "thanhtoan"];
 const PAYROLL_TABLES = ["ttluong", "kyluong", "kyluong_lichsu"];
 const INPUT_TABLES = ["chamcong", "sanluong", "bandam", "psluong", "ungluong", "tiencom", "_inputReviews"];
 // Thưởng/trừ, tạm ứng, suất cơm: người xem được bảng lương (payroll.view/payroll.calc) cũng cần đọc để đối chiếu → chỉ ẩn khi thiếu CẢ input.view lẫn quyền lương.
@@ -63,11 +66,10 @@ function hiddenTablesForPerms(perms) {
   const p = Array.isArray(perms) ? perms : [];
   const hidden = new Set();
   if (!p.includes("hr.view")) HR_TABLES.forEach((t) => hidden.add(t));
-  if (!p.includes("payroll.view") && !p.includes("payroll.calc")) {
-    PAYROLL_TABLES.forEach((t) => hidden.add(t));
-  }
+  const payrollReader = p.includes("payroll.view") || p.includes("payroll.calc");
+  if (!payrollReader) PAYROLL_TABLES.forEach((t) => hidden.add(t));
+  if (!p.includes("hr.view") && !payrollReader) HR_OR_PAYROLL_TABLES.forEach((t) => hidden.add(t));
   if (!p.includes("input.view")) {
-    const payrollReader = p.includes("payroll.view") || p.includes("payroll.calc");
     INPUT_TABLES.forEach((t) => { if (!(payrollReader && INPUT_OR_PAYROLL_TABLES.includes(t))) hidden.add(t); });
   }
   return hidden;
@@ -131,6 +133,7 @@ function mergePreservingHidden(incomingDoc, diskDoc, session) {
 
 module.exports = {
   HR_TABLES,
+  HR_OR_PAYROLL_TABLES,
   PAYROLL_TABLES,
   INPUT_TABLES,
   sanitizePreAuthDoc,

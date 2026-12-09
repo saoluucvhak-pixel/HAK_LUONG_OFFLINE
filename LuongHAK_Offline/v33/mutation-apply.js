@@ -76,4 +76,38 @@ function withMergedNguoidung(mutation, mergedList) {
   return out;
 }
 
-module.exports = { applyMutationToDoc, withMergedNguoidung, touchesNguoidung };
+/** Bảng nào trong danh sách `names` mà payload (mọi dạng) có đụng tới. */
+function touchedTables(mutation, names) {
+  if (!mutation || typeof mutation !== "object" || !Array.isArray(names)) return [];
+  const set = new Set(names);
+  if (Array.isArray(mutation.mutations)) {
+    return [...new Set(mutation.mutations.filter((m) => m && set.has(m.table)).map((m) => m.table))];
+  }
+  if (mutation.tables && typeof mutation.tables === "object") return Object.keys(mutation.tables).filter((t) => set.has(t));
+  return mutation.table && set.has(mutation.table) ? [mutation.table] : [];
+}
+
+/**
+ * Tổng quát hoá withMergedNguoidung: với mọi bảng trong `names` (nguoidung, baomat nếu phiên không phải admin/khôi phục, và các bảng bị ẩn theo quyền)
+ * mà payload có đụng tới, ghi lại đúng bản đã bảo toàn trên `mergedDoc` (sau mergePreservingHidden) để storage.saveDelta không ghi đè bản trên đĩa.
+ * Bảng không có trong mergedDoc (kho chưa có) thì giữ nguyên payload — policy ghi sẽ chặn nếu cần.
+ */
+function syncMergedDeltaMutation(mutation, mergedDoc, names) {
+  if (!mergedDoc || typeof mergedDoc !== "object") return mutation;
+  let out = mutation;
+  for (const tbl of touchedTables(mutation, names)) {
+    const list = mergedDoc[tbl];
+    if (!Array.isArray(list)) continue;
+    if (Array.isArray(out.mutations)) {
+      out = Object.assign({}, out, { mutations: out.mutations.concat([{ table: tbl, action: "replace", delta: list }]) });
+    } else if (out.tables && typeof out.tables === "object") {
+      out = Object.assign({}, out, { tables: Object.assign({}, out.tables, { [tbl]: list }) });
+    } else {
+      out = Object.assign({}, out, { action: "replace", delta: list });
+      delete out.keys;
+    }
+  }
+  return out;
+}
+
+module.exports = { applyMutationToDoc, withMergedNguoidung, touchesNguoidung, touchedTables, syncMergedDeltaMutation };

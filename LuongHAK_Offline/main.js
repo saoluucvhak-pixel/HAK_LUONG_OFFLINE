@@ -33,7 +33,7 @@ function outsideDataDir(dir, base, P, plat) {
 const payGate = require("./main/payroll-gate");
 const passwordKdf = require("./v33/password-kdf");
 const readIsolation = require("./v33/read-isolation");
-const { applyMutationToDoc, withMergedNguoidung } = require("./v33/mutation-apply");
+const { applyMutationToDoc, withMergedNguoidung, syncMergedDeltaMutation } = require("./v33/mutation-apply");
 const { createCompanyRegistry } = require("./v33/company-registry");
 const companyData = require("./v33/company-data-dir");
 const PERMCORE = require("./core/permissions.js");
@@ -317,6 +317,10 @@ function registerIpc() {
       if (mergeSess) {
         nextDoc = readIsolation.mergePreservingHidden(nextDoc, curDoc, mergeSess);
         mutation = withMergedNguoidung(mutation, nextDoc.nguoidung); // mọi dạng payload: tables / table / mutations
+        // Bảng bị ẩn theo quyền và baomat (phiên không phải admin/khôi phục): payload không được ghi đè bản trên đĩa.
+        const protectedNames = [...readIsolation.hiddenTablesForPerms(mergeSess.perms)];
+        if (!(mergeSess.perms || []).includes("system.admin") && !mergeSess.recovery) protectedNames.push("baomat");
+        mutation = syncMergedDeltaMutation(mutation, nextDoc, protectedNames);
       }
       const hasKyluong = nextDoc.kyluong !== curDoc.kyluong;
       const nextText = (hasKyluong || !storage.saveDelta) ? JSON.stringify(nextDoc) : "";
@@ -1322,6 +1326,10 @@ function boot() {
     } else {
       opts.assertDatabase = (db) => companyData.assertDbBinding(activeCompany, db);
       opts.onDatabaseReplaced = adoptRestoredDataFile;
+      opts.requirePrimary = true; // kho ngoài: kho dở dang không được tự chuyển lại từ data.json
+    }
+    if (!activeCompany.externalData && activeCompany.ok && !activeCompany.isLegacySingleCompany) {
+      opts.assertDatabase = (db) => companyData.assertDbBinding(activeCompany, db); // hồ sơ nội bộ có quản lý: kiểm + tự đóng dấu company_binding
     }
     return require("./main/sqlite-storage").createSqliteStorage(dir, opts);
   })();
