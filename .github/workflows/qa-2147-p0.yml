@@ -72,3 +72,4 @@ jobs:
             evidence-symlink-plain
             evidence-symlink-granted
             pinned-manifest.json
+          retention-days: 14

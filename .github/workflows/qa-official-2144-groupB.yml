@@ -61,3 +61,4 @@ jobs:
             out/results.json
             out/preflight.txt
           if-no-files-found: ignore
+          retention-days: 14
