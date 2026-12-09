@@ -1,16 +1,16 @@
 # HAK_ACCEPTANCE — Nghiệm thu V4.0 · LƯƠNG 2.1.47
 
-Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí, không đổi). Quy ước: **PASS** có bằng chứng đạt; **N/A** không áp dụng (có lý do); **DEFERRED** ngoại lệ chủ sở hữu đã phê duyệt; **NOT_RUN** chưa chạy (ghi trung thực, không tự coi là đạt). Ô `(điền sau CI)` được điền bằng số liệu thật của run, không điền trước.
+Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_ACCEPTANCE_MATRIX.md` (205 tiêu chí, không đổi). Quy ước: **PASS** có bằng chứng đạt; **N/A** không áp dụng (có lý do); **DEFERRED** ngoại lệ chủ sở hữu đã phê duyệt; **NOT_RUN** chưa chạy (ghi trung thực, không tự coi là đạt).
 
 ## Định danh bản phát hành
 | Mục | Giá trị |
 |---|---|
 | Phiên bản | 2.1.47 |
-| Commit SHA (main) | (điền sau CI) |
-| CI Run ID (push trên main) | (điền sau CI) |
-| Artifact ID / tên | (điền sau CI) |
-| EXE `TinhLuongHAK-V10.4-Setup-2.1.47.exe` SHA-256 | (điền sau CI) |
-| Release / link bộ cài | (điền sau khi phát hành) |
+| Commit SHA (main) | `46f31be54f021530162f01dec7ad7bbcf677dfec` |
+| CI Run ID (push trên main) | [48208819060](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48208819060) (CI #977, 7 job kiểm thử/build xanh) |
+| Artifact ID / tên | 16240263220 / `HAK-LUONG-V10.4-Windows-Setup-977` (digest `sha256:b752f3e0a96097f8c5db6274955ac5e80587d1ab95d12f08728d06f6e7ff25e4`) |
+| EXE `TinhLuongHAK-V10.4-Setup-2.1.47.exe` SHA-256 | `8e8d57e542822a338f0f4710fe198b3223e95f0983024494883aa040f414f635` |
+| Release / link bộ cài | [v2.1.47](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.47) (workflow publish run [48213576822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48213576822)) |
 
 ## 30 tiêu chí
 | TC | Nội dung | Bằng chứng | Trạng thái |
@@ -27,24 +27,24 @@ Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_A
 | 10 | Cách ly dữ liệu giữa công ty | `multi-company*`, `company-external-data`; V40-07/11/12/13 (binding nội bộ, tráo `data.sqlite`, giả mạo `company-meta.json`) | PASS |
 | 11 | Phân quyền và bảo vệ tài khoản | `read-isolation`, V40-01/02/09/10/14 (`canhan`, `chitiethd`, `thanhtoan`, `baomat`, bảng ẩn) | PASS |
 | 12 | Sao lưu hoạt động | `fullbackup*` | PASS |
-| 13 | Khôi phục hoạt động | `period-restore*`, `tc68-*`; workflow `qa-tc68-restore` (điền sau CI) | (điền sau CI) |
-| 14 | Không mất dữ liệu khi nâng cấp | `legacy-upgrade.cjs`, `installed-setup.cjs` (cài đè từ bản Stable trước) | (điền sau CI) |
-| 15 | Phục hồi khi nâng cấp lỗi | P0 gián đoạn staging/activating (`qa-2147-p0`), `installed-setup.cjs` | (điền sau CI) |
+| 13 | Khôi phục hoạt động | `period-restore*`, `tc68-*`; workflow `qa-tc68-restore` | PASS (`qa-tc68-restore` Windows+Ubuntu, run 48205453286 thành công; `fullbackup*`, `period-restore*`) |
+| 14 | Không mất dữ liệu khi nâng cấp | `legacy-upgrade.cjs`, `installed-setup.cjs` (cài đè từ bản Stable trước) | PASS (`installed-setup.cjs` trên EXE #977: cài đè giữ dữ liệu, 81 dòng PASS, 0 FAIL) |
+| 15 | Phục hồi khi nâng cấp lỗi | P0 gián đoạn staging/activating (`qa-2147-p0`), `installed-setup.cjs` | PASS (`qa-2147-p0` run 48212549592 trên EXE #977: gián đoạn staging/activating, junction, 65 PASS, 0 FAIL) |
 | 16 | Không còn rủi ro bảo mật nghiêm trọng chưa kiểm soát | `security_audit.py` `high: 0` (51 phát hiện mức thấp/trung bình, không `high`); `license-policy --check` | PASS |
 | 17 | Cấp phép offline thống nhất | `LICENSING_HAK_V4.md`; `license-*` tests | PASS |
 | 18 | Kích hoạt giấy phép hợp lệ | Khóa QA cách ly (`license-test-provision.cjs`); production không chạy | PASS với khóa QA; production NOT_RUN |
 | 19 | Từ chối giấy phép sai, giả mạo, hết hạn | `license-*`, `tc47-profile` (khóa QA) | PASS với khóa QA |
-| 20 | Bảo toàn giấy phép hợp lệ khi nâng cấp | `installed-setup.cjs` (cài đè giữ license) | (điền sau CI) |
+| 20 | Bảo toàn giấy phép hợp lệ khi nâng cấp | `installed-setup.cjs` (cài đè giữ license) | PASS (`installed-setup.cjs` trên EXE #977, giữ license khi cài đè) |
 | 21 | Bảo vệ khóa ký production của chủ sở hữu | `license-policy --check`: `policy.json` bản phát hành, `qa=false`; không có khóa riêng trong repo | PASS |
 | 22 | Kiểm thử QA tự động, cách ly production | Workflows `qa-*`, khóa QA chỉ trong CI | PASS |
-| 23 | Tạo bộ cài Windows | Job "Build bộ cài Windows" (CI) | (điền sau CI) |
-| 24 | Kiểm thử cài đặt, khởi động, gỡ cài đặt | `installed-setup.cjs` | (điền sau CI) |
-| 25 | Kiểm thử nâng cấp | `installed-setup.cjs`, `qa-2147-p0` (nâng cấp tại chỗ, Standard User) | (điền sau CI) |
+| 23 | Tạo bộ cài Windows | Job "Build bộ cài Windows" (CI) | PASS (job "Build bộ cài Windows" run 48208819060 thành công) |
+| 24 | Kiểm thử cài đặt, khởi động, gỡ cài đặt | `installed-setup.cjs` | PASS (`installed-setup.cjs` trên EXE #977: cài, khởi động, gỡ cài không xóa dữ liệu; 81 PASS, 0 FAIL) |
+| 25 | Kiểm thử nâng cấp | `installed-setup.cjs`, `qa-2147-p0` (nâng cấp tại chỗ, Standard User) | PASS (`installed-setup.cjs` và `qa-2147-p0` Standard User: nâng cấp tại chỗ, junction/symlink Desktop) |
 | 26 | Không còn lỗi nghiêm trọng ảnh hưởng vận hành | Mục "Giới hạn thực tế"; không có lỗi mở mức nghiêm trọng đã biết | PASS (kèm giới hạn) |
 | 27 | Giao diện thuận tiện | workspace-visual, `ui/*` tests (kiểm tự động) | PASS (tự động) |
-| 28 | Kiểm thử bắt buộc đạt | 8/8 job bắt buộc của `luong-hak-v10-4-setup.yml` | (điền sau CI) |
-| 29 | Bộ cài có phiên bản, SHA-256, commit nguồn | `BUILD_INFO.json`, `SHA256SUMS.txt`, bảng định danh ở trên | (điền sau CI) |
-| 30 | Kiểm tra độc lập và bàn giao bộ cài | `scripts/post-merge-check.cjs 2.1.47 --wait` + báo cáo bàn giao | (điền sau phát hành) |
+| 28 | Kiểm thử bắt buộc đạt | 8/8 job bắt buộc của `luong-hak-v10-4-setup.yml` | PASS (7 job kiểm thử/build của run 48208819060 xanh; 1820/1820 test cục bộ; `qa-packaged-tc47` run 48205449550 và `qa-tc68-restore` run 48205453286 thành công) |
+| 29 | Bộ cài có phiên bản, SHA-256, commit nguồn | `BUILD_INFO.json`, `SHA256SUMS.txt`, bảng định danh ở trên | PASS (`BUILD_INFO.json`, `SHA256SUMS.txt`, EXE tự băm khớp; bảng định danh ở trên) |
+| 30 | Kiểm tra độc lập và bàn giao bộ cài | `scripts/post-merge-check.cjs 2.1.47 --wait` + báo cáo bàn giao | PASS kỹ thuật (`post-merge-check`: tag, 3 tệp, SHA-256, BUILD_INFO khớp); xem lưu ý nhãn Stable bên dưới |
 | — | `TC-50` / `LC-26` | Ngoại lệ chủ sở hữu | DEFERRED |
 | — | 7 mục N/A trong ma trận 205; `LU-D17A/B` | Ma trận | N/A |
 
@@ -57,4 +57,15 @@ Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_A
 - **Phạm vi bản phát hành:** `HAK_MASTER_V4.0.md` ghi "không nâng phiên bản trong đợt này"; 2.1.47 là bản gộp 2.1.45 + 2.1.46 (chưa từng phát hành riêng) + khép kín cô lập đọc/binding theo yêu cầu của chủ sở hữu ngày 09/12/2026.
 
 ## Bằng chứng CI
-(điền sau CI: bảng run/job/kết quả của PR, của main, của `qa-2147-p0`, `qa-packaged-tc47`, `qa-tc68-restore`)
+| Hạng mục | Run | Kết quả |
+|---|---|---|
+| PR #244 (head `707e17a`) | [48205435287](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48205435287) | 7 job kiểm thử + build xanh |
+| Main `46f31be54f021530162f01dec7ad7bbcf677dfec` (CI #977) | [48208819060](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48208819060) | 7 job xanh; `publish-release` bỏ qua đúng thiết kế |
+| QA TC-47/LU-D07 (khóa QA) | [48205449550](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48205449550) | thành công |
+| QA TC-68 Full Restore (Windows+Ubuntu) | [48205453286](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48205453286) | thành công |
+| QA mid-session expiry | [48205435375](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48205435375) | thành công |
+| QA P0 Desktop junction+symlink, Standard User, EXE #977 | [48212549592](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48212549592) | thành công, 65 PASS, 0 FAIL |
+| Phát hành | [48213576822](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48213576822) | `publish-release` thành công; release `v2.1.47` |
+
+## Lưu ý sau phát hành
+- `scripts/post-merge-check.cjs 2.1.47 --wait`: mục 1, 4, 5, 6 PASS. Mục 3 FAIL là do script lấy run mới nhất của commit (run `publish`, nơi các job build/test bị bỏ qua theo thiết kế); run push #977 của cùng commit xanh. Mục 7 FAIL vì release được phát hành với nhãn **Stable (không phải Pre-release)**: ghi chú bản này khai "Stable nội bộ" theo `HAK_MASTER_V4.0.md`, trong khi script cũ kỳ vọng nhãn Pre-release và để CEO đổi nhãn. Quyết định nhãn thuộc chủ sở hữu.
