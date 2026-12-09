@@ -42,3 +42,4 @@ jobs:
             LuongHAK_Offline/tc68-results.txt
             LuongHAK_Offline/tc68-unit.txt
           if-no-files-found: ignore
+          retention-days: 14

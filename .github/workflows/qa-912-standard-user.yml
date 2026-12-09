@@ -63,3 +63,4 @@ jobs:
           path: |
             evidence-std
             pinned-manifest.json
+          retention-days: 14

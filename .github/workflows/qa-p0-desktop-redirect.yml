@@ -61,8 +61,10 @@ jobs:
             evidence-update
             candidate-info.txt
             candidate-manifest.json
+          retention-days: 14
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: candidate-exe
           path: candidate.exe
+          retention-days: 14

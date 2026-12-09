@@ -89,3 +89,4 @@ jobs:
             LuongHAK_Offline/tc47-profile-log.txt
             LuongHAK_Offline/tc47-profile-results.json
           if-no-files-found: ignore
+          retention-days: 14

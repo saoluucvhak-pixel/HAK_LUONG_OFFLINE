@@ -44,3 +44,4 @@ jobs:
           name: legacy-setup-probe-${{ matrix.job }}
           path: ${{ runner.temp }}/probe-${{ matrix.job }}*
           if-no-files-found: ignore
+          retention-days: 14
