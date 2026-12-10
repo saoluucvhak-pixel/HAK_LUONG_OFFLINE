@@ -73,9 +73,12 @@ test("Màn khôi phục: inRecovery() kiểm tra !ld.ok để cho phép đọc s
   assert.match(mainSrc, /const inRecovery = \(\) => \{ try \{ const ld = storage\.load\(\); return !ld \|\| !ld\.ok/, "inRecovery phải kiểm tra load().ok");
 });
 
-test("Nâng cấp cấu trúc cũ: store-backup cho phép tag truoc-nang-cap trước khi đăng nhập", () => {
+test("Nâng cấp cấu trúc cũ: store-backup CHỈ miễn quyền truoc-nang-cap khi dữ liệu trên đĩa < schemaVersion 2", () => {
   const h = handlerOf("store-backup");
-  assert.match(h, /tag\s*!==\s*"truoc-nang-cap"/, "store-backup phải cho phép truoc-nang-cap trước đăng nhập");
+  assert.match(h, /legacyPreUpgradeBackup\s*\(/, "store-backup phải phân loại tag theo dữ liệu thật trên đĩa");
+  assert.match(h, /"backup\.restore"/, "store-backup vẫn phải kiểm tra quyền backup.restore");
+  const guard = mainSrc.slice(mainSrc.indexOf("const legacyPreUpgradeBackup"), mainSrc.indexOf('ipcMain.on("store-backup"'));
+  assert.match(guard, /schemaVersion\s*<\s*2/, "chỉ bản chưa có schemaVersion hoặc < 2 mới được miễn quyền");
 });
 
 

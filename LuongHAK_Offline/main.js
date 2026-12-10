@@ -328,7 +328,8 @@ function registerIpc() {
       const v = policy().check(nextText, who, { restoring, recovery: rcv, parsed: nextDoc });
       if (!v.ok) {
         if (process.env.HAK_DEBUG_POLICY) require("fs").appendFileSync(process.env.HAK_DEBUG_POLICY, v.error + "\n");
-        return (opts && opts.structured) ? { ok: false, error: v.error } : v.error;
+        // Mã lỗi có cấu trúc để giao diện DỪNG ngay, không thử ghi toàn phần lần hai.
+        return (opts && opts.structured) ? { ok: false, code: "WRITE_POLICY", error: v.error } : v.error;
       }
       if (storage.hasDataFile()) years.checkWrite(nextText, restoring, nextDoc);
       let r;
@@ -402,7 +403,19 @@ function registerIpc() {
   });
   // store-info / store-has-data-file: màn khởi động & màn khôi phục cần đọc trước khi đăng nhập
   ipcMain.on("store-info", (e) => { e.returnValue = storage.info(); });
-  ipcMain.on("store-backup", (e, tag) => { if (tag !== "truoc-nang-cap" && syncGuard(e, "backup.restore")) { e.returnValue = null; return; } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.backup(tag); } catch (err) { e.returnValue = null; } });
+  // "truoc-nang-cap" chỉ được miễn quyền khi dữ liệu TRÊN ĐĨA thật sự là bản cũ (chưa có schemaVersion hoặc < 2).
+  // Mọi trường hợp khác (kể cả DB v5) phải có backup.restore — không để nhãn tag mở đường ghi/sao lưu trái phép.
+  const legacyPreUpgradeBackup = (tag) => {
+    if (tag !== "truoc-nang-cap") return false;
+    try {
+      const ld = storage.load();
+      if (!ld || !ld.ok) return false;
+      if (!ld.text) return true; // hồ sơ mới/chưa có dữ liệu: không có schemaVersion
+      const d = JSON.parse(ld.text);
+      return !d || !d.schemaVersion || d.schemaVersion < 2;
+    } catch (err) { return false; }
+  };
+  ipcMain.on("store-backup", (e, tag) => { if (!legacyPreUpgradeBackup(tag)) { const denied = syncGuard(e, "backup.restore"); if (denied) { e.returnValue = null; return; } } if (syncWriteBusy()) { e.returnValue = null; return; } try { e.returnValue = storage.backup(tag); } catch (err) { e.returnValue = null; } });
   ipcMain.on("store-has-data-file", (e) => { try { e.returnValue = storage.hasDataFile(); } catch (err) { e.returnValue = false; } });
   ipcMain.on("store-list", (e) => { if (expiredRecovery || isMidSessionLicenseBlocked()) { e.returnValue = []; return; } if (!inRecovery() && syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.list(); } catch (err) { e.returnValue = []; } });
   ipcMain.on("store-verify", (e) => { if (syncGuard(e, "backup.restore")) { e.returnValue = []; return; } try { e.returnValue = storage.verifyAll(); } catch (err) { e.returnValue = []; } });
@@ -433,9 +446,16 @@ function registerIpc() {
   });
   // v2.1.7: khôi phục từ bản chụp SQLite ở THƯ MỤC SAO LƯU ĐÃ CHỌN (sqliteDir) hoặc thư mục dữ liệu. Đồng bộ (ipcMain.on) vì màn khôi phục chạy TRƯỚC đăng nhập. Renderer chỉ gửi `id` trong danh sách do main liệt kê — KHÔNG nhận đường dẫn tùy ý.
   const noCand = { ok: false, error: "Chế độ lưu này không có bản chụp SQLite." };
-  ipcMain.on("store-restore-candidates", (e) => { try { e.returnValue = storage.listRestoreCandidates ? storage.listRestoreCandidates() : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
-  ipcMain.on("store-inspect-candidate", (e, id) => { try { e.returnValue = storage.inspectCandidate ? storage.inspectCandidate(String(id)) : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
-  ipcMain.on("store-find-best-candidate", (e) => { try { e.returnValue = storage.findBestCandidate ? storage.findBestCandidate() : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
+  // Danh sách/kiểm tra/đề xuất bản chụp chỉ dành cho màn hình khôi phục TRƯỚC đăng nhập (kho không mở được).
+  // Khi kho mở bình thường, các kênh này phải có quyền backup.restore; giấy phép hết hạn thì từ chối trước khi chạm đĩa.
+  const restoreReadBlocked = (e) => {
+    if (expiredRecovery || isMidSessionLicenseBlocked()) return { ok: false, error: "Giấy phép đã hết hạn: không xem bản sao lưu ở chế độ đặt lại mật khẩu." };
+    if (!inRecovery()) { const denied = syncGuard(e, "backup.restore"); if (denied) return { ok: false, error: denied }; }
+    return null;
+  };
+  ipcMain.on("store-restore-candidates", (e) => { const blocked = restoreReadBlocked(e); if (blocked) { e.returnValue = blocked; return; } try { e.returnValue = storage.listRestoreCandidates ? storage.listRestoreCandidates() : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
+  ipcMain.on("store-inspect-candidate", (e, id) => { const blocked = restoreReadBlocked(e); if (blocked) { e.returnValue = blocked; return; } try { e.returnValue = storage.inspectCandidate ? storage.inspectCandidate(String(id)) : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
+  ipcMain.on("store-find-best-candidate", (e) => { const blocked = restoreReadBlocked(e); if (blocked) { e.returnValue = blocked; return; } try { e.returnValue = storage.findBestCandidate ? storage.findBestCandidate() : noCand; } catch (err) { e.returnValue = { ok: false, error: String(err && err.message || err) }; } });
   ipcMain.on("store-restore-candidate", (e, id) => {
     if (expiredRecovery) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không khôi phục dữ liệu ở chế độ đặt lại mật khẩu." }; return; }
     try {
@@ -816,9 +836,24 @@ function checkStrongBackupPassword(pwd) {
   }));
   ipcMain.handle("ocr-selftest", guarded("input.edit", async () => { try { const r = await ocrSvc().selfTest(); r.umi = await ocrControl.probe(); return r; } catch (err) { return { ok: false, error: String(err.message || err) }; } }));
   // Lịch sao lưu (α17) — cấu hình của máy này (settings.json)
-  ipcMain.on("backup-schedule-get", (e) => { try { e.returnValue = Object.assign({ ok: true }, storage.getSchedule()); } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
+  ipcMain.on("backup-schedule-get", (e) => {
+    if (expiredRecovery || isMidSessionLicenseBlocked()) { e.returnValue = { ok: false, error: "Giấy phép đã hết hạn: không xem lịch sao lưu." }; return; }
+    try {
+      const s = storage.getSchedule();
+      if (!guard.userOf(e)) { // chưa đăng nhập: chỉ trả cấu hình công khai, không lộ dấu vết/đường dẫn nội bộ
+        e.returnValue = { ok: true, loginRequired: true, everyHours: s.everyHours, onClose: s.onClose, keepDaily: s.keepDaily };
+        return;
+      }
+      e.returnValue = Object.assign({ ok: true }, s);
+    } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; }
+  });
   ipcMain.on("backup-schedule-set", (e, o) => { const d = syncGuard(e, "backup.restore") || syncWriteBusy(); if (d) { e.returnValue = { ok: false, error: d }; return; } try { e.returnValue = storage.setSchedule(o && typeof o === "object" ? { everyHours: o.everyHours, onClose: o.onClose, keepDaily: o.keepDaily } : {}); } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
-  ipcMain.on("files-info", (e) => { try { e.returnValue = { ok: true, dir: exportsDir.dir(), openAfterDownload: exportsDir.openAfter(), files: exportsDir.list(100), lastShell }; } catch (err) { e.returnValue = { ok: false, error: String(err.message || err) }; } });
+  ipcMain.on("files-info", (e) => {
+    if (!guard.userOf(e)) { e.returnValue = { ok: false, error: "Chưa đăng nhập", files: [] }; return; } // màn đăng nhập/khởi động không được lộ danh sách file
+    const denied = syncGuard(e);
+    if (denied) { e.returnValue = { ok: false, error: denied, files: [] }; return; }
+    try { e.returnValue = { ok: true, dir: exportsDir.dir(), openAfterDownload: exportsDir.openAfter(), files: exportsDir.list(100), lastShell }; } catch (err) { e.returnValue = { ok: false, error: String(err.message || err), files: [] }; }
+  });
   ipcMain.on("files-open", (e, name) => { if (!guard.userOf(e) || syncGuard(e)) { e.returnValue = false; return; } const f = exportsDir.resolve(name); if (f) shellDo("open", f); e.returnValue = !!f; });
   ipcMain.on("files-show", (e, name) => { if (!guard.userOf(e) || syncGuard(e)) { e.returnValue = false; return; } const f = exportsDir.resolve(name); if (f) shellDo("show", f); e.returnValue = !!f; });
   ipcMain.on("files-open-dir", (e) => { if (!guard.userOf(e) || syncGuard(e)) { e.returnValue = false; return; } try { const d = exportsDir.dir(); require("fs").mkdirSync(d, { recursive: true }); shellDo("open", d); e.returnValue = true; } catch (err) { e.returnValue = false; } });
