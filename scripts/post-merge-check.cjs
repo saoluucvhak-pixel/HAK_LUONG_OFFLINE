@@ -12,14 +12,30 @@ function evaluateRelease(input) {
   const out = [], add = (id, ok, msg) => out.push({ id, ok: !!ok, msg }), v = input.version, exeName = "TinhLuongHAK-V10.4-Setup-" + v + ".exe";
   add(1, /^[0-9a-f]{40}$/.test(input.tagCommit || ""), input.tagCommit ? "tag v" + v + " → " + input.tagCommit : "không có tag v" + v);
   if (input.mainCommit) add(2, input.mainCommit === input.tagCommit, "commit main đã nghiệm thu " + input.mainCommit + (input.mainCommit === input.tagCommit ? " = tag" : " ≠ tag " + input.tagCommit));
-  const runs = input.checkRuns || [], bad = runs.filter((r) => !(r.conclusion === "success" || (r.conclusion === "skipped" && r.name === "publish-release")));
-  add(3, runs.length > 0 && bad.length === 0, runs.length === 0 ? "chưa có check-run ở commit tag" : bad.length ? "CI chưa xanh: " + bad.map((r) => r.name + "=" + (r.conclusion || r.status)).join(", ") : "CI " + runs.length + "/" + runs.length + " xanh ở commit tag");
+  // Cùng một job có thể xuất hiện nhiều lần cho cùng tag: success ở lượt build/test + skipped ở lượt publish-release.
+  // Gộp theo TÊN JOB: có success là đạt (miễn không có failure/cancelled/timed_out); chưa từng success vẫn FAIL,
+  // trừ publish-release skipped — giữ tương thích với lần chạy PR chỉ build (bản cũ vẫn coi là đạt).
+  const runs = input.checkRuns || [], BAD_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"]), groups = new Map();
+  runs.forEach((r) => { const n = r.name || ""; if (!groups.has(n)) groups.set(n, []); groups.get(n).push(r); });
+  const badJobs = [];
+  groups.forEach((list, name) => {
+    const labels = list.map((r) => r.conclusion || r.status || "?");
+    const hasBad = list.some((r) => BAD_CONCLUSIONS.has(r.conclusion));
+    const hasSuccess = list.some((r) => r.conclusion === "success");
+    const legacySkip = name === "publish-release" && list.every((r) => r.conclusion === "skipped");
+    if (hasBad || (!hasSuccess && !legacySkip)) badJobs.push(name + "=" + labels.join("/"));
+  });
+  add(3, runs.length > 0 && badJobs.length === 0, runs.length === 0 ? "chưa có check-run ở commit tag" : badJobs.length ? "CI chưa xanh: " + badJobs.join(", ") : "CI " + groups.size + "/" + groups.size + " job xanh ở commit tag");
   const assets = ((input.release && input.release.assets) || []).map((a) => a.name), need = [exeName, "SHA256SUMS.txt", "BUILD_INFO.json"], miss = need.filter((n) => assets.indexOf(n) < 0);
   add(4, input.release && miss.length === 0, !input.release ? "không có bản phát hành cho tag v" + v : miss.length ? "thiếu tệp: " + miss.join(", ") : "đủ 3 tệp: " + need.join(", "));
   const line = String(input.sumsText || "").split(/\r?\n/).map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 2 && p[p.length - 1].replace(/^\*/, "") === exeName)[0], want = line ? line[0].toLowerCase() : "";
   add(5, !!want && want === String(input.exeSha256 || "").toLowerCase(), want ? "SHA-256 .exe tự băm " + (input.exeSha256 || "(chưa băm)") + (want === String(input.exeSha256 || "").toLowerCase() ? " = SHA256SUMS.txt" : " ≠ SHA256SUMS.txt " + want) : "SHA256SUMS.txt không có dòng cho " + exeName);
   const bi = input.buildInfo || {}; add(6, bi.commit === input.tagCommit, "BUILD_INFO.commit = " + bi.commit + (bi.commit === input.tagCommit ? " = tag" : " ≠ tag " + input.tagCommit));
-  add(7, !!(input.release && input.release.prerelease === true && !input.release.draft), input.release ? "nhãn = " + (input.release.prerelease ? "Pre-release (đúng; chỉ CEO đổi sang Latest)" : "KHÔNG phải Pre-release — chỉ CEO được đổi nhãn") : "không có bản phát hành");
+  // Mặc định vẫn đòi Pre-release (bản thử). --stable / allowStable: bản Stable nội bộ theo HAK_MASTER_V4.0
+  // được phép là bản phát hành thường (không Pre-release), miễn không phải Draft.
+  const allowStable = input.allowStable === true || input.stable === true;
+  if (allowStable) add(7, !!(input.release && !input.release.draft && typeof input.release.prerelease === "boolean"), input.release ? "nhãn = " + (input.release.draft ? "Draft (sai)" : input.release.prerelease ? "Pre-release" : "Stable nội bộ") + " (chế độ --stable)" : "không có bản phát hành");
+  else add(7, !!(input.release && input.release.prerelease === true && !input.release.draft), input.release ? "nhãn = " + (input.release.prerelease ? "Pre-release (đúng; chỉ CEO đổi sang Latest)" : "KHÔNG phải Pre-release — chỉ CEO được đổi nhãn") : "không có bản phát hành");
   return { pass: out.every((c) => c.ok), checks: out };
 }
 
@@ -32,7 +48,8 @@ function downloadAsset(asset, dest) { // REST: GET /releases/assets/{id} với A
   if (r.status !== 0) throw new Error("tải " + asset.name + " → " + String(r.stderr || "").split("\n")[0]);
 }
 
-function collect(v, wait) {
+function collect(v, wait, opts) {
+  const allowStable = !!(opts && opts.allowStable);
   const tag = "v" + v, ref = ghJson(["repos/" + REPO + "/git/ref/tags/" + tag], true); let tagCommit = "";
   if (ref) { tagCommit = ref.object.sha; if (ref.object.type === "tag") { const t = ghJson(["repos/" + REPO + "/git/tags/" + tagCommit]); tagCommit = t.object.sha; } }
   let runs = [];
@@ -46,11 +63,11 @@ function collect(v, wait) {
     try { downloadAsset(by(exeName), path.join(tmp, exeName)); exeSha256 = sha256File(path.join(tmp, exeName)); } catch (e) { /* như trên */ }
   }
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* bỏ qua */ }
-  return { version: v, tagCommit, checkRuns: runs, release: rel ? { prerelease: rel.prerelease, draft: rel.draft, assets: rel.assets || [] } : null, sumsText, buildInfo, exeSha256 };
+  return { version: v, tagCommit, checkRuns: runs, release: rel ? { prerelease: rel.prerelease, draft: rel.draft, assets: rel.assets || [] } : null, sumsText, buildInfo, exeSha256, allowStable };
 }
 function main(argv) {
-  const v = argv.find((a) => /^\d+\.\d+\.\d+$/.test(a)); if (!v) { console.error("Dùng: node scripts/post-merge-check.cjs <phiên bản X.Y.Z> [--wait]"); return 2; }
-  let input; try { input = collect(v, argv.includes("--wait")); } catch (e) { console.error("LỖI đọc GitHub: " + e.message); return 2; }
+  const v = argv.find((a) => /^\d+\.\d+\.\d+$/.test(a)); if (!v) { console.error("Dùng: node scripts/post-merge-check.cjs <phiên bản X.Y.Z> [--wait] [--stable]"); return 2; }
+  let input; try { input = collect(v, argv.includes("--wait"), { allowStable: argv.includes("--stable") }); } catch (e) { console.error("LỖI đọc GitHub: " + e.message); return 2; }
   const res = evaluateRelease(input); console.log("KIỂM SAU GỘP/PHÁT HÀNH — " + REPO + " v" + v);
   res.checks.forEach((c) => console.log((c.ok ? "PASS " : "FAIL ") + c.id + " " + c.msg)); console.log(res.pass ? "KẾT QUẢ: PASS" : "KẾT QUẢ: FAIL"); return res.pass ? 0 : 1;
 }

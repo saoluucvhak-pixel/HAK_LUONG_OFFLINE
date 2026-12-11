@@ -98,7 +98,12 @@
           return { ok: false, conflict: true, code: "STALE_BASE", error: lastSaveError };
         }
         toast("⚠ KHÔNG LƯU ĐƯỢC dữ liệu: " + lastSaveError);
-        return { ok: false, error: lastSaveError };
+        // Giữ mã lỗi có cấu trúc để txn()/saveFlush() biết phải DỪNG (quyền ghi / giấy phép) hay được ghi toàn phần.
+        var failRes = { ok: false, error: lastSaveError };
+        if (r && r.code) failRes.code = r.code;
+        if (r && r.licenseBlocked === true) failRes.licenseBlocked = true;
+        if (r && r.conflict === true) failRes.conflict = true;
+        return failRes;
       }
       if (r.baseSig) baseSig = String(r.baseSig);
       else if (store.sig) { try { baseSig = String(store.sig()); } catch (e) {} }
@@ -112,6 +117,14 @@
     }
     var ok = saveNow();
     return { ok: ok, baseSig: baseSig, fallback: true };
+  }
+  /** Chỉ khi đường delta KHÔNG dùng được mới được ghi toàn phần. Từ chối quyền ghi / giấy phép / bản nền cũ
+   *  phải DỪNG ngay: gọi saveNow() lần hai vừa vô ích vừa có thể che mất lý do thật và ghi đè ngoài ý muốn. */
+  function deltaFallbackAllowed(res) {
+    if (!res) return true; // kho cũ không trả kết quả có cấu trúc
+    if (res.fallback === true) return true;
+    if (res.licenseBlocked === true || res.conflict === true || res.code === "STALE_BASE" || res.code === "WRITE_POLICY" || isStale(res)) return false;
+    return true; // lỗi tạm thời / đường delta không dùng được: được phép ghi toàn phần (vẫn qua kiểm tra quyền ở store-save)
   }
   var dbRev = 0; // V9.4: tăng mỗi lần dữ liệu đổi → làm hết hiệu lực bản tính lương tạm đang nhớ (kqKy)
   /** V10.1: giao dịch nhiều bước. Chụp các bảng liên quan (+ nhật ký), chạy fn; fn thất bại/ném lỗi HOẶC tiến trình chính từ chối lưu ⇒ HOÀN TÁC toàn bộ trong bộ nhớ.
@@ -133,10 +146,16 @@
         } else if (res && (res.conflict || isStale(res))) {
           ok = false;
           lastTxnError = lastSaveError;
-        } else {
+        } else if (res && res.fallback === true) {
+          ok = false; // saveDelta đã tự gọi saveNow và thất bại — KHÔNG gọi lại lần hai
+          lastTxnError = lastSaveError;
+        } else if (deltaFallbackAllowed(res)) {
           ok = saveNow();
           if (ok) { dbRev++; st.kqStale = true; }
           if (!ok) lastTxnError = lastSaveError;
+        } else {
+          ok = false; // quyền ghi / giấy phép / lỗi khác: dừng và hoàn tác, không ghi toàn phần
+          lastTxnError = lastSaveError || String(res && (res.error || res.message) || "Không lưu được thay đổi");
         }
       } else {
         ok = saveNow();
@@ -178,6 +197,8 @@
         if (res && (res.conflict || isStale(res))) {
           return false;
         }
+        if (res && res.fallback === true) return !!res.ok; // saveDelta đã tự ghi toàn phần (hoặc đã thất bại)
+        if (!deltaFallbackAllowed(res)) return false; // quyền ghi / giấy phép / lỗi khác: KHÔNG ghi toàn phần lần hai
       }
     }
     dirtyTables = {};

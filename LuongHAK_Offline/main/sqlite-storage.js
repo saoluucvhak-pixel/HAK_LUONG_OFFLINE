@@ -125,6 +125,9 @@ function createSqliteStorage(dir, opts) {
     try {
       if (opts.assertDatabase) opts.assertDatabase(db);
       store.migrate(db);
+      // Hồ sơ nội bộ mới: trước migrate chưa có bảng meta nên assertDatabase chỉ "cho qua"; sau migrate phải kiểm/đóng dấu
+      // company_binding NGAY trong lần mở đầu (nếu không, dữ liệu được ghi khi kho chưa có định danh công ty).
+      if (opts.assertDatabase) opts.assertDatabase(db);
       opened = true;
     } catch (err) {
       try { store.close(db); } finally { db = null; releaseLock(); }
@@ -264,21 +267,39 @@ function createSqliteStorage(dir, opts) {
         if (!f) throw new Error("Không tạo được bản sao lưu bảo vệ trước khi ghi (" + tag + "). " + backupError);
         snapshotNow(tag);
       };
-      const daily = "daily_" + ymd(now()) + ".json";
-      if (!fs.existsSync(path.join(json.backupDir, daily))) guardBackup("daily", daily);
-      const y = String(now().getFullYear());
-      if (yearChecked !== y) {
-        try {
-          if (json.yearBackups(y).length) yearChecked = y;
-          else if (exportReady()) {
-            const f = verifyBackup(json.backup("nam-" + y, "nam-" + y + "_" + ymd(now()) + ".json"));
-            if (f) { yearChecked = y; snapshotNow("nam-" + y); }
-          }
-        } catch (e) {}
+      // Hồ sơ mới (cur === null) chưa có gì để bảo vệ: giống save(), bỏ qua các bản sao lưu "trước thay đổi".
+      if (cur) {
+        const daily = "daily_" + ymd(now()) + ".json";
+        if (!fs.existsSync(path.join(json.backupDir, daily))) guardBackup("daily", daily);
+        const y = String(now().getFullYear());
+        if (yearChecked !== y) {
+          try {
+            if (json.yearBackups(y).length) yearChecked = y;
+            else if (exportReady()) {
+              const f = verifyBackup(json.backup("nam-" + y, "nam-" + y + "_" + ymd(now()) + ".json"));
+              if (f) { yearChecked = y; snapshotNow("nam-" + y); }
+            }
+          } catch (e) {}
+        }
       }
 
-      const next = Object.assign({}, cur.doc);
+      // Hồ sơ mới: init() trả text:null và cur vẫn null → nền là tài liệu rỗng, KHÔNG đọc cur.doc.
+      const baseDoc = (cur && cur.doc) ? cur.doc : {};
+      const next = Object.assign({}, baseDoc);
       const changedTables = [];
+
+      // Quy tắc schemaVersion sao chép ĐÚNG v33/mutation-apply.js: nâng 4→5 chỉ khi thật sự có _inputReviews,
+      // còn nếu payload đòi v5 mà thiếu _inputReviews thì giữ/trả về 4 để không đánh dấu nhầm phiên bản.
+      if (baseDoc.schemaVersion && !next.schemaVersion) next.schemaVersion = baseDoc.schemaVersion;
+      if (mutation.schemaVersion) {
+        const targetVersion = Math.max(next.schemaVersion || 0, mutation.schemaVersion);
+        if (targetVersion < 5 || next._inputReviews !== undefined || mutation.table === "_inputReviews" || (mutation.tables && mutation.tables._inputReviews)) {
+          next.schemaVersion = targetVersion;
+        }
+      }
+      if (next.schemaVersion >= 5 && next._inputReviews === undefined) {
+        next.schemaVersion = (baseDoc && baseDoc.schemaVersion && baseDoc.schemaVersion < 5) ? baseDoc.schemaVersion : 4;
+      }
 
       function matchTarget(row, keys) {
         if (!row || !keys) return false;
@@ -292,7 +313,7 @@ function createSqliteStorage(dir, opts) {
         if (!m || !m.table) return;
         const tbl = m.table;
         if (!changedTables.includes(tbl)) changedTables.push(tbl);
-        const currentList = Array.isArray(next[tbl]) ? next[tbl] : (Array.isArray(cur.doc[tbl]) ? cur.doc[tbl] : []); // lũy tiến: thao tác sau đọc kết quả thao tác trước trên cùng bảng
+        const currentList = Array.isArray(next[tbl]) ? next[tbl] : (Array.isArray(baseDoc[tbl]) ? baseDoc[tbl] : []); // lũy tiến: thao tác sau đọc kết quả thao tác trước trên cùng bảng
 
         if (m.action === "saveRows" || m.action === "replace") {
           next[tbl] = Array.isArray(m.delta) ? m.delta : [];
@@ -331,6 +352,13 @@ function createSqliteStorage(dir, opts) {
         applySingle(mutation);
       } else {
         return { ok: false, error: "Mutation không chỉ định bảng thay đổi" };
+      }
+
+      // Bảo vệ giống save(): delta xóa quá nửa dữ liệu (dấu hiệu payload sai) vẫn phải có bản sao lưu TRƯỚC thay đổi.
+      if (cur) {
+        const oldBytes = Buffer.byteLength(curText(), "utf8");
+        const nextBytes = Buffer.byteLength(JSON.stringify(next), "utf8");
+        if (oldBytes > 2048 && nextBytes < oldBytes * 0.5) guardBackup("truoc-giam-du-lieu");
       }
 
       const cache = { prev: cur ? cur.rows : null };
