@@ -272,18 +272,18 @@ async function createPeriodPackage(o) {
   ["period", "global"].forEach((g) => Object.keys(payload[g]).forEach((t) => { soDong[g + "." + t] = payload[g][t].length; sha256[g + "." + t] = shaBuf(Buffer.from(canonOf(payload[g][t]), "utf8")); }));
   const d = now(), p2 = (x) => String(x).padStart(2, "0"), stamp = d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "_" + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
   const manifest = { loai: "ky", dinhDang: 1, ky, phienBanApp: String(o.appVersion || ""), tao: d.toISOString(), taoBoi: String(o.user || ""), soDong, sha256, shaTong: shaBuf(dataBuf), data: { path: "data.json", size: dataBuf.length } };
-  let work = null, w = null;
+  let work = null, w = null, zipTmpPath = null;
   try {
     fs.mkdirSync(o.dir, { recursive: true });
     const ext = pw ? ".hakenc" : ".zip"; let name = "LuongHAK_Ky_" + ky + "_" + stamp + ext, i = 2; while (fs.existsSync(path.join(o.dir, name))) name = "LuongHAK_Ky_" + ky + "_" + stamp + "-" + (i++) + ext;
     const final = path.join(o.dir, name);
     if (pw) work = fs.mkdtempSync(path.join(os.tmpdir(), "hak-kypkg-")); // bản .zip CHƯA mã hóa không bao giờ nằm trong thư mục đích
-    const zipTmp = pw ? path.join(work, "g.zip") : final + ".tmp";
+    const zipTmp = pw ? path.join(work, "g.zip") : final + ".tmp"; zipTmpPath = zipTmp;
     w = Z.createWriter(zipTmp, { now }); w.addBuffer("manifest.json", Buffer.from(JSON.stringify(manifest, null, 1), "utf8")); w.addBuffer("data.json", dataBuf); w.finish(); w = null;
     if (pw) { const e = await BC.encryptFile(zipTmp, final, pw); if (!e.ok) return fail("Không mã hóa được gói: " + (e.error || "lỗi không rõ")); }
     else fs.renameSync(zipTmp, final);
     return { ok: true, name, dir: o.dir, file: final, size: fs.statSync(final).size, sha256: shaFile(final), encrypted: !!pw, ky, soDong };
-  } catch (e) { try { if (w) w.abort(); } catch (e2) { /* đã đóng */ } try { fs.rmSync(path.join(o.dir, "LuongHAK_Ky_" + ky + "_" + stamp + ".zip.tmp"), { force: true }); } catch (e3) { /* chưa tạo */ } return fail("Không tạo được gói kỳ lương: " + (e.message || e)); }
+  } catch (e) { try { if (w) w.abort(); } catch (e2) { /* đã đóng */ } try { if (!pw && typeof zipTmpPath === "string") fs.rmSync(zipTmpPath, { force: true }); } catch (e3) { /* chưa tạo */ } return fail("Không tạo được gói kỳ lương: " + (e.message || e)); }
   finally { if (work) try { fs.rmSync(work, { recursive: true, force: true }); } catch (e) { /* dọn tạm */ } }
 }
 /** Kiểm gói kỳ lương (chỉ đọc). Hợp lệ → { ok, manifest, payload }; không → { ok:false, error[, needPassword|wrongPassword] } và KHÔNG có payload. */

@@ -27,7 +27,7 @@ function register({ ipcMain, guard, reset, storage, accessMode, busy, sig, users
       const done = store.save(JSON.stringify(result.next), result.next, null, signature);
       if (done !== true) return fail("Đã xác minh nhưng không lưu được (" + String(done || "lỗi ghi") + "). Quyền đã dùng, hãy tạo mã yêu cầu mới.");
       usersChanged();
-      guard.logout(e);
+      guard.revokeUser(result.user); // thu hồi mọi phiên + xóa đếm khóa cũ của Admin vừa đặt lại mật khẩu
       return { ok: true, user: result.user };
     } catch (err) { return fail(String(err && err.message || err)); }
   });

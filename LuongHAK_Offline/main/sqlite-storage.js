@@ -9,6 +9,7 @@
 const os = require("node:os"), fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto"), { setTimeout, clearTimeout } = require("node:timers");
 const { createStorage, isValidDataText } = require("./storage.js");
 const store = require("./sqlite-store.js"), cset = require("./sqlite-changeset.js"), M = require("./sqlite-migrate.js");
+const { applyMutationToDoc, changedTablesOf } = require("../v33/mutation-apply.js");
 
 const sha = (t) => crypto.createHash("sha256").update(t, "utf8").digest("hex");
 const pad = (n) => String(n).padStart(2, "0");
@@ -285,74 +286,11 @@ function createSqliteStorage(dir, opts) {
 
       // Hồ sơ mới: init() trả text:null và cur vẫn null → nền là tài liệu rỗng, KHÔNG đọc cur.doc.
       const baseDoc = (cur && cur.doc) ? cur.doc : {};
-      const next = Object.assign({}, baseDoc);
-      const changedTables = [];
-
-      // Quy tắc schemaVersion sao chép ĐÚNG v33/mutation-apply.js: nâng 4→5 chỉ khi thật sự có _inputReviews,
-      // còn nếu payload đòi v5 mà thiếu _inputReviews thì giữ/trả về 4 để không đánh dấu nhầm phiên bản.
-      if (baseDoc.schemaVersion && !next.schemaVersion) next.schemaVersion = baseDoc.schemaVersion;
-      if (mutation.schemaVersion) {
-        const targetVersion = Math.max(next.schemaVersion || 0, mutation.schemaVersion);
-        if (targetVersion < 5 || next._inputReviews !== undefined || mutation.table === "_inputReviews" || (mutation.tables && mutation.tables._inputReviews)) {
-          next.schemaVersion = targetVersion;
-        }
-      }
-      if (next.schemaVersion >= 5 && next._inputReviews === undefined) {
-        next.schemaVersion = (baseDoc && baseDoc.schemaVersion && baseDoc.schemaVersion < 5) ? baseDoc.schemaVersion : 4;
-      }
-
-      function matchTarget(row, keys) {
-        if (!row || !keys) return false;
-        if (typeof keys === "string" || typeof keys === "number") {
-          return row._id === keys || row["Mã NV"] === keys || row.id === keys;
-        }
-        return Object.keys(keys).every((k) => String(row[k]) === String(keys[k]));
-      }
-
-      function applySingle(m) {
-        if (!m || !m.table) return;
-        const tbl = m.table;
-        if (!changedTables.includes(tbl)) changedTables.push(tbl);
-        const currentList = Array.isArray(next[tbl]) ? next[tbl] : (Array.isArray(baseDoc[tbl]) ? baseDoc[tbl] : []); // lũy tiến: thao tác sau đọc kết quả thao tác trước trên cùng bảng
-
-        if (m.action === "saveRows" || m.action === "replace") {
-          next[tbl] = Array.isArray(m.delta) ? m.delta : [];
-        } else if (m.action === "insert") {
-          const toAdd = Array.isArray(m.delta) ? m.delta : [m.delta];
-          next[tbl] = currentList.concat(toAdd);
-        } else if (m.action === "update") {
-          next[tbl] = currentList.map((r) => {
-            if (matchTarget(r, m.keys)) {
-              return Object.assign({}, r, m.delta);
-            }
-            return r;
-          });
-        } else if (m.action === "delete" || m.action === "remove") {
-          next[tbl] = currentList.filter((r) => !matchTarget(r, m.keys));
-        }
-      }
-
-      if (Array.isArray(mutation.mutations)) {
-        mutation.mutations.forEach(applySingle);
-      } else if (mutation.tables && typeof mutation.tables === "object") {
-        Object.keys(mutation.tables).forEach((tbl) => {
-          if (!changedTables.includes(tbl)) changedTables.push(tbl);
-          next[tbl] = Array.isArray(mutation.tables[tbl]) ? mutation.tables[tbl] : [];
-        });
-        if (mutation.top && typeof mutation.top === "object") {
-          Object.assign(next, mutation.top);
-        }
-        if (Array.isArray(mutation.dropTables)) {
-          mutation.dropTables.forEach((tbl) => {
-            if (!changedTables.includes(tbl)) changedTables.push(tbl);
-            delete next[tbl];
-          });
-        }
-      } else if (mutation.table) {
-        applySingle(mutation);
-      } else {
-        return { ok: false, error: "Mutation không chỉ định bảng thay đổi" };
-      }
+      // MỘT nguồn quy tắc duy nhất: dùng đúng applyMutationToDoc của v33/mutation-apply.js (cùng hàm MAIN dùng để kiểm quyền/chính sách),
+      // nên bản được kiểm và bản ghi xuống SQLite không thể lệch nhau (cộng dồn thao tác, top/dropTables, schemaVersion).
+      const changedTables = changedTablesOf(mutation);
+      if (changedTables === null) return { ok: false, error: "Mutation không chỉ định bảng thay đổi" };
+      const next = applyMutationToDoc(baseDoc, mutation);
 
       // Bảo vệ giống save(): delta xóa quá nửa dữ liệu (dấu hiệu payload sai) vẫn phải có bản sao lưu TRƯỚC thay đổi.
       if (cur) {

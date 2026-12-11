@@ -133,7 +133,7 @@ test("V8: mọi ipcMain.handle trừ allowlist đều đi qua guarded/guardedW (
   const COMPANY_ALLOWLIST = new Set([
     "company-install-admin-setup", "company-install-admin-login", "company-install-admin-logout", "company-setup-install-admin",
     "company-launcher-list", "company-open", "company-switch-to-launcher", "company-pick-dir",
-    "company-create", "company-create-license-request", "company-create-by-license",
+    "company-create-license-request", "company-create-by-license",
     "company-renew-request", "company-renew-apply", "company-attach-existing",
     "company-switch", "company-tombstone", "company-reattach",
     "o04-status", "o04-request", "o04-reset-install-admin"

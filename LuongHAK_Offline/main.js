@@ -320,7 +320,9 @@ function registerIpc() {
         // Bảng bị ẩn theo quyền và baomat (phiên không phải admin/khôi phục): payload không được ghi đè bản trên đĩa.
         const protectedNames = [...readIsolation.hiddenTablesForPerms(mergeSess.perms)];
         if (!(mergeSess.perms || []).includes("system.admin") && !mergeSess.recovery) protectedNames.push("baomat");
-        mutation = syncMergedDeltaMutation(mutation, nextDoc, protectedNames);
+        // Bảng bị ẩn/baomat luôn lấy từ dữ liệu trên đĩa (curDoc), kể cả dropTables/top; rồi tính lại bản sẽ kiểm + ghi từ CHÍNH payload đã trung hoà.
+        mutation = syncMergedDeltaMutation(mutation, nextDoc, protectedNames, curDoc);
+        nextDoc = readIsolation.mergePreservingHidden(applyMutationToDoc(curDoc, mutation), curDoc, mergeSess);
       }
       const hasKyluong = nextDoc.kyluong !== curDoc.kyluong;
       const nextText = (hasKyluong || !storage.saveDelta) ? JSON.stringify(nextDoc) : "";
@@ -899,6 +901,14 @@ function checkStrongBackupPassword(pwd) {
 
 const installAdminSessions = new Map();
 const INSTALL_ADMIN_TTL_MS = 15 * 60 * 1000;
+/** Chỉ đọc: trả phiên Install Admin còn hạn (hoặc null), KHÔNG kéo dài expiresAt. */
+function peekInstallAdminSession(e) {
+  const id = e && e.sender ? e.sender.id : 0;
+  const s = installAdminSessions.get(id);
+  if (!s) return null;
+  if (Date.now() > s.expiresAt) { installAdminSessions.delete(id); return null; }
+  return s;
+}
 function getInstallAdminSession(e) {
   const id = e && e.sender ? e.sender.id : 0;
   const s = installAdminSessions.get(id);
@@ -915,41 +925,25 @@ function requireInstallAdmin(e) {
   if (!s) return "Cần xác thực Quản trị bản cài (Install Admin) để thực hiện thao tác này";
   return "";
 }
-function peekAccessModeForDir(profileDir) {
-  const fs2 = require("fs");
-  try {
-    const jsonPath = path.join(profileDir, "data.json");
-    if (fs2.existsSync(jsonPath)) {
-      const d = JSON.parse(fs2.readFileSync(jsonPath, "utf8"));
-      return accessMode.mode(d);
-    }
-    const dbPath = path.join(profileDir, "data.sqlite");
-    if (fs2.existsSync(dbPath)) {
-      const { DatabaseSync } = require("node:sqlite");
-      const db = new DatabaseSync(dbPath, { readOnly: true });
-      try {
-        const row = db.prepare("SELECT value FROM kv WHERE key='data'").get();
-        if (row && row.value) return accessMode.mode(JSON.parse(row.value));
-      } finally { db.close(); }
-    }
-  } catch (e) { /* chưa có dữ liệu hoặc chưa thiết lập */ }
-  return "setup";
-}
+function peekAccessModeForDir(profileDir) { return require("./v33/peek-access-mode").peekAccessModeForDir(profileDir, accessMode); }
 function registerCompanyIpc(opts) {
   const wlFn = (opts && opts.wl) || ((fn) => fn);
+  // MỌI kênh company-* và app-quit chỉ nhận từ đúng khung chính index.html (guard.trusted), cả ở chế độ Launcher (khi registerIpc() không chạy nên ipcMain chưa được bọc).
+  const ipcOn = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (!guard.trusted(e)) { e.returnValue = null; return; } return fn(e, ...a); });
+  const ipcHandle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => (guard.trusted(e) ? fn(e, ...a) : { ok: false, error: "Nguồn lệnh không hợp lệ" }));
   const fs2 = require("fs");
   const P = require("./main/license/protocol");
 
-  ipcMain.on("company-list", (e) => { try { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); } catch (err) { e.returnValue = []; } });
-  ipcMain.on("company-current", (e) => { e.returnValue = activeCompany; });
-  ipcMain.on("company-install-admin-status", (e) => { e.returnValue = companyRegistry.installAdminStatus(); });
-  ipcMain.on("company-install-admin-session", (e) => {
-    const s = getInstallAdminSession(e);
+  ipcOn("company-list", (e) => { try { e.returnValue = companyRegistry.listCompanies({ includeTombstoned: true }); } catch (err) { e.returnValue = []; } });
+  ipcOn("company-current", (e) => { e.returnValue = activeCompany; });
+  ipcOn("company-install-admin-status", (e) => { e.returnValue = companyRegistry.installAdminStatus(); });
+  ipcOn("company-install-admin-session", (e) => {
+    const s = peekInstallAdminSession(e); // chỉ đọc: KHÔNG gia hạn hiệu lực (chỉ thao tác quản trị thật mới gia hạn, trong requireInstallAdmin)
     e.returnValue = s ? { active: true, username: s.username } : { active: false };
   });
-  ipcMain.on("company-verify-install-admin", (e, u, p) => { e.returnValue = companyRegistry.verifyInstallAdmin(u, p); });
+  ipcOn("company-verify-install-admin", (e, u, p) => { e.returnValue = companyRegistry.verifyInstallAdmin(u, p); });
 
-  ipcMain.handle("company-install-admin-setup", async (e, u, p) => {
+  ipcHandle("company-install-admin-setup", async (e, u, p) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     const r = companyRegistry.setupInstallAdmin(u, p);
     if (r && r.ok) {
@@ -957,7 +951,7 @@ function registerCompanyIpc(opts) {
     }
     return r;
   });
-  ipcMain.handle("company-install-admin-login", async (e, u, p) => {
+  ipcHandle("company-install-admin-login", async (e, u, p) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     const r = companyRegistry.verifyInstallAdmin(u, p);
     if (r && r.ok) {
@@ -965,16 +959,16 @@ function registerCompanyIpc(opts) {
     }
     return r;
   });
-  ipcMain.handle("company-install-admin-logout", async (e) => {
+  ipcHandle("company-install-admin-logout", async (e) => {
     if (e && e.sender) installAdminSessions.delete(e.sender.id);
     return { ok: true };
   });
-  ipcMain.handle("company-setup-install-admin", async (e, u, p) => {
+  ipcHandle("company-setup-install-admin", async (e, u, p) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     return companyRegistry.setupInstallAdmin(u, p);
   });
 
-  ipcMain.handle("company-launcher-list", async (e) => {
+  ipcHandle("company-launcher-list", async (e) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
       const list = companyRegistry.listCompanies({ includeTombstoned: true });
@@ -1012,7 +1006,7 @@ function registerCompanyIpc(opts) {
   });
 
   // Mở công ty từ Launcher — KHÔNG yêu cầu Install Admin
-  ipcMain.handle("company-open", wlFn(async (_e, targetId) => {
+  ipcHandle("company-open", wlFn(async (_e, targetId) => {
     let r = companyRegistry.switchCompany(targetId);
     if ((!r || !r.ok) && targetId === "default-legacy" && !fs2.existsSync(path.join(app.getPath("userData"), "companies.json"))) {
       r = { ok: true, relaunchArgs: [] };
@@ -1027,7 +1021,7 @@ function registerCompanyIpc(opts) {
 
   // Đổi công ty từ bên trong app: ngừng nhận tác vụ, đợi tác vụ nền/OCR kết thúc, flush + backupOnClose, thu hồi session, quay về Launcher (§13)
   let switchingCompany = false;
-  ipcMain.handle("company-switch-to-launcher", async (e) => {
+  ipcHandle("company-switch-to-launcher", async (e) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     if (yearBusy) return { ok: false, error: "Đang xử lý hồ sơ năm — vui lòng chờ hoàn tất." };
     if (fbJob) return { ok: false, error: "Đang sao lưu Full Backup — chờ sao lưu xong rồi thử lại." };
@@ -1050,14 +1044,14 @@ function registerCompanyIpc(opts) {
     }
   });
 
-  ipcMain.handle("company-pick-dir", async (e, title) => {
+  ipcHandle("company-pick-dir", async (e, title) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     if (process.env.HAK_PICK_DIR) return { ok: true, dir: process.env.HAK_PICK_DIR };
     const res = await dialog.showOpenDialog({ title: title || "Chọn thư mục", properties: ["openDirectory", "createDirectory"] });
     return res.canceled || !res.filePaths[0] ? { ok: false, cancelled: true } : { ok: true, dir: res.filePaths[0] };
   });
 
-  ipcMain.handle("company-create-license-request", async (e, fresh) => {
+  ipcHandle("company-create-license-request", async (e, fresh) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     const denied = requireInstallAdmin(e);
     if (denied) return { ok: false, error: denied, needInstallAdmin: true };
@@ -1065,7 +1059,7 @@ function registerCompanyIpc(opts) {
     catch (err) { return { ok: false, error: "Không tạo được mã yêu cầu: " + String(err && err.message || err) }; }
   });
 
-  ipcMain.handle("company-create-by-license", wlFn(async (e, response, fileBase64, opts) => {
+  ipcHandle("company-create-by-license", wlFn(async (e, response, fileBase64, opts) => {
     const denied = requireInstallAdmin(e);
     if (denied) return { ok: false, error: denied, needInstallAdmin: true };
     opts = opts || {};
@@ -1099,7 +1093,7 @@ function registerCompanyIpc(opts) {
     }
   }));
 
-  ipcMain.handle("company-renew-request", async (e, companyId, fresh) => {
+  ipcHandle("company-renew-request", async (e, companyId, fresh) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
       const co = companyRegistry.listCompanies({ includeTombstoned: true }).find((c) => c.id === companyId);
@@ -1110,7 +1104,7 @@ function registerCompanyIpc(opts) {
     }
   });
 
-  ipcMain.handle("company-renew-apply", wlFn(async (e, companyId, response, fileBase64) => {
+  ipcHandle("company-renew-apply", wlFn(async (e, companyId, response, fileBase64) => {
     try {
       const co = companyRegistry.listCompanies({ includeTombstoned: true }).find((c) => c.id === companyId);
       if (!co) return { ok: false, error: "Không tìm thấy công ty" };
@@ -1124,7 +1118,7 @@ function registerCompanyIpc(opts) {
     }
   }));
 
-  ipcMain.handle("company-attach-existing", wlFn(async (e, existingDir, response, fileBase64) => {
+  ipcHandle("company-attach-existing", wlFn(async (e, existingDir, response, fileBase64) => {
     const denied = requireInstallAdmin(e);
     if (denied) return { ok: false, error: denied, needInstallAdmin: true };
     try {
@@ -1150,13 +1144,7 @@ function registerCompanyIpc(opts) {
     }
   }));
 
-  ipcMain.handle("company-create", wlFn(async (e, payload) => {
-    const denied = requireInstallAdmin(e);
-    if (denied) return { ok: false, error: denied, needInstallAdmin: true };
-    return companyRegistry.registerCompany(payload || {});
-  }));
-
-  ipcMain.handle("company-switch", wlFn(async (_e, targetId, opts) => {
+  ipcHandle("company-switch", wlFn(async (_e, targetId, opts) => {
     const r = companyRegistry.switchCompany(targetId);
     if (r.ok && opts && opts.relaunch) {
       if (storage && storage.close) storage.close();
@@ -1167,7 +1155,7 @@ function registerCompanyIpc(opts) {
     return r;
   }));
 
-  ipcMain.handle("company-tombstone", wlFn(async (e, id, reason, confirmMst) => {
+  ipcHandle("company-tombstone", wlFn(async (e, id, reason, confirmMst) => {
     const denied = requireInstallAdmin(e);
     if (denied) return { ok: false, error: denied, needInstallAdmin: true };
     const r = companyRegistry.tombstoneCompany(id, reason, { confirmMst });
@@ -1175,7 +1163,7 @@ function registerCompanyIpc(opts) {
     return r;
   }));
 
-  ipcMain.handle("company-reattach", wlFn(async (e, id) => {
+  ipcHandle("company-reattach", wlFn(async (e, id) => {
     const denied = requireInstallAdmin(e);
     if (denied) return { ok: false, error: denied, needInstallAdmin: true };
     const r = companyRegistry.reattachCompany(id);
@@ -1187,11 +1175,11 @@ function registerCompanyIpc(opts) {
   const o04Recovery = require("./main/license/recovery-o04-company").createForApp({
     app, machine: () => (licenseRuntime ? licenseRuntime.machine() : require("./main/license/machine").fingerprint())
   });
-  ipcMain.handle("o04-status", async (e) => {
+  ipcHandle("o04-status", async (e) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     return { ok: true, enabled: o04Recovery.isEnabled(), ...o04Recovery.limits() };
   });
-  ipcMain.handle("o04-request", async (e, scope, mst) => {
+  ipcHandle("o04-request", async (e, scope, mst) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
       if (scope !== "INSTALL_ADMIN") return { ok: false, error: "Tạo yêu cầu Company Admin trên màn đăng nhập của công ty." };
@@ -1209,7 +1197,7 @@ function registerCompanyIpc(opts) {
       };
     } catch (err) { return { ok: false, code: err.code || "O04_ERR", error: String(err && err.message || err) }; }
   });
-  ipcMain.handle("o04-reset-install-admin", async (e, responseToken, username, newPassword, confirmation) => {
+  ipcHandle("o04-reset-install-admin", async (e, responseToken, username, newPassword, confirmation) => {
     if (!guard.trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     try {
       if (!o04Recovery.isEnabled()) return { ok: false, code: "O04_DISABLED", error: "O04 HAKR1/HAKRA1 chưa bật trên bản phát hành này." };
@@ -1237,7 +1225,7 @@ function registerCompanyIpc(opts) {
     }
   });
 
-  ipcMain.on("app-quit", () => { app.quit(); });
+  ipcOn("app-quit", () => { app.quit(); });
 }
 
 function createWindow() {
