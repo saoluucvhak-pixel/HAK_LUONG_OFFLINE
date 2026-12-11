@@ -47,6 +47,12 @@ function createGuard(appDir, opts) {
     } catch (x) { /* bỏ qua lỗi ghi phụ để không chặn luồng đăng nhập */ }
   }
   loadLockout();
+  /** Bản ghi đếm lỗi của một khóa. Khóa tạm ĐÃ HẾT HẠN thì làm lại từ đầu (lần sai kế tiếp là lần thứ 1, không bị khóa lại ngay) — nhất quán với loadLockout(). */
+  function failEntry(k) {
+    const g = fails.get(k) || { n: 0, until: 0 };
+    if (g.until && g.until <= now()) { g.n = 0; g.until = 0; }
+    return g;
+  }
   function senderUrl(e) { try { return (e && e.senderFrame && e.senderFrame.url) || (e && e.sender && e.sender.getURL && e.sender.getURL()) || ""; } catch (x) { return ""; } }
   /** Chỉ chấp nhận đúng trang index.html của app (bỏ qua #hash/?query), và đúng khung CHÍNH (không phải iframe). */
   function trustedUrl(u) {
@@ -66,7 +72,7 @@ function createGuard(appDir, opts) {
     if (f && f.n >= maxFails && f.until > now()) return { ok: false, error: "Sai quá " + maxFails + " lần — chờ " + Math.ceil((f.until - now()) / 1000) + " giây" };
     const u = liveUser(name);
     const ok = !!(u && opts.verify && opts.verify(pw, u));
-    if (!ok) { const g = fails.get(k) || { n: 0, until: 0 }; g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout(); return { ok: false, error: "Sai tên đăng nhập hoặc mật khẩu" }; }
+    if (!ok) { const g = failEntry(k); g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout(); return { ok: false, error: "Sai tên đăng nhập hoặc mật khẩu" }; }
     if (u.khoa) return { ok: false, error: "Tài khoản đã bị khóa" };
     fails.delete(k); saveLockout();
     if (opts.onLoginUpgrade) { try { opts.onLoginUpgrade(u, pw); } catch (x) { /* non-fatal */ } }
@@ -87,7 +93,7 @@ function createGuard(appDir, opts) {
     if (!rec || !rec.hash) return { ok: false, error: "Dữ liệu này không có mã khôi phục" };
     const norm2 = code.trim().toUpperCase().replace(/-/g, "");
     const ok = !!(opts.verify && opts.verify(norm2, rec));
-    if (!ok) { const g = fails.get(k) || { n: 0, until: 0 }; g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout(); return { ok: false, error: "Mã khôi phục không đúng" }; }
+    if (!ok) { const g = failEntry(k); g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout(); return { ok: false, error: "Mã khôi phục không đúng" }; }
     const u = liveUser(name);
     if (!u || u.vaiTro !== "admin") return { ok: false, error: "Không có tài khoản Admin tên này" };
     fails.delete(k); saveLockout();
@@ -122,15 +128,21 @@ function createGuard(appDir, opts) {
     const key = norm(name);
     for (const [id, session] of sessions) if (norm(session.user) === key) sessions.delete(id);
     for (const [id, recovery] of recov) if (recovery.user === key) recov.delete(id);
-    if (fails.delete(key)) saveLockout();
+    const had = fails.delete(key), hadStep = fails.delete("#stepup:" + key); if (had || hadStep) saveLockout();
   }
   function stepUp(e, pw) {
     if (!trusted(e)) return { ok: false, error: "Nguồn lệnh không hợp lệ" };
     const c = current(e);
     if (!c) return { ok: false, error: "Chưa đăng nhập hoặc phiên đã hết hạn" };
     if (opts.localUser && opts.localUser()) return { ok: true, user: c.user };
+    const k = "#stepup:" + norm(c.user), f = fails.get(k);
+    if (f && f.n >= maxFails && f.until > now()) return { ok: false, error: "Nhập sai quá " + maxFails + " lần — chờ " + Math.ceil((f.until - now()) / 1000) + " giây" };
     const u = liveUser(c.user);
-    if (!u || !opts.verify || !opts.verify(String(pw || ""), u)) return { ok: false, error: "Mật khẩu xác nhận không đúng" };
+    if (!u || !opts.verify || !opts.verify(String(pw || ""), u)) {
+      const g = failEntry(k); g.n++; if (g.n >= maxFails) g.until = now() + lockMs; fails.set(k, g); saveLockout();
+      return { ok: false, error: "Mật khẩu xác nhận không đúng" };
+    }
+    if (fails.delete(k)) saveLockout();
     const s = sessions.get(wcId(e));
     if (s) s.stepUpAt = now();
     return { ok: true, user: c.user };

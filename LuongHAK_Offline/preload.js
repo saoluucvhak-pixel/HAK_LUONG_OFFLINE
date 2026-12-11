@@ -148,7 +148,6 @@ contextBridge.exposeInMainWorld("hakCompany", {
   open: (targetId) => ipcRenderer.invoke("company-open", targetId),
   switchToLauncher: () => ipcRenderer.invoke("company-switch-to-launcher"),
   pickDir: (title) => ipcRenderer.invoke("company-pick-dir", title),
-  create: (payload) => ipcRenderer.invoke("company-create", payload),
   requestCreateLicense: (fresh) => ipcRenderer.invoke("company-create-license-request", fresh),
   createByLicense: (response, fileBase64, opts) => ipcRenderer.invoke("company-create-by-license", response, fileBase64, opts),
   requestRenew: (companyId, fresh) => ipcRenderer.invoke("company-renew-request", companyId, fresh),
