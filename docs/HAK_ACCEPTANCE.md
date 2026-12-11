@@ -69,3 +69,25 @@ Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_A
 
 ## Lưu ý sau phát hành
 - `scripts/post-merge-check.cjs 2.1.47 --wait`: mục 1, 4, 5, 6 PASS. Mục 3 FAIL là do script lấy run mới nhất của commit (run `publish`, nơi các job build/test bị bỏ qua theo thiết kế); run push #977 của cùng commit xanh. Mục 7 FAIL vì release được phát hành với nhãn **Stable (không phải Pre-release)**: ghi chú bản này khai "Stable nội bộ" theo `HAK_MASTER_V4.0.md`, trong khi script cũ kỳ vọng nhãn Pre-release và để CEO đổi nhãn. Quyết định nhãn thuộc chủ sở hữu.
+
+---
+
+# Bản ứng viên 2.1.49 (chưa phát hành)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.49 (`main`, PR [#248](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/248)) |
+| Commit | `0c7e06fcd3528422ca45d76a9fe8b9ed2d8ba2d3` |
+| CI push `luong-hak-v10-4-setup.yml` | [#985 — 48707708008](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48707708008): success (lint/unit, inherited-quality, mid-expiry-read, E2E Electron, build Windows, workspace-visual) |
+| Bộ cài (artifact CI) SHA-256 | `9e93ffce41791be37f65283ac8ef2a334373c5ea594239ef3796329a357e9bb8` |
+| Phát hành | CHƯA — chờ chủ sở hữu cho phép (`workflow_dispatch release_mode=publish`) |
+
+| QA (khóa QA chỉ trong CI) | Run | Kết quả |
+|---|---|---|
+| `qa-2147-p0.yml` (Standard User, trên EXE của run #985) | [48710651536](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48710651536) | success |
+| `qa-packaged-tc47.yml` | [48710654232](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48710654232) | success |
+| `qa-tc68-restore.yml` (Windows + Ubuntu) | [48710658932](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/48710658932) | success |
+
+Kiểm cục bộ trước PR: `npm test` 1839 PASS / 0 FAIL; lint, build:app, license-policy OK; security_audit high = 0. Test mới `tests/unit/v40-security-stability.test.js` (8 ca).
+
+**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN, chỉ dùng khóa QA trong CI); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
