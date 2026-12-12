@@ -72,7 +72,7 @@
     var body = h("div", { "data-tax-child": ma });
     body.appendChild(h("div", { class: "hint", text: "Cha: mã " + ma + " · " + (cha["Nội dung"] || "") + " · hiệu lực từ " + (tu || "—") + " · " + (cha["Trạng thái"] || "Hiệu lực") + ". Các bậc bên dưới tự gắn mã thuế và ngày hiệu lực của bảng cha, không cần nhập lại." }));
     body.appendChild(grid("dm_bacthue", childDef));
-    modal("Biểu thuế TNCN — mã " + ma, body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true, onClose: function () { render(); } });
+    modal("Biểu thuế TNCN — mã " + ma, body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true, onClose: function () { render(); } });
   }
   function thuePanel() {
     var w = h("div"), codes = [];

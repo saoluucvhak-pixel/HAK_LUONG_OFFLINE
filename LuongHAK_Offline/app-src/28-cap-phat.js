@@ -197,7 +197,7 @@
           var ent = preview && preview.entries.filter(function (e) { return e.employee === l.employee && e.item === l.item; })[0];
           [ent ? ent.allowance : "", ent ? ent.allowance - ent.before : "", ent ? ent.before : "", ent ? ent.after : ""].forEach(function (v) { text(v, "r"); });
         }
-        if (editable) { var note = h("input", { class: "i", value: l.note || "", "aria-label": "Ghi chú" }); note.addEventListener("change", function () { l.note = note.value; }); td(note); td(btn("Xóa", "ghost", function () { d.lines.splice(idx, 1); redrawLines(); })); }
+        if (editable) { var note = h("input", { class: "i", value: l.note || "", "aria-label": "Ghi chú" }); note.addEventListener("change", function () { l.note = note.value; }); td(note); td(btn("Xóa", "red ghost", function () { d.lines.splice(idx, 1); redrawLines(); })); }
         else text(l.note);
         tb.appendChild(row);
       });
@@ -244,7 +244,7 @@
     if (doc && doc.status === "draft") {
       if (canConfirm) bar.appendChild(btn("Xác nhận cấp phát", "pri", function () { cpTransition(doc, { status: "issued", reviewer: me, confirmedAt: new Date().toISOString() }, "Xác nhận cấp phát"); }));
       else bar.appendChild(h("span", { class: "hint", "data-cp-confirm-hint": "1", style: "margin:0", text: mode === "roles" ? "Cần người có quyền xác nhận khác người lập." : "Cần quyền Quản trị để xác nhận." }));
-      if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "ghost", function () {
+      if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
         askText("Hủy phiếu nháp " + doc.id, "Ghi rõ lý do hủy.", { label: "Lý do", required: true }, function (reason) { cpTransition(doc, { status: "recalled", recalledBy: me, reason: reason }, "Hủy phiếu nháp"); });
       }));
     }

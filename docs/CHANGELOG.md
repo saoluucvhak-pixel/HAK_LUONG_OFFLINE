@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.50] — 12/12/2026
+- **Đồng bộ nút giao diện + rà soát cấp sữa / bảo hộ lao động:** thống nhất nhãn nút xuất (`⬇ Xuất Excel` / `⬇ Xuất PDF`), kiểu nút `Hủy`/`Đóng` của hộp thoại, màu cảnh báo cho nút xóa dòng / hủy phiếu nháp ở Cấp phát và Tiêu chuẩn phúc lợi, dấu `＋` cho nút thêm; thêm quy ước ở `design-system/README.md` và test `ui-button-conventions`. Không đổi công thức, dữ liệu, quyền. Ghi nhận rà soát cách tính sữa/bảo hộ và câu hỏi nghiệp vụ ở `docs/RA_SOAT_CAP_PHAT_2026-12-12.md`. Chi tiết: `docs/releases/v2.1.50.md`.
+
 ## [2.1.49] — 11/12/2026
 - **Vá bảo mật & ổn định 6 nhóm (nhánh `fix/v2149-security-and-stability`):** (1) chặn vượt quyền qua `dropTables`/`top` trong `store-save-delta`; (2) `schemaVersion` không hạ 5→4; (3) `peekAccessModeForDir` đọc `data.sqlite`; (4) mọi kênh `company-*`/`app-quit` qua `guard.trusted`, `install-admin-session` chỉ đọc, gỡ `company-create`; (5) khóa tạm hết hạn, `stepUp` khóa sau `maxFails`, reset giấy phép dùng `revokeUser`; (6) ZIP kiểm biên + dọn tệp đích, dọn tệp tạm gói kỳ. Chi tiết: `docs/releases/v2.1.49.md`.
 

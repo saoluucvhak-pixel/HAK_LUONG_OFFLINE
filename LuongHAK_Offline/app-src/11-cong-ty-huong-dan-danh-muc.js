@@ -145,7 +145,7 @@
             ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { for: "o04-install-confirmation", text: "Nhập lại mật khẩu mới" }), confirmInp]));
             ob.appendChild(errEl);
             modal("Phục hồi Install Admin (O04)", ob, function (closeO04) {
-              return [btn("Hủy", "ghost", closeO04), btn("Đặt lại mật khẩu", "pri", function () {
+              return [btn("Hủy", "", closeO04), btn("Đặt lại mật khẩu", "pri", function () {
                 errEl.style.display = "none";
                 if (pwInp.value !== confirmInp.value) {
                   errEl.textContent = "⚠ Hai lần nhập mật khẩu không khớp";
@@ -179,7 +179,7 @@
           onOk();
         }, function (e) { msg.textContent = "⚠ " + (e && e.message || e); msg.style.display = ""; busy = false; okBtn.disabled = false; });
       });
-      return [btn("Hủy", "ghost", close), okBtn];
+      return [btn("Hủy", "", close), okBtn];
     });
     setTimeout(function () { uInp.focus(); }, 0);
   }
@@ -204,7 +204,7 @@
     var body = h("div", {}, [h("p", { text: "Bạn có dữ liệu chưa lưu. Chọn cách xử lý trước khi chuyển công ty:" })]);
     modal("Dữ liệu chưa lưu", body, function (close) {
       return [
-        btn("Hủy", "ghost", close),
+        btn("Hủy", "", close),
         btn("Bỏ thay đổi & Chuyển", "", function () { dirty = false; close(); go(); }),
         btn("Lưu & Chuyển", "pri", function () {
           if (!saveNow()) { alert("Không lưu được dữ liệu: " + lastSaveError); return; }
@@ -304,7 +304,7 @@
               busy = false; okBtn.disabled = false;
             });
           });
-          return [btn("Hủy", "ghost", close), okBtn];
+          return [btn("Hủy", "", close), okBtn];
         });
         setTimeout(function () { respInp.focus(); }, 0);
       });
@@ -342,7 +342,7 @@
             if (onDone) onDone(); else render();
           });
         });
-        return [btn("Hủy", "ghost", close), okBtn];
+        return [btn("Hủy", "", close), okBtn];
       });
     });
   }
@@ -367,7 +367,7 @@
         body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "File .haksetup *" }), filePick]));
         body.appendChild(msg);
         modal("Mở dữ liệu có sẵn", body, function (close) {
-          return [btn("Hủy", "ghost", close), btn("Gắn vào danh sách", "pri", function () {
+          return [btn("Hủy", "", close), btn("Gắn vào danh sách", "pri", function () {
             msg.style.display = "none";
             if (!dirState.dir || !respInp.value.trim() || !fileState.data) { msg.textContent = "⚠ Chọn thư mục, nhập HAKA4 và chọn file .haksetup"; msg.style.display = ""; return; }
             window.hakCompany.attachExisting(dirState.dir, respInp.value, fileState.data).then(function (r) {
@@ -391,7 +391,7 @@
       body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Lý do" }), reasonInp]));
       body.appendChild(msg);
       modal("Gỡ công ty khỏi danh sách", body, function (close) {
-        return [btn("Hủy", "ghost", close), btn("Xác nhận gỡ", "red", function () {
+        return [btn("Hủy", "", close), btn("Xác nhận gỡ", "red", function () {
           msg.style.display = "none";
           window.hakCompany.tombstone(co.id, reasonInp.value, mstInp.value).then(function (r) {
             if (!r || !r.ok) { msg.textContent = "⚠ " + ((r && r.error) || "Không gỡ được công ty"); msg.style.display = ""; return; }

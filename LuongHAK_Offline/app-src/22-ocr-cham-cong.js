@@ -51,7 +51,7 @@
     body.appendChild(h("div", { class: "hint", text: "Giá trị đã nhập: " + link.value + " · ngày " + link.day + " · bản ghi " + link.recordId }));
     body.appendChild(cv);
     if (hist.length > 1) body.appendChild(h("div", { class: "hint", text: "Lịch sử nguồn của ô này: " + hist.map(function (l) { return l.docId + " tr." + l.page + " (" + fmtTime(l.at) + (l.current === false ? ", đã thay" : ", hiện hành") + ")"; }).join(" → ") }));
-    modal("Chứng từ gốc của ô", body, function (close) { return [btn("Đóng", "pri", close)]; });
+    modal("Chứng từ gốc của ô", body, function (close) { return [btn("Đóng", "", close)]; });
     meta.textContent = "Đang mở " + link.docId + " trang " + link.page + "…";
     window.hakDocs.read(link.docId).then(function (r) {
       if (!r || !r.ok) { meta.textContent = "⚠ Không mở được chứng từ " + link.docId + ": " + ((r && r.error) || "mất file"); return; }
