@@ -10,7 +10,7 @@ const files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".js")).map((f) =>
   .concat(fs.readdirSync(path.join(srcDir, "screens")).filter((f) => f.endsWith(".js")).map((f) => path.join(srcDir, "screens", f)));
 const calls = files.flatMap((file) => {
   const text = fs.readFileSync(file, "utf8"), out = [], re = /btn\("([^"]*)", "([a-z ]*)"/g;
-  let m; while ((m = re.exec(text))) out.push({ file: path.relative(srcDir, file), label: m[1], cls: m[2].trim() });
+  let m; while ((m = re.exec(text))) out.push({ file: path.relative(srcDir, file).split(path.sep).join("/"), label: m[1], cls: m[2].trim() });
   return out;
 });
 const where = (list) => list.map((c) => c.file + ": " + c.label + " [" + c.cls + "]").join("\n");
