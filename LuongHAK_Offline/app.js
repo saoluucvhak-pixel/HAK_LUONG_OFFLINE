@@ -8634,6 +8634,12 @@
         var tmp = { id: d.id, type: "milk", date: d.date, period: d.date.slice(0, 7), lines: d.lines.filter(function (l) { return l.employee && l.item && l.quantity > 0; }).map(function (l) { return { employee: l.employee, item: l.item, quantity: Number(l.quantity) }; }) };
         try { preview = C.benefits.reviewIssue(Object.assign({}, db, { benefitIssues: (db.benefitIssues || []).filter(function (row) { return row.id !== d.id; }) }), tmp); } catch (e) { preview = null; }
       }
+      // Bảo hộ: cảnh báo định mức theo chức vụ và chu kỳ (không chặn lưu), hiện khi lập/sửa nháp và khi xem phiếu nháp chờ xác nhận.
+      var normWarn = [], src = d || doc;
+      if (type === "ppe" && src && String(src.id || "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(src.date || "") && (d || src.status === "draft")) {
+        var tmpP = { id: String(src.id).trim(), type: "ppe", date: src.date, lines: (src.lines || []).filter(function (l) { return l.employee && l.item && Number(l.quantity) > 0; }).map(function (l) { return { employee: l.employee, item: l.item, size: l.size || "", quantity: Number(l.quantity) }; }) };
+        try { normWarn = C.benefits.ppeNormWarnings(db, tmpP); } catch (e) { normWarn = []; }
+      }
       var cols = ["Mã NV", "Họ và tên", "Tổ/Phòng ban tại ngày giao", "Mặt hàng", "Đơn vị"].concat(type === "ppe" ? ["Kích cỡ"] : [], ["Số lượng"], type === "milk" ? ["Định mức", "Đã cấp trước phiếu", "Còn trước", "Còn sau"] : [], ["Ghi chú"], editable ? [""] : []);
       var t = h("table", { "data-cp-lines": "1" }), tr = h("tr"); cols.forEach(function (c) { tr.appendChild(h("th", { text: c })); }); t.appendChild(h("thead", {}, [tr]));
       var tb = h("tbody");
@@ -8671,6 +8677,7 @@
       });
       t.appendChild(tb); linesHost.appendChild(lines.length ? t : h("div", { class: "empty", text: "Chưa có người nhận." }));
       if (preview && preview.issues.length) linesHost.appendChild(h("div", { class: "warn", "data-cp-issues": "1" }, preview.issues.map(function (m) { return h("div", { text: m }); })));
+      if (normWarn.length) linesHost.appendChild(h("div", { class: "warn", "data-cp-norm-warnings": "1" }, [h("div", { text: "Cảnh báo định mức bảo hộ (vẫn lưu và xác nhận được):" })].concat(normWarn.map(function (m) { return h("div", { text: m }); }))));
     }
     if (editable) {
       var list = h("datalist", { id: "cp-employees" }); (db.nhanvien || []).forEach(function (r) { list.appendChild(h("option", { value: r["Mã NV"], label: r["Họ và tên"] || "" })); }); recv.appendChild(list);
@@ -8710,7 +8717,13 @@
       bar.appendChild(btn("Bỏ thay đổi", "", cpClose));
     }
     if (doc && doc.status === "draft") {
-      if (canConfirm) bar.appendChild(btn("Xác nhận cấp phát", "pri", function () { cpTransition(doc, { status: "issued", reviewer: me, confirmedAt: new Date().toISOString() }, "Xác nhận cấp phát"); }));
+      if (canConfirm) bar.appendChild(btn("Xác nhận cấp phát", "pri", function () {
+        var go = function () { cpTransition(doc, { status: "issued", reviewer: me, confirmedAt: new Date().toISOString() }, "Xác nhận cấp phát"); };
+        var warns = []; try { warns = C.benefits.ppeNormWarnings(db, doc); } catch (e) { warns = []; }
+        if (!warns.length) { go(); return; }
+        modal("Phiếu vượt định mức bảo hộ", h("div", { "data-cp-norm-confirm": "1" }, [h("p", { text: "Phiếu " + doc.id + " cấp vượt định mức theo chức vụ. Kiểm tra lại trước khi xác nhận." })].concat(warns.map(function (m) { return h("p", { class: "warn", text: m }); }))),
+          function (close) { return [btn("Hủy", "", close), btn("Vẫn xác nhận cấp phát", "pri", function () { close(); go(); })]; });
+      }));
       else bar.appendChild(h("span", { class: "hint", "data-cp-confirm-hint": "1", style: "margin:0", text: mode === "roles" ? "Cần người có quyền xác nhận khác người lập." : "Cần quyền Quản trị để xác nhận." }));
       if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
         askText("Hủy phiếu nháp " + doc.id, "Ghi rõ lý do hủy.", { label: "Lý do", required: true }, function (reason) { cpTransition(doc, { status: "recalled", recalledBy: me, reason: reason }, "Hủy phiếu nháp"); });
@@ -8805,6 +8818,7 @@
     var used = {}; (db.benefitIssues || []).forEach(function (doc) { (doc.lines || []).forEach(function (l) { used[l.item] = 1; }); });
     var rows = items.map(function (i) {
       var row = { "Mã vật tư": i.code, "Tên vật tư": i.name, "Nhóm hàng": i.group, "Đơn vị": i.unit, "Quy cách": i.spec || "", "Kích cỡ": (i.sizes || []).join(", "), "Trạng thái": i.active === false ? "Ngừng sử dụng" : "Đang sử dụng", "Đã cấp": used[i.code] ? "Có" : "" };
+      row["Định mức theo chức vụ"] = ppeNormSummary(i);
       if (can("dm.edit")) row["Thao tác"] = btn("Sửa", "ghost", function () { ppeDialog(i); });
       return row;
     });
@@ -8813,6 +8827,12 @@
     body.appendChild(simpleTable(rows));
     return body;
   }
+  /** Định mức đang áp dụng hôm nay của từng chức vụ, ví dụ "CN: 2 đôi/12 tháng; TT: 3 đôi/12 tháng". */
+  function ppeNormSummary(item) {
+    var today = HRM.today(), titles = [];
+    (item.norms || []).forEach(function (n) { if (titles.indexOf(n.title) < 0) titles.push(n.title); });
+    return titles.sort().map(function (t) { var n = C.benefits.ppeNormAt(item, t, today); return n ? t + ": " + n.quantity + " " + item.unit + "/" + n.months + " tháng" : t + ": từ " + fmtDate(((item.norms || []).filter(function (x) { return x.title === t; }).sort(function (a, b) { return String(a.from).localeCompare(String(b.from)); })[0] || {}).from); }).join("; ");
+  }
   function ppeDialog(item) {
     var isNew = !item, code = benefitField("Mã vật tư", "text", item ? item.code : ""), name = benefitField("Tên vật tư", "text", item ? item.name : "");
     var group = h("select", { "aria-label": "Nhóm hàng" }, C.benefits.GROUPS.concat(item && C.benefits.GROUPS.indexOf(item.group) < 0 ? [item.group] : []).concat(["Nhóm khác"]).map(function (g) { return h("option", { value: g, text: g }); }));
@@ -8820,10 +8840,38 @@
     var other = benefitField("Tên nhóm bổ sung", "text", ""), unit = benefitField("Đơn vị tính", "text", item ? item.unit : ""), spec = benefitField("Quy cách", "text", item ? item.spec || "" : ""), sizes = benefitField("Kích cỡ hợp lệ (cách nhau dấu phẩy; để trống nếu không có)", "text", item ? (item.sizes || []).join(", ") : "");
     var active = h("input", { type: "checkbox", "aria-label": "Đang sử dụng" }); active.checked = item ? item.active !== false : true;
     if (!isNew) code.input.setAttribute("readonly", "readonly");
-    modal(isNew ? "Thêm vật tư bảo hộ" : "Sửa vật tư " + item.code, h("div", {}, [code.field, name.field, h("label", { class: "fld" }, ["Nhóm hàng", group]), other.field, unit.field, spec.field, sizes.field, h("label", { class: "chk" }, [active, " Đang sử dụng"])]), function (close) {
+    // Định mức theo chức vụ và chu kỳ: dòng đã lưu chỉ xem (muốn đổi thì thêm phiên bản hiệu lực mới); dòng mới thêm còn xóa được trước khi lưu.
+    var saved = (item && item.norms) || [], pending = [], normHost = h("div", { "data-cp-ppe-norms": "1" });
+    var titleSel = h("select", { "aria-label": "Chức vụ áp dụng định mức" }, [h("option", { value: "", text: "Chọn chức vụ" })].concat((db.dm_chucvu || []).filter(function (r) { return r["Mã chức vụ"]; }).map(function (r) { return h("option", { value: r["Mã chức vụ"], text: r["Mã chức vụ"] + (r["Tên chức vụ"] ? " — " + r["Tên chức vụ"] : "") }); })));
+    var nQty = benefitField("Số lượng mỗi chu kỳ", "number", ""), nMonths = benefitField("Chu kỳ (tháng)", "number", "12"), nFrom = benefitField("Hiệu lực từ", "date", HRM.today());
+    function drawNorms() {
+      normHost.innerHTML = "";
+      var all = saved.map(function (n) { return { n: n, isSaved: true }; }).concat(pending.map(function (n, k) { return { n: n, k: k }; }));
+      if (!all.length) { normHost.appendChild(h("div", { class: "empty", text: "Chưa có định mức. Vật tư không có định mức thì không cảnh báo khi cấp." })); return; }
+      normHost.appendChild(simpleTable(all.map(function (x) {
+        var r = { "Chức vụ": x.n.title, "Số lượng": x.n.quantity, "Chu kỳ (tháng)": x.n.months, "Hiệu lực từ": fmtDate(x.n.from), "Trạng thái": x.isSaved ? "Đã lưu" : "Mới, chưa lưu" };
+        r["Thao tác"] = x.isSaved ? "" : btn("Xóa", "red ghost", function () { pending.splice(x.k, 1); drawNorms(); });
+        return r;
+      })));
+    }
+    var addNorm = btn("＋ Thêm định mức", "", function () {
+      var n = { title: titleSel.value, quantity: Number(nQty.input.value), months: Number(nMonths.input.value), from: nFrom.input.value };
+      if (!n.title) { alert("Chọn chức vụ."); return; }
+      if (nQty.input.value === "" || !Number.isSafeInteger(n.quantity) || n.quantity < 0) { alert("Số lượng phải là số nguyên không âm (0 = chức vụ này không được cấp)."); return; }
+      if (!Number.isSafeInteger(n.months) || n.months < 1 || n.months > 120) { alert("Chu kỳ phải từ 1 đến 120 tháng."); return; }
+      if (!VAL.normDate(n.from)) { alert("Ngày hiệu lực không hợp lệ."); return; }
+      if (saved.concat(pending).some(function (o) { return o.title === n.title && o.from === n.from; })) { alert("Chức vụ " + n.title + " đã có định mức hiệu lực từ ngày này."); return; }
+      pending.push(n); drawNorms();
+    });
+    drawNorms();
+    var normBox = h("div", { class: "card" }, [h("h4", { text: "Định mức theo chức vụ và chu kỳ" }),
+      h("p", { class: "hint", text: "Ví dụ 2 đôi mỗi 12 tháng. Chu kỳ tính lùi từ ngày cấp; cấp vượt thì app cảnh báo nhưng vẫn cho lưu và xác nhận." }),
+      normHost, h("div", { class: "grid" }, [h("label", { class: "fld" }, ["Chức vụ", titleSel]), nQty.field, nMonths.field, nFrom.field]), addNorm]);
+    modal(isNew ? "Thêm vật tư bảo hộ" : "Sửa vật tư " + item.code, h("div", {}, [code.field, name.field, h("label", { class: "fld" }, ["Nhóm hàng", group]), other.field, unit.field, spec.field, sizes.field, normBox, h("label", { class: "chk" }, [active, " Đang sử dụng"])]), function (close) {
       return [btn("Hủy", "", close), btn("Lưu vật tư", "pri", function () {
         var row = { code: code.input.value.trim(), name: name.input.value.trim(), group: group.value === "Nhóm khác" ? other.input.value.trim() : group.value, unit: unit.input.value.trim(), spec: spec.input.value.trim(),
           active: active.checked, sizes: sizes.input.value.split(",").map(function (v) { return v.trim(); }).filter(Boolean) };
+        if (saved.length || pending.length) row.norms = saved.concat(pending);
         var rows = (db.benefitPpeItems || []);
         benefitSave("benefitPpeItems", isNew ? rows.concat(row) : rows.map(function (r) { return r.code === item.code ? row : r; }), isNew ? "Thêm vật tư bảo hộ" : "Sửa vật tư bảo hộ", row.code, function () { close(); render(); });
       })];

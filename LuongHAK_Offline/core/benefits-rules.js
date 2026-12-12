@@ -2,6 +2,8 @@
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
   const V = node ? require("./validate.js") : root.HAKCore.validate;
+  // hr.js nạp trước file này trong index.html (root.HRM); ở tiến trình chính đọc bằng require. Gọi muộn để không phụ thuộc thứ tự nạp.
+  const hrm = () => node ? require("../hr.js") : root.HRM;
   // Cùng định dạng với core/workflow-approval.js (validApprovalTime): chuỗi ISO UTC có mili giây, đúng một ngày giờ có thật.
   const validTime = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
@@ -192,7 +194,63 @@
       entries.push({ employee, item, quantity, allowance: eligible.allowance, before, after });
       if (after < 0) issues.push(label + ": vượt định mức " + (-after) + " " + eligible.unit + ".");
     });
-    return { issues, entries };
+    return { issues, entries, warnings: [] };
+  }
+
+  // ---------- Định mức bảo hộ lao động theo chức danh và chu kỳ (v2.1.52) ----------
+  // Mỗi vật tư có thể mang norms = [{ title: mã chức vụ, quantity: số được cấp, months: chu kỳ (tháng), from: hiệu lực từ }].
+  // Định mức áp dụng là bản có "hiệu lực từ" mới nhất không muộn hơn ngày cấp của đúng chức danh. Chu kỳ tính lùi từ ngày cấp:
+  // cấp ngày 10/11/2026, chu kỳ 12 tháng → cộng các lần cấp đã xác nhận từ 11/11/2025 đến 10/11/2026. Vượt thì CẢNH BÁO, không chặn.
+  const ymd = (y, m, d) => y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  function addMonths(date, n) {
+    const [y, m, d] = date.split("-").map(Number), first = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    return ymd(first.getUTCFullYear(), first.getUTCMonth() + 1, Math.min(d, last));
+  }
+  const nextDay = date => new Date(Date.parse(date + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+  const cycleStart = (date, months) => nextDay(addMonths(date, -months));
+  const showDate = date => date.split("-").reverse().join("/");
+  const ppeNormAt = (item, title, date) => governing(((item && item.norms) || []).filter(norm => norm.title === title), date);
+  /** Mã chức vụ của nhân viên tại ngày (chi tiết hợp đồng / phụ lục, nếu không có thì quá trình công tác), như hồ sơ nhân sự. */
+  function titleOf(db, employee, date) {
+    const H = hrm();
+    if (!H || typeof H.hienHanh !== "function") return "";
+    try { return String(H.hienHanh(db, employee, date).cv || "").trim(); } catch (e) { return ""; }
+  }
+  /** Số thực cấp một vật tư cho một nhân viên trong [from, to]: phiếu bảo hộ đã xác nhận, trừ thu hồi; đổi cỡ trả lại đúng số đã thu nên tổng không đổi. */
+  function ppeIssuedBetween(db, employee, item, from, to, ignoreId) {
+    const docs = new Map();
+    (db.benefitIssues || []).forEach(doc => {
+      if (docType(doc) === "ppe" && doc.status === "issued" && doc.id !== ignoreId && doc.date >= from && doc.date <= to) docs.set(doc.id, doc);
+    });
+    let total = 0;
+    const add = (lines, sign) => (lines || []).forEach(line => { if (line && line.employee === employee && line.item === item) total += sign * (Number(line.quantity) || 0); });
+    docs.forEach(doc => add(doc.lines, 1));
+    (db.benefitAdjustments || []).forEach(adj => { if (!docs.has(adj.ref)) return; add(adj.lines, -1); if (adj.kind === "resize") add(adj.to, 1); });
+    return total;
+  }
+  /** Cảnh báo định mức bảo hộ cho một phiếu: [chuỗi]. Chỉ xét vật tư đã khai báo định mức; không chặn lưu hay xác nhận. */
+  function ppeNormWarnings(db, doc) {
+    if (!doc || docType(doc) !== "ppe" || !V.normDate(doc.date) || !Array.isArray(doc.lines)) return [];
+    const items = new Map((db.benefitPpeItems || []).map(item => [item.code, item])), wanted = new Map(), out = [];
+    doc.lines.forEach(line => {
+      if (!line || !line.employee || !line.item || !Number.isSafeInteger(line.quantity) || line.quantity <= 0) return;
+      const key = JSON.stringify([line.employee, line.item]); wanted.set(key, (wanted.get(key) || 0) + line.quantity);
+    });
+    wanted.forEach((quantity, key) => {
+      const [employee, code] = JSON.parse(key), item = items.get(code);
+      if (!item || !Array.isArray(item.norms) || !item.norms.length) return;
+      const label = employee + " / " + code, title = titleOf(db, employee, doc.date);
+      if (!title) { out.push(label + ": chưa xác định được chức vụ tại ngày cấp nên chưa kiểm được định mức bảo hộ."); return; }
+      const norm = ppeNormAt(item, title, doc.date);
+      if (!norm) { out.push(label + ": chức vụ " + title + " chưa có định mức cho vật tư này."); return; }
+      const from = cycleStart(doc.date, norm.months), before = ppeIssuedBetween(db, employee, code, from, doc.date, doc.id);
+      if (before + quantity > norm.quantity) {
+        out.push(label + ": vượt định mức chức vụ " + title + " (" + norm.quantity + " " + item.unit + "/" + norm.months + " tháng) — đã cấp " + before +
+          " từ " + showDate(from) + ", phiếu này cấp " + quantity + ", vượt " + (before + quantity - norm.quantity) + " " + item.unit + ".");
+      }
+    });
+    return out;
   }
 
   /** Rà phiếu bảo hộ lao động: nhân viên có thật, vật tư còn sử dụng, đúng cỡ, số lượng nguyên dương, không trùng dòng. */
@@ -221,7 +279,7 @@
       if (!Number.isSafeInteger(quantity) || quantity <= 0) { issues.push(label + ": số lượng phải là số nguyên dương."); return; }
       entries.push({ employee, item, size, quantity });
     });
-    return { issues, entries };
+    return { issues, entries, warnings: issues.length ? [] : ppeNormWarnings(db, doc) };
   }
   const reviewIssue = (db, doc) => docType(doc) === "ppe" ? reviewPpe(db, doc) : reviewMilk(db, doc);
 
@@ -232,6 +290,18 @@
     if (typeof item.active !== "boolean") return "Cần ghi rõ trạng thái sử dụng của vật tư " + item.code + ".";
     if (item.spec != null && typeof item.spec !== "string") return "Quy cách vật tư " + item.code + " không hợp lệ.";
     if (!Array.isArray(item.sizes) || item.sizes.some(size => !text(size)) || new Set(item.sizes.map(size => size.trim())).size !== item.sizes.length) return "Danh sách kích cỡ của " + item.code + " không hợp lệ hoặc trùng.";
+    if (item.norms !== undefined) {
+      if (!Array.isArray(item.norms)) return "Định mức bảo hộ của " + item.code + " không hợp lệ.";
+      const seen = new Set();
+      for (const norm of item.norms) {
+        if (!norm || !text(norm.title) || !text(norm.from) || V.normDate(norm.from) !== norm.from) return "Định mức của " + item.code + " cần chức vụ và ngày hiệu lực.";
+        if (!Number.isSafeInteger(norm.quantity) || norm.quantity < 0) return "Định mức của " + item.code + ": số lượng phải là số nguyên không âm.";
+        if (!Number.isSafeInteger(norm.months) || norm.months < 1 || norm.months > 120) return "Định mức của " + item.code + ": chu kỳ phải từ 1 đến 120 tháng.";
+        const key = JSON.stringify([norm.title, norm.from]);
+        if (seen.has(key)) return "Định mức của " + item.code + " trùng chức vụ " + norm.title + " và ngày hiệu lực " + norm.from + ".";
+        seen.add(key);
+      }
+    }
     return "";
   }
 
@@ -302,6 +372,11 @@
       for (const row of rows) { const problem = ppeItemProblem(row); if (problem) return problem; }
       // Không xóa vật tư và không đổi mã: vật tư đã cấp chỉ được ngừng sử dụng để phiếu cũ vẫn tra cứu được.
       if (prior.some(old => !rows.some(row => row.code === old.code))) return "Ngừng sử dụng vật tư thay vì xóa để phiếu cũ còn tra cứu được.";
+      // Định mức đã lưu giữ nguyên để tra được vì sao một lần cấp từng bị cảnh báo; muốn đổi thì thêm phiên bản hiệu lực mới.
+      for (const old of prior) {
+        const now = rows.find(row => row.code === old.code);
+        if ((old.norms || []).some(norm => !(now.norms || []).some(candidate => same(candidate, norm)))) return "Định mức bảo hộ đã lưu không được sửa hoặc xóa; thêm phiên bản hiệu lực mới.";
+      }
       return "";
     }
     if (table === "benefitAdjustments") {
@@ -381,6 +456,7 @@
   }
 
   const api = { entitlement, issued, reviewIssue, validateChanges, standardAt, standardProblem, monthlyReport, NO_STANDARD_NOTE,
-    GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers, workByDay, perWork, fullDay };
+    GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers, workByDay, perWork, fullDay,
+    ppeNormAt, ppeNormWarnings, ppeIssuedBetween, cycleStart, titleOf };
   if (node) module.exports = api; else root.HAKCore.benefitsRules = api;
 })(typeof window !== "undefined" ? window : this);
