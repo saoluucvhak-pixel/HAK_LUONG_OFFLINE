@@ -253,6 +253,38 @@
     return out;
   }
 
+  /**
+   * Báo cáo định mức bảo hộ tại một ngày: mỗi nhân viên đang có hợp đồng hiệu lực × mỗi vật tư mà chức vụ của họ có định mức.
+   * Đã cấp = thực cấp trong chu kỳ tính lùi từ ngày báo cáo; Còn được cấp = định mức − đã cấp (không âm); Vượt = phần cấp quá định mức.
+   * Nhân viên chưa xác định được chức vụ được liệt kê riêng ở `unknown` để người dùng bổ sung hồ sơ.
+   */
+  function ppeNormReport(db, date) {
+    const columns = ["Mã NV", "Họ và tên", "Chức vụ", "Mã vật tư", "Tên vật tư", "ĐVT", "Định mức", "Chu kỳ (tháng)", "Tính từ ngày", "Đã cấp", "Còn được cấp", "Vượt"];
+    if (!V.normDate(date) || V.normDate(date) !== date) return { date, columns, rows: [], unknown: [] };
+    const H = hrm(), ix = H && typeof H.buildIndex === "function" ? H.buildIndex(db) : undefined;
+    const items = (db.benefitPpeItems || []).filter(item => Array.isArray(item.norms) && item.norms.length)
+      .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    const titleName = new Map((db.dm_chucvu || []).map(row => [row["Mã chức vụ"], row["Tên chức vụ"] || row["Mã chức vụ"]]));
+    const rows = [], unknown = [];
+    if (!items.length) return { date, columns, rows, unknown };
+    const people = (db.nhanvien || []).filter(nv => nv && nv["Mã NV"]).slice().sort((a, b) => String(a["Mã NV"]).localeCompare(String(b["Mã NV"])));
+    people.forEach(nv => {
+      const employee = nv["Mã NV"];
+      if (H && typeof H.activeHD === "function" && !H.activeHD(db, employee, date, date, ix)) return;
+      const title = titleOf(db, employee, date);
+      if (!title) { unknown.push({ "Mã NV": employee, "Họ và tên": nv["Họ và tên"] || "" }); return; }
+      items.forEach(item => {
+        const norm = ppeNormAt(item, title, date);
+        if (!norm) return;
+        const from = cycleStart(date, norm.months), issued = ppeIssuedBetween(db, employee, item.code, from, date);
+        rows.push({ "Mã NV": employee, "Họ và tên": nv["Họ và tên"] || "", "Chức vụ": titleName.get(title) || title, "Mã vật tư": item.code,
+          "Tên vật tư": item.name || "", "ĐVT": item.unit || "", "Định mức": norm.quantity, "Chu kỳ (tháng)": norm.months, "Tính từ ngày": showDate(from),
+          "Đã cấp": issued, "Còn được cấp": Math.max(0, norm.quantity - issued), "Vượt": Math.max(0, issued - norm.quantity), _title: title });
+      });
+    });
+    return { date, columns, rows, unknown };
+  }
+
   /** Rà phiếu bảo hộ lao động: nhân viên có thật, vật tư còn sử dụng, đúng cỡ, số lượng nguyên dương, không trùng dòng. */
   function reviewPpe(db, doc) {
     const issues = [], entries = [], seen = new Set();
@@ -457,6 +489,6 @@
 
   const api = { entitlement, issued, reviewIssue, validateChanges, standardAt, standardProblem, monthlyReport, NO_STANDARD_NOTE,
     GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers, workByDay, perWork, fullDay,
-    ppeNormAt, ppeNormWarnings, ppeIssuedBetween, cycleStart, titleOf };
+    ppeNormAt, ppeNormWarnings, ppeIssuedBetween, cycleStart, titleOf, ppeNormReport };
   if (node) module.exports = api; else root.HAKCore.benefitsRules = api;
 })(typeof window !== "undefined" ? window : this);

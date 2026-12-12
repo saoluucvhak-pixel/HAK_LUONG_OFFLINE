@@ -78,3 +78,24 @@ test("U-PPE-NORM-05 lưu danh mục: định mức phải đủ chức vụ, ng�
   assert.match(save(saved, withNorms([norm("CN", 3, 12, "2026-01-01")])), /không được sửa hoặc xóa/);
   assert.match(save(saved, [{ ...item }]), /không được sửa hoặc xóa/);
 });
+
+test("U-PPE-NORM-06 báo cáo định mức tại ngày: đã cấp trong chu kỳ, còn được cấp, vượt; bỏ người hết hợp đồng; liệt kê người chưa có chức vụ", () => {
+  const db = base([norm("CN", 2, 12, "2025-01-01")], {
+    nhanvien: [{ "Mã NV": "A", "Họ và tên": "Nguyễn An" }, { "Mã NV": "B", "Họ và tên": "Trần Bình" }, { "Mã NV": "C", "Họ và tên": "Lê Cường" }, { "Mã NV": "D", "Họ và tên": "Phạm Dũng" }],
+    hopdong: [{ "Mã NV": "A", "Số HĐLĐ": "HA", "Ngày vào làm": "2025-01-01" }, { "Mã NV": "B", "Số HĐLĐ": "HB", "Ngày vào làm": "2025-01-01" },
+      { "Mã NV": "C", "Số HĐLĐ": "HC", "Ngày vào làm": "2025-01-01", "Ngày chấm dứt": "2026-06-30" }, { "Mã NV": "D", "Số HĐLĐ": "HD", "Ngày vào làm": "2025-01-01" }],
+    chitiethd: [{ "Mã NV": "A", "Số HĐLĐ": "HA", "Hiệu lực từ": "2025-01-01", "Chức vụ": "CN" }, { "Mã NV": "B", "Số HĐLĐ": "HB", "Hiệu lực từ": "2025-01-01", "Chức vụ": "CN" },
+      { "Mã NV": "C", "Số HĐLĐ": "HC", "Hiệu lực từ": "2025-01-01", "Chức vụ": "CN" }, { "Mã NV": "D", "Số HĐLĐ": "HD", "Hiệu lực từ": "2025-01-01" }],
+    dm_chucvu: [{ "Mã chức vụ": "CN", "Tên chức vụ": "Công nhân" }],
+    benefitIssues: [issued("BH0", "2025-10-01", 2), issued("BH1", "2026-03-01", 1),
+      { ...issued("BH2", "2026-05-01", 3), lines: [{ employee: "B", item: "GIAY", size: "39", quantity: 3 }] }]
+  });
+  const rep = B.ppeNormReport(db, "2026-11-10");
+  assert.deepEqual(rep.rows.map(r => [r["Mã NV"], r["Chức vụ"], r["Mã vật tư"], r["Tính từ ngày"], r["Đã cấp"], r["Còn được cấp"], r["Vượt"]]),
+    [["A", "Công nhân", "GIAY", "11/11/2025", 1, 1, 0], ["B", "Công nhân", "GIAY", "11/11/2025", 3, 0, 1]],
+    "lần cấp 01/10/2025 ngoài chu kỳ; C hết hợp đồng; MUBH chưa có định mức nên không có dòng");
+  assert.deepEqual(rep.unknown, [{ "Mã NV": "D", "Họ và tên": "Phạm Dũng" }]);
+  assert.equal(rep.columns.length, 12);
+  assert.deepEqual(B.ppeNormReport(db, "10/11/2026").rows, [], "ngày không hợp lệ");
+  assert.deepEqual(B.ppeNormReport({ ...db, benefitPpeItems: db.benefitPpeItems.map(i => ({ ...i, norms: undefined })) }, "2026-11-10").rows, []);
+});

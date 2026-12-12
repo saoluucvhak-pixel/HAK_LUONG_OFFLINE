@@ -4,7 +4,7 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## [2.1.52] — 12/12/2026
-- **Định mức bảo hộ lao động theo chức vụ và chu kỳ:** mỗi vật tư bảo hộ khai báo được định mức theo mã chức vụ (số lượng mỗi chu kỳ, chu kỳ tháng, hiệu lực từ; có phiên bản). Chu kỳ tính lùi từ ngày cấp, trừ thu hồi. Cấp vượt, chức vụ chưa có định mức thì cảnh báo trên phiếu và hỏi lại khi xác nhận, không chặn. Định mức đã lưu không sửa/xóa. Chủ sở hữu chọn 12/12/2026. Chi tiết: `docs/releases/v2.1.52.md`.
+- **Định mức bảo hộ lao động theo chức vụ và chu kỳ:** mỗi vật tư bảo hộ khai báo được định mức theo mã chức vụ (số lượng mỗi chu kỳ, chu kỳ tháng, hiệu lực từ; có phiên bản). Chu kỳ tính lùi từ ngày cấp, trừ thu hồi. Cấp vượt, chức vụ chưa có định mức thì cảnh báo trên phiếu và hỏi lại khi xác nhận, không chặn. Định mức đã lưu không sửa/xóa. Báo cáo cấp phát có chế độ "Theo định mức bảo hộ" (đã cấp trong chu kỳ, còn được cấp, vượt; xuất Excel/PDF). Chủ sở hữu chọn 12/12/2026. Chi tiết: `docs/releases/v2.1.52.md`.
 
 ## [2.1.51] — 12/12/2026
 - **Sữa bồi dưỡng độc hại tính theo công BT thực tế:** tiêu chuẩn phúc lợi có thêm cách tính *theo công* (`basis: "cong"`, số lượng/công, cho phép số lẻ 2 chữ số); định mức tháng = số lượng/công × số ngày tròn 1 công BT (tròn công mới cấp, ngày nửa công không cấp), không tính lễ, phép, tăng ca, cơm; làm tròn xuống một lần. Ngày có công sau "Ngày hết hạn" hợp đồng vẫn tính, dừng ở "Ngày chấm dứt". Tiêu chuẩn cũ theo tháng giữ nguyên cách tính đến khi tạo phiên bản mới theo công. Chủ sở hữu chọn 12/12/2026. Chi tiết: `docs/releases/v2.1.51.md`.
