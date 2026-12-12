@@ -52,6 +52,9 @@ env:
   HAK_SQLITE_ADOPT_EXTERNAL: "1"
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # chỉ hủy lượt cũ của cùng PR; không bao giờ hủy lượt trên main hay lệnh publish
 jobs:
   check:
     name: Cú pháp · Lint · Unit/Integration/Regression · Phụ thuộc
@@ -269,7 +272,7 @@ jobs:
           path: LuongHAK_Offline/dist/*Setup*.exe
           overwrite: true
           if-no-files-found: error
-          retention-days: 7 # v2.1.17: bộ cài ~142 MB/lần chạy; bản chính thức nằm ở Releases — giữ ngắn để không đầy hạn mức lưu trữ Actions
+          retention-days: ${{ github.ref == 'refs/heads/main' && 7 || 1 }} # bộ cài ~142 MB/lần chạy: nhánh/PR giữ 1 ngày; main giữ 7 ngày vì lệnh publish tải bộ cài từ run đã duyệt (bản chính thức nằm ở Releases)
       - name: Record the installer and checksum for review
         if: steps.upload-tested-installer.outcome == 'success'
         shell: pwsh
