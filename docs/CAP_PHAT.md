@@ -40,3 +40,11 @@ Ghi nhận cấp phát thực tế. Tồn kho, chu kỳ thay thế và định m
 - Hợp đồng quá **Ngày hết hạn** mà vẫn có công thì vẫn tính; sau **Ngày chấm dứt** thì không.
 - **Nhập chấm công trước khi cấp**: phiếu cấp khi tháng chưa có công sẽ báo vượt định mức.
 - Tiêu chuẩn cũ (theo tháng, chia ngày hợp đồng) vẫn tính như trước cho đến ngày phiên bản mới theo công có hiệu lực; tháng chuyển đổi cộng hai phần.
+
+## Định mức bảo hộ theo chức vụ và chu kỳ (từ v2.1.52)
+- Danh mục → Cấp phát → Đồ bảo hộ lao động → **Sửa** vật tư → mục *Định mức theo chức vụ và chu kỳ*: chọn chức vụ, số lượng mỗi chu kỳ, chu kỳ (tháng), hiệu lực từ → **＋ Thêm định mức** → **Lưu vật tư**.
+- Chu kỳ tính lùi từ ngày cấp: cấp ngày 10/11/2026 với chu kỳ 12 tháng thì cộng các lần cấp đã xác nhận từ 11/11/2025 đến 10/11/2026 (đã trừ thu hồi; đổi cỡ không đổi tổng).
+- Chức vụ lấy theo hồ sơ nhân sự tại ngày cấp (chi tiết hợp đồng / phụ lục, nếu không có thì quá trình công tác).
+- Cấp vượt định mức, hoặc chức vụ chưa có định mức cho vật tư đã khai báo định mức: phiếu hiện cảnh báo, bấm Xác nhận cấp phát thì hỏi lại. Không chặn. Vật tư chưa khai báo định mức thì không cảnh báo.
+- Định mức 0 nghĩa là chức vụ đó không được cấp vật tư này. Định mức đã lưu không sửa hoặc xóa; muốn đổi thì thêm dòng mới với ngày hiệu lực mới.
+- Xem còn được cấp bao nhiêu: Cấp phát → **Báo cáo cấp phát** → **Theo định mức bảo hộ** → chọn *Tính đến ngày*. Mỗi người đang có hợp đồng × mỗi vật tư có định mức cho chức vụ của họ hiện Định mức, Chu kỳ, Tính từ ngày, Đã cấp, Còn được cấp, Vượt. Tích *Chỉ người đã hết hoặc vượt định mức* để lọc; dòng vượt tô đỏ nhạt; **⬇ Xuất Excel** / **⬇ Xuất PDF** xuất đúng các dòng đang lọc. Người chưa xác định được chức vụ được liệt kê ở khung cảnh báo phía trên.

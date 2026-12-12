@@ -90,9 +90,64 @@
     var DR = window.HAKUi.dispenseReport, meta = DR.meta(rep, cpReportCtx(rep));
     exportSheetsPdf(DR.pdfVm(rep, meta, { congTy: congTy()["Tên công ty"] || "" }), meta.file + ".pdf", { chuKy: DR.SIGN });
   }
+  // ---------- Báo cáo định mức bảo hộ (v2.1.52): đã cấp trong chu kỳ, còn được cấp, vượt — tại một ngày ----------
+  function cpNormState() { var s = cpState(); s.norm = s.norm || { date: HRM.today(), q: "", onlyOut: false }; return s.norm; }
+  function cpNormRows(rep) {
+    var n = cpNormState(), q = String(n.q || "").trim().toLocaleLowerCase("vi-VN");
+    return rep.rows.filter(function (r) {
+      if (n.onlyOut && r["Còn được cấp"] > 0) return false;
+      return !q || [r["Mã NV"], r["Họ và tên"], r["Mã vật tư"], r["Tên vật tư"], r["Chức vụ"]].join(" ").toLocaleLowerCase("vi-VN").indexOf(q) >= 0;
+    }).map(function (r) { var o = {}; rep.columns.forEach(function (c) { o[c] = r[c]; }); return o; });
+  }
+  function cpNormScope(n) { return "Tại ngày " + fmtDate(n.date) + (n.onlyOut ? " · chỉ người đã hết hoặc vượt định mức" : "") + (n.q ? " · tìm “" + n.q + "”" : ""); }
+  function cpNormView(box, bar) {
+    var n = cpNormState(), tw = h("div", { class: "tw" });
+    var date = h("input", { class: "i", type: "date", value: n.date, "aria-label": "Tính đến ngày", "data-cp-norm-date": "1" });
+    date.addEventListener("change", function () { if (date.value) { n.date = date.value; st.pg.capphat = 0; draw(); } });
+    var q = h("input", { class: "i", type: "search", value: n.q, placeholder: "Tìm mã NV, họ tên, vật tư…", "aria-label": "Tìm trong báo cáo định mức" });
+    q.addEventListener("input", function () { n.q = q.value; st.pg.capphat = 0; draw(); });
+    var cb = h("input", { type: "checkbox", "aria-label": "Chỉ người đã hết hoặc vượt định mức", "data-cp-norm-out": "1" }); cb.checked = !!n.onlyOut;
+    cb.addEventListener("change", function () { n.onlyOut = cb.checked; st.pg.capphat = 0; draw(); });
+    bar.appendChild(h("label", { class: "chk" }, ["Tính đến ngày ", date])); bar.appendChild(q); bar.appendChild(h("label", { class: "chk" }, [cb, " Chỉ người đã hết hoặc vượt định mức"]));
+    bar.appendChild(h("span", { class: "sp" }));
+    if (can("export")) {
+      bar.appendChild(btn("⬇ Xuất Excel", "", function () {
+        var rep = C.benefits.ppeNormReport(db, n.date), rows = cpNormRows(rep);
+        if (!rows.length) { toast("Không có dữ liệu để xuất Excel"); return; }
+        saveXlsx("DinhMucBaoHo_" + n.date + ".xlsx", [{ name: "Định mức bảo hộ", cols: rep.columns, rows: rows }], "pro"); audit("Xuất Excel báo cáo định mức bảo hộ", cpNormScope(n));
+      }));
+      bar.appendChild(btn("⬇ Xuất PDF", "", function () {
+        var rep = C.benefits.ppeNormReport(db, n.date);
+        exportSheetsPdf({ title: "BÁO CÁO ĐỊNH MỨC BẢO HỘ LAO ĐỘNG", ky: cpNormScope(n), congTy: congTy()["Tên công ty"] || "", sheets: [{ name: "Định mức bảo hộ", cols: rep.columns, rows: cpNormRows(rep) }] }, "DinhMucBaoHo_" + n.date + ".pdf");
+      }));
+    }
+    box.appendChild(bar); box.appendChild(tw);
+    function draw() {
+      tw.innerHTML = "";
+      var rep = C.benefits.ppeNormReport(db, n.date), rows = cpNormRows(rep);
+      if (rep.unknown.length) tw.appendChild(h("div", { class: "warn", "data-cp-norm-unknown": String(rep.unknown.length), text: rep.unknown.length + " người đang có hợp đồng chưa xác định được chức vụ nên chưa tính định mức: " + rep.unknown.slice(0, 10).map(function (r) { return r["Mã NV"]; }).join(", ") + (rep.unknown.length > 10 ? "…" : "") + ". Bổ sung chức vụ trong hồ sơ hợp đồng hoặc quá trình công tác." }));
+      if (!rep.rows.length) { tw.appendChild(h("div", { class: "empty", text: "Chưa có vật tư bảo hộ nào khai báo định mức theo chức vụ. Thêm định mức trong Danh mục bảo hộ lao động." })); return; }
+      if (!rows.length) { tw.appendChild(h("div", { class: "empty", text: "Không có dòng nào khớp bộ lọc." })); return; }
+      var pg = pager("capphat", rows.length, draw); if (pg.el) tw.appendChild(pg.el);
+      var t = h("table", { "data-cp-table": "norm" }), tr = h("tr"); rep.columns.forEach(function (c) { tr.appendChild(h("th", { text: c })); }); t.appendChild(h("thead", {}, [tr]));
+      var tb = h("tbody");
+      rows.slice(pg.start, pg.end).forEach(function (r) {
+        var x = h("tr", r["Vượt"] > 0 ? { class: "cp-over", title: "Đã cấp vượt định mức" } : {});
+        rep.columns.forEach(function (c) { var v = r[c]; x.appendChild(h("td", { class: typeof v === "number" ? "r" : "t", text: v == null ? "" : v })); });
+        tb.appendChild(x);
+      });
+      t.appendChild(tb); tw.appendChild(h("div", { class: "tw" }, [t]));
+      tw.appendChild(h("div", { class: "hint", text: "Chỉ tính người có hợp đồng hiệu lực tại ngày chọn và vật tư đã khai báo định mức cho chức vụ của họ. Đã cấp = thực cấp (đã xác nhận, trừ thu hồi) trong chu kỳ tính lùi từ ngày chọn; phiếu nháp không tính." }));
+    }
+    draw();
+    return box;
+  }
   function cpReportView() {
-    var s = cpState(), box = h("div", { "data-cp-report": s.mode }), bar = h("div", { class: "bar" }), tw = h("div", { class: "tw" }), kept = { kept: 0, total: 0 }, rep = null;
-    [["summary", "Tổng hợp"], ["detail", "Chi tiết"]].forEach(function (m) { bar.appendChild(btn(m[1], s.mode === m[0] ? "pri" : "", function () { s.mode = m[0]; st.pg.capphat = 0; render(); })); });
+    var s = cpState();
+    if (s.mode === "norm" && s.type === "milk") s.mode = "summary";
+    var box = h("div", { "data-cp-report": s.mode }), bar = h("div", { class: "bar" }), tw = h("div", { class: "tw" }), kept = { kept: 0, total: 0 }, rep = null;
+    [["summary", "Tổng hợp"], ["detail", "Chi tiết"]].concat(s.type === "milk" ? [] : [["norm", "Theo định mức bảo hộ"]]).forEach(function (m) { bar.appendChild(btn(m[1], s.mode === m[0] ? "pri" : "", function () { s.mode = m[0]; st.pg.capphat = 0; render(); })); });
+    if (s.mode === "norm") return cpNormView(box, bar);
     if (s.mode === "summary" && s.type !== "milk") {
       var cb = h("input", { type: "checkbox", "aria-label": "Tách theo kích cỡ", "data-cp-bysize": "1" }); cb.checked = !!s.bySize;
       cb.addEventListener("change", function () { s.bySize = cb.checked; st.pg.capphat = 0; draw(); });

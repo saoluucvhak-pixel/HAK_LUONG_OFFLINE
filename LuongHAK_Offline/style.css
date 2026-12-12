@@ -374,6 +374,7 @@ table.sld-thieu button.b.chipbtn{white-space:normal;text-align:left;justify-cont
 .ocrgrid input.low,.legend i.low{background:var(--warnBg);border-color:var(--warnBd)}
 .ocrgrid input.bad,.legend i.bad{background:var(--redBg);border-color:var(--red);color:var(--red);font-weight:700}
 .ocrgrid tr.mismatch td{background:color-mix(in srgb,var(--redBg) 70%,transparent)}
+tr.cp-over td{background:color-mix(in srgb,var(--redBg) 70%,transparent)}
 .ocrgrid tr.nomatch td:nth-child(2) select{border-color:var(--red)}
 .legend i.mm{background:var(--redBg)}.legend i.nm{border:2px solid var(--red)}
 .subtabs button.bad .n{background:var(--red);color:#fff}
