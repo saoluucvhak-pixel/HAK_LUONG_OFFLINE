@@ -1,0 +1,36 @@
+// Quy ước nút dùng chung (design-system/README.md → Button conventions): cùng thao tác thì cùng nhãn, cùng kiểu trên mọi màn.
+// "Hủy" màu đỏ ở một dòng (hủy chứng từ) là thao tác xóa, không phải nút đóng hộp thoại, nên được phép.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs"), path = require("path");
+
+const srcDir = path.join(__dirname, "../../app-src");
+const files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".js")).map((f) => path.join(srcDir, f))
+  .concat(fs.readdirSync(path.join(srcDir, "screens")).filter((f) => f.endsWith(".js")).map((f) => path.join(srcDir, "screens", f)));
+const calls = files.flatMap((file) => {
+  const text = fs.readFileSync(file, "utf8"), out = [], re = /btn\("([^"]*)", "([a-z ]*)"/g;
+  let m; while ((m = re.exec(text))) out.push({ file: path.relative(srcDir, file), label: m[1], cls: m[2].trim() });
+  return out;
+});
+const where = (list) => list.map((c) => c.file + ": " + c.label + " [" + c.cls + "]").join("\n");
+
+test("U-UI-BTN-01 nút Hủy / Đóng của hộp thoại dùng kiểu mặc định", () => {
+  const bad = calls.filter((c) => (c.label === "Hủy" || c.label === "Đóng") && (c.cls === "pri" || c.cls === "ghost"));
+  assert.deepStrictEqual(bad, [], where(bad));
+});
+
+test("U-UI-BTN-02 nút xuất ghi rõ 'Xuất Excel' / 'Xuất PDF'", () => {
+  const bad = calls.filter((c) => /^⬇ (Excel|PDF)$/.test(c.label));
+  assert.deepStrictEqual(bad, [], where(bad));
+});
+
+test("U-UI-BTN-03 nút xóa dòng / hủy phiếu nháp có màu cảnh báo", () => {
+  const bad = calls.filter((c) => /^(Xóa|Xóa dòng|Hủy phiếu nháp)$/.test(c.label) && !c.cls.split(" ").includes("red"));
+  assert.deepStrictEqual(bad, [], where(bad));
+});
+
+test("U-UI-BTN-04 nút thêm có dấu ＋ ở đầu để hiện icon", () => {
+  const bad = calls.filter((c) => /^Thêm (dòng|vật tư|phiên bản)/.test(c.label));
+  assert.deepStrictEqual(bad, [], where(bad));
+});

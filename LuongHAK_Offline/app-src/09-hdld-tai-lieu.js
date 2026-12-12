@@ -26,7 +26,7 @@
     if (!can("hr.view")) { alert("Bạn không có quyền xem tài liệu nhân sự."); return; }
     var body = h("div"), meta = h("div", { class: "hint", text: "Đang mở " + row["Tên tài liệu"] + "…" }), cv = h("canvas", { style: "max-width:100%;border:1px solid var(--bd,#ccc)" }), nav = h("div", { class: "bar" });
     body.appendChild(meta); body.appendChild(nav); body.appendChild(cv);
-    modal("Xem trước — " + row["Tên tài liệu"], body, function (close) { return [btn("Đóng", "pri", close)]; });
+    modal("Xem trước — " + row["Tên tài liệu"], body, function (close) { return [btn("Đóng", "", close)]; });
     Promise.all([window.hakDocs.read(row["DocumentID"]), window.hakDocs.verify([row["DocumentID"]])]).then(function (rs) {
       var r = rs[0], v = rs[1] && rs[1].items && rs[1].items[0];
       if (!r || !r.ok) { meta.textContent = "⚠ Không mở được: " + ((r && r.error) || "mất file"); return; }
@@ -335,7 +335,7 @@
     body.appendChild(h("div", { class: "fh", text: "Thay đổi hồ sơ" })); body.appendChild(chipBar); body.appendChild(list); draw();
     body.appendChild(h("div", { class: "hint", style: "margin-top:10px", text: "Nhật ký chỉ thêm, không sửa / xóa được — kể cả Admin." }));
     modal("Lịch sử — " + (nv["Họ và tên"] || ma), body, function (close) {
-      return [btn("📋 Bảng toàn bộ hồ sơ theo thời gian", "", function () { close(); st.tab = "baocao"; st.bc = "lichsu"; st.bcNV = ma; render(); }), btn("Đóng", "pri", close)];
+      return [btn("📋 Bảng toàn bộ hồ sơ theo thời gian", "", function () { close(); st.tab = "baocao"; st.bc = "lichsu"; st.bcNV = ma; render(); }), btn("Đóng", "", close)];
     }, { drawer: true });
   }
   /** Master–Detail dạng cửa sổ: HĐLĐ (cha) → lương & phụ lục, quyền lợi, nghỉ phép, tài liệu… (con). */
@@ -358,7 +358,7 @@
     };
     body.appendChild(h("div", { class: "hint", html: "Cha: hợp đồng <b>" + esc(soHD) + "</b> · " + esc(cur["Hình thức HĐLĐ"] || "") + " · vào làm " + esc(cur["Ngày vào làm"] || "") + ". Các mục con bên dưới tự gắn Mã NV và Số HĐLĐ của hợp đồng này." }));
     body.appendChild(tabs); body.appendChild(content); draw();
-    modal("Chi tiết hợp đồng " + soHD + " — " + ma, body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true, stable: true, onClose: function () { st.hdModal = null; render(); } });
+    modal("Chi tiết hợp đồng " + soHD + " — " + ma, body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true, stable: true, onClose: function () { st.hdModal = null; render(); } });
   }
   function hdReopen() { if (!st.hdModal) return; if (st.hdModal.npt) nptModal(st.hdModal.ma); else hdChiTietModal(st.hdModal.ma, st.hdModal.so); }
   /** Master–Detail dạng cửa sổ: Nhân viên (cha) → Người phụ thuộc (con). Mã NV tự gán theo nhân viên cha. */
@@ -369,7 +369,7 @@
     var body = h("div", { "data-npt-detail": ma });
     body.appendChild(h("div", { class: "hint", html: "Cha: nhân viên <b>" + esc(ma) + "</b> — " + esc(nv["Họ và tên"] || "") + ". Mã NV của người phụ thuộc tự gán theo nhân viên này." }));
     body.appendChild(subTable("nhanthan", { "Mã NV": ma }));
-    modal("Người phụ thuộc — " + ma, body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true, onClose: function () { st.hdModal = null; render(); } });
+    modal("Người phụ thuộc — " + ma, body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true, onClose: function () { st.hdModal = null; render(); } });
   }
 
   // @screen tabNhanVien

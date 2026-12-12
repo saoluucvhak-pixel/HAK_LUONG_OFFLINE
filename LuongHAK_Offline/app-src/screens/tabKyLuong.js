@@ -52,9 +52,9 @@
         x.appendChild(h("td", { style: "text-align:right;white-space:nowrap" }, [
           btn("Xem", "", function (e) { e.stopPropagation(); go(); }),
           btn("Đối chiếu đã chi", "", function (e) { e.stopPropagation(); viewPaidReconciliation(k); }),
-          btn("⬇ Excel", "", function (e) { e.stopPropagation(); exportAll(k.kq, k.ky); }),
+          btn("⬇ Xuất Excel", "", function (e) { e.stopPropagation(); exportAll(k.kq, k.ky); }),
           btn("PDF trọn kỳ", "", function (e) { e.stopPropagation(); exportPayrollBundlePdf(k.kq, k.ky); }),
-          btn("⬇ PDF", "", function (e) {
+          btn("⬇ Xuất PDF", "", function (e) {
             e.stopPropagation(); var m = k.ky.split("-");
             exportSheetsPdf({ title: "Bảng lương kỳ đã chốt", ky: "Kỳ " + (+m[1]) + "/" + m[0] + " · v" + (k.version || 1), trangThai: "Đã chốt " + fmtTime(k.ngayChot) + (CLS.verify(k) === "ok" ? " · nguyên vẹn" : ""), loc: [], sheets: [{ name: "BangLuong_" + k.ky, rows: addTotal(k.kq.bangluong.map(function (r) { var o = {}; COLS_COMPACT.forEach(function (c) { o[c] = r[c] == null ? "" : r[c]; }); return o; })) }] }, "BangLuongDaChot_" + k.ky + "_v" + (k.version || 1) + ".pdf");
           }, "PDF bảng lương đúng như lúc chốt"),
@@ -78,7 +78,7 @@
           var rows = CLS.diff(k.kq, c2.kq);
           var body = h("div"); body.appendChild(h("div", { class: rows.length ? "warn" : "ok", text: rows.length ? rows.length + " nhân viên thay đổi thực lĩnh" : "Không có chênh lệch thực lĩnh" }));
           if (rows.length) body.appendChild(simpleTable(addTotal(rows)));
-          modal("Trước / sau điều chỉnh — " + kyLabel(k.ky), body, function (close) { return [btn("⬇ Excel", "", function () { if (rows.length) saveXlsx("DieuChinh_" + k.ky + ".xlsx", [{ name: "TruocSau", cols: Object.keys(rows[0]), rows: rows }]); }), btn("Đóng", "", close)]; });
+          modal("Trước / sau điều chỉnh — " + kyLabel(k.ky), body, function (close) { return [btn("⬇ Xuất Excel", "", function () { if (rows.length) saveXlsx("DieuChinh_" + k.ky + ".xlsx", [{ name: "TruocSau", cols: Object.keys(rows[0]), rows: rows }]); }), btn("Đóng", "", close)]; });
         }));
       });
       c.appendChild(cur);

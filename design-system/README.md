@@ -26,3 +26,10 @@ Reusable assets in `design-system/` can be ported to other apps after integratio
 - Light and dark text/controls maintain usable contrast.
 - Switching themes never mutates payroll data.
 - Formula and payroll results remain unchanged until separate reviewed business logic release.
+
+## Button conventions (luong offline, from v2.1.49)
+Same action, same label and same style on every screen. `tests/unit/ui-button-conventions.test.js` fails if `app-src/` breaks these:
+- Dialog dismiss buttons `Hủy` and `Đóng` use the default style (`""`), never `pri` or `ghost`. A row button `Hủy` that cancels a document is destructive and stays `red ghost`. The primary style is kept for the action that writes or confirms.
+- Export buttons read `⬇ Xuất Excel` and `⬇ Xuất PDF` (a longer label may follow, e.g. `⬇ Xuất Excel nhật ký`); not `⬇ Excel` / `⬇ PDF`.
+- Buttons that delete, cancel a draft or remove a row (`Xóa`, `Xóa dòng`, `Hủy phiếu nháp`, …) use `red ghost` inside tables and `red` for a confirm step.
+- Add buttons start with `＋` (`＋ Thêm dòng`, `＋ Thêm vật tư`), so they get the plus icon.

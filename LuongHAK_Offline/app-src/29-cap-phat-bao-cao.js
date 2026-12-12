@@ -99,7 +99,7 @@
       bar.appendChild(h("label", { class: "chk" }, [cb, " Tách theo kích cỡ (bảo hộ)"]));
     }
     bar.appendChild(h("span", { class: "sp" }));
-    if (can("export")) { bar.appendChild(btn("⬇ Excel", "", function () { cpExportXlsx(cpReport()); })); bar.appendChild(btn("⬇ PDF", "", function () { cpExportPdf(cpReport()); })); }
+    if (can("export")) { bar.appendChild(btn("⬇ Xuất Excel", "", function () { cpExportXlsx(cpReport()); })); bar.appendChild(btn("⬇ Xuất PDF", "", function () { cpExportPdf(cpReport()); })); }
     box.appendChild(bar);
     var sf = sfUi.mount(cpConfig(draw, function () { return kept; })); box.appendChild(sf.el); box.appendChild(tw);
     function draw() {

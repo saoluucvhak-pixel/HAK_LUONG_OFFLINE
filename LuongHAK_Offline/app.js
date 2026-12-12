@@ -1561,10 +1561,10 @@
     var inRows = scanRows, pcRows = scanRows;
     if (inMode) {
       var inPdfRows = function () { return inRows().map(function (r) { var o = {}; def.cols.forEach(function (c) { o[c] = r[c] == null ? "" : r[c]; }); o["Họ và tên"] = tenNV(r["Mã NV"]); return o; }); };
-      bar.appendChild(btn("⬇ PDF", "", function () { exportSheetsPdf({ title: def.ten.toLocaleUpperCase("vi-VN") + " (đã lọc)", ky: inputScopeText(key), sheets: [{ name: def.ten, rows: inPdfRows() }] }, slug(def.ten) + "_loc.pdf"); }, "Xuất đúng các dòng đang lọc"));
+      bar.appendChild(btn("⬇ Xuất PDF", "", function () { exportSheetsPdf({ title: def.ten.toLocaleUpperCase("vi-VN") + " (đã lọc)", ky: inputScopeText(key), sheets: [{ name: def.ten, rows: inPdfRows() }] }, slug(def.ten) + "_loc.pdf"); }, "Xuất đúng các dòng đang lọc"));
       bar.appendChild(btn("🖨 In", "", function () { if (!need("export", "in")) return; window.print(); }));
     }
-    if (pcMode) bar.appendChild(btn("⬇ PDF", "", function () { var rows = pcRows(); exportSheetsPdf({ title: def.ten + " (đã lọc)", ky: pcScopeText(key), sheets: [{ name: def.ten, rows: rows.map(function (r) { var o = {}; def.cols.forEach(function (c) { o[c] = r[c] == null ? "" : r[c]; }); return o; }) }] }, slug(def.ten) + "_loc.pdf"); }, "Xuất đúng các dòng đang lọc"));
+    if (pcMode) bar.appendChild(btn("⬇ Xuất PDF", "", function () { var rows = pcRows(); exportSheetsPdf({ title: def.ten + " (đã lọc)", ky: pcScopeText(key), sheets: [{ name: def.ten, rows: rows.map(function (r) { var o = {}; def.cols.forEach(function (c) { o[c] = r[c] == null ? "" : r[c]; }); return o; }) }] }, slug(def.ten) + "_loc.pdf"); }, "Xuất đúng các dòng đang lọc"));
     bar.appendChild(permBtn("⬇ Xuất Excel", "", function () { var rows = scanRows(), loc = sfm && !SFC.isEmpty(sfm.cfg.state.get()); saveXlsx(slug(def.ten) + (inMode ? (inputF(key).tu || inputF(key).den ? "_loc" : "_" + kyStr()) : theoKy && !(pcMode && plfScoped(key)) ? "_" + kyStr() : (pcMode ? "_loc" : "")) + (loc && !pcMode && !inMode ? "_loc" : "") + ".xlsx", [{ name: def.ten, cols: def.cols, rows: rows }], key === "sanluong" || key === "bandam" ? undefined : "pro"); }, "export", "", "Tài khoản không có quyền xuất Excel"));
     card.appendChild(bar);
     if (key === "sanluong") (db.sl_chuyenky || []).filter(function (r) { return r.source === kyStr() || r.target === kyStr(); }).forEach(function (r) { card.appendChild(h("div", { class: "warn", text: "Sản lượng phát sinh " + r.source + " → tính vào lương " + r.target + ". Người/công theo kỳ phát sinh; đơn giá/bù theo kỳ chi trả. Không tính hai lần." })); });
@@ -1692,7 +1692,7 @@
     function catActions(ri, r, editing) {
       var td = h("td", { class: "catact", style: "white-space:nowrap;text-align:center" }), e = cedit(key);
       if (editing) {
-        td.appendChild(btn("Lưu", "pri", catSave, "Kiểm tra hợp lệ rồi ghi")); td.appendChild(btn("Hủy", "ghost", catCancel, "Bỏ thay đổi, giữ dữ liệu gốc"));
+        td.appendChild(btn("Lưu", "pri", catSave, "Kiểm tra hợp lệ rồi ghi")); td.appendChild(btn("Hủy", "", catCancel, "Bỏ thay đổi, giữ dữ liệu gốc"));
         td.appendChild(h("div", { class: "hint", "data-cat-state": e.state, style: "margin:2px 0" , text: e.dirty ? "● Có thay đổi chưa lưu" : "Đang sửa" }));
         if (e.err) td.appendChild(h("div", { class: "warn", style: "margin:2px 0;white-space:normal", text: e.err }));
         return td;
@@ -1703,7 +1703,7 @@
         var b = h("div", { "data-cat-detail": key }), t = h("table");
         def.cols.filter(function (c) { return (def.hide || []).indexOf(c) < 0; }).forEach(function (c) { t.appendChild(h("tr", {}, [h("th", { text: c, style: "text-align:left;width:38%" }), h("td", { class: "t", text: r[c] == null ? "" : String(r[c]) })])); });
         b.appendChild(h("div", { class: "tw" }, [t]));
-        modal("Chi tiết — " + def.ten, b, function (close) { return [btn("Đóng", "pri", close)]; });
+        modal("Chi tiết — " + def.ten, b, function (close) { return [btn("Đóng", "", close)]; });
       }, "Xem toàn bộ trường của dòng (chỉ xem)"));
       td.appendChild(btn("Sửa", "ghost", function () { if (busy && !confirm("Đang sửa một dòng khác" + (cedit(key).dirty ? " (có thay đổi chưa lưu)" : "") + " — bỏ để sửa dòng này?")) return; if (!need(editPerm)) return; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "edit", ri: ri, draft: Object.assign({}, r), dirty: false, state: "EDITING" }; draw(); }, "Sửa dòng này (chưa ghi cho tới khi bấm Lưu)"));
       td.appendChild(btn("Sao chép", "ghost", function () { if (!need(editPerm)) return; var c2 = Object.assign({}, r); delete c2._id; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: c2, dirty: true, state: "EDITING" }; draw(); }, "Tạo dòng mới từ dòng này (nháp)"));
@@ -2115,7 +2115,7 @@
     if (!can("hr.view")) { alert("Bạn không có quyền xem tài liệu nhân sự."); return; }
     var body = h("div"), meta = h("div", { class: "hint", text: "Đang mở " + row["Tên tài liệu"] + "…" }), cv = h("canvas", { style: "max-width:100%;border:1px solid var(--bd,#ccc)" }), nav = h("div", { class: "bar" });
     body.appendChild(meta); body.appendChild(nav); body.appendChild(cv);
-    modal("Xem trước — " + row["Tên tài liệu"], body, function (close) { return [btn("Đóng", "pri", close)]; });
+    modal("Xem trước — " + row["Tên tài liệu"], body, function (close) { return [btn("Đóng", "", close)]; });
     Promise.all([window.hakDocs.read(row["DocumentID"]), window.hakDocs.verify([row["DocumentID"]])]).then(function (rs) {
       var r = rs[0], v = rs[1] && rs[1].items && rs[1].items[0];
       if (!r || !r.ok) { meta.textContent = "⚠ Không mở được: " + ((r && r.error) || "mất file"); return; }
@@ -2424,7 +2424,7 @@
     body.appendChild(h("div", { class: "fh", text: "Thay đổi hồ sơ" })); body.appendChild(chipBar); body.appendChild(list); draw();
     body.appendChild(h("div", { class: "hint", style: "margin-top:10px", text: "Nhật ký chỉ thêm, không sửa / xóa được — kể cả Admin." }));
     modal("Lịch sử — " + (nv["Họ và tên"] || ma), body, function (close) {
-      return [btn("📋 Bảng toàn bộ hồ sơ theo thời gian", "", function () { close(); st.tab = "baocao"; st.bc = "lichsu"; st.bcNV = ma; render(); }), btn("Đóng", "pri", close)];
+      return [btn("📋 Bảng toàn bộ hồ sơ theo thời gian", "", function () { close(); st.tab = "baocao"; st.bc = "lichsu"; st.bcNV = ma; render(); }), btn("Đóng", "", close)];
     }, { drawer: true });
   }
   /** Master–Detail dạng cửa sổ: HĐLĐ (cha) → lương & phụ lục, quyền lợi, nghỉ phép, tài liệu… (con). */
@@ -2447,7 +2447,7 @@
     };
     body.appendChild(h("div", { class: "hint", html: "Cha: hợp đồng <b>" + esc(soHD) + "</b> · " + esc(cur["Hình thức HĐLĐ"] || "") + " · vào làm " + esc(cur["Ngày vào làm"] || "") + ". Các mục con bên dưới tự gắn Mã NV và Số HĐLĐ của hợp đồng này." }));
     body.appendChild(tabs); body.appendChild(content); draw();
-    modal("Chi tiết hợp đồng " + soHD + " — " + ma, body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true, stable: true, onClose: function () { st.hdModal = null; render(); } });
+    modal("Chi tiết hợp đồng " + soHD + " — " + ma, body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true, stable: true, onClose: function () { st.hdModal = null; render(); } });
   }
   function hdReopen() { if (!st.hdModal) return; if (st.hdModal.npt) nptModal(st.hdModal.ma); else hdChiTietModal(st.hdModal.ma, st.hdModal.so); }
   /** Master–Detail dạng cửa sổ: Nhân viên (cha) → Người phụ thuộc (con). Mã NV tự gán theo nhân viên cha. */
@@ -2458,7 +2458,7 @@
     var body = h("div", { "data-npt-detail": ma });
     body.appendChild(h("div", { class: "hint", html: "Cha: nhân viên <b>" + esc(ma) + "</b> — " + esc(nv["Họ và tên"] || "") + ". Mã NV của người phụ thuộc tự gán theo nhân viên này." }));
     body.appendChild(subTable("nhanthan", { "Mã NV": ma }));
-    modal("Người phụ thuộc — " + ma, body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true, onClose: function () { st.hdModal = null; render(); } });
+    modal("Người phụ thuộc — " + ma, body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true, onClose: function () { st.hdModal = null; render(); } });
   }
 
   function tabNhanVien() {
@@ -2565,7 +2565,7 @@
     bar.appendChild(btn("⬆ Nhập Excel", "", importAllFile, "Nhập file Excel nhiều sheet (Nhân viên, Thông tin cá nhân, Hợp đồng…)"));
     bar.appendChild(btn("⬇ Sổ lao động", "", function () { var rows = HRM.reports(db, { hidePay: !canSeePay() }).soLaoDong(st.nam); saveXlsx("SoQuanLyLaoDong.xlsx", [{ name: "Sổ quản lý lao động", cols: rows[0] ? Object.keys(rows[0]) : [], rows: rows }], "pro"); }));
     bar.appendChild(btn("⬇ Excel danh sách đang lọc", "", function () { var rows = nsRows().map(nsExportRow); saveXlsx("DanhSachNhanSu_loc.xlsx", [{ name: "Nhân sự", cols: rows[0] ? Object.keys(rows[0]) : [], rows: rows }], "pro"); }, "Xuất đúng các dòng đang hiển thị"));
-    bar.appendChild(btn("⬇ PDF", "", function () { exportSheetsPdf({ title: "DANH SÁCH NHÂN SỰ (đã lọc)", ky: SFC.scopeText(sf.cfg, sf.cfg.state.get(), "tất cả"), sheets: [{ name: "Nhân sự", rows: nsRows().map(nsExportRow) }] }, "DanhSachNhanSu_loc.pdf"); }, "Xuất đúng các dòng đang hiển thị"));
+    bar.appendChild(btn("⬇ Xuất PDF", "", function () { exportSheetsPdf({ title: "DANH SÁCH NHÂN SỰ (đã lọc)", ky: SFC.scopeText(sf.cfg, sf.cfg.state.get(), "tất cả"), sheets: [{ name: "Nhân sự", rows: nsRows().map(nsExportRow) }] }, "DanhSachNhanSu_loc.pdf"); }, "Xuất đúng các dòng đang hiển thị"));
     bar.appendChild(btn("🖨 In", "", function () { if (!need("export", "in")) return; window.print(); }));
     card.appendChild(bar);
     var nsf = function () { return (st.nsf = st.nsf || { pb: [], cv: [], hd: [], hh: "" }); };
@@ -2897,7 +2897,7 @@
             ob.appendChild(h("div", { class: "fld", style: "margin-top:8px" }, [h("label", { for: "o04-install-confirmation", text: "Nhập lại mật khẩu mới" }), confirmInp]));
             ob.appendChild(errEl);
             modal("Phục hồi Install Admin (O04)", ob, function (closeO04) {
-              return [btn("Hủy", "ghost", closeO04), btn("Đặt lại mật khẩu", "pri", function () {
+              return [btn("Hủy", "", closeO04), btn("Đặt lại mật khẩu", "pri", function () {
                 errEl.style.display = "none";
                 if (pwInp.value !== confirmInp.value) {
                   errEl.textContent = "⚠ Hai lần nhập mật khẩu không khớp";
@@ -2931,7 +2931,7 @@
           onOk();
         }, function (e) { msg.textContent = "⚠ " + (e && e.message || e); msg.style.display = ""; busy = false; okBtn.disabled = false; });
       });
-      return [btn("Hủy", "ghost", close), okBtn];
+      return [btn("Hủy", "", close), okBtn];
     });
     setTimeout(function () { uInp.focus(); }, 0);
   }
@@ -2956,7 +2956,7 @@
     var body = h("div", {}, [h("p", { text: "Bạn có dữ liệu chưa lưu. Chọn cách xử lý trước khi chuyển công ty:" })]);
     modal("Dữ liệu chưa lưu", body, function (close) {
       return [
-        btn("Hủy", "ghost", close),
+        btn("Hủy", "", close),
         btn("Bỏ thay đổi & Chuyển", "", function () { dirty = false; close(); go(); }),
         btn("Lưu & Chuyển", "pri", function () {
           if (!saveNow()) { alert("Không lưu được dữ liệu: " + lastSaveError); return; }
@@ -3056,7 +3056,7 @@
               busy = false; okBtn.disabled = false;
             });
           });
-          return [btn("Hủy", "ghost", close), okBtn];
+          return [btn("Hủy", "", close), okBtn];
         });
         setTimeout(function () { respInp.focus(); }, 0);
       });
@@ -3094,7 +3094,7 @@
             if (onDone) onDone(); else render();
           });
         });
-        return [btn("Hủy", "ghost", close), okBtn];
+        return [btn("Hủy", "", close), okBtn];
       });
     });
   }
@@ -3119,7 +3119,7 @@
         body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "File .haksetup *" }), filePick]));
         body.appendChild(msg);
         modal("Mở dữ liệu có sẵn", body, function (close) {
-          return [btn("Hủy", "ghost", close), btn("Gắn vào danh sách", "pri", function () {
+          return [btn("Hủy", "", close), btn("Gắn vào danh sách", "pri", function () {
             msg.style.display = "none";
             if (!dirState.dir || !respInp.value.trim() || !fileState.data) { msg.textContent = "⚠ Chọn thư mục, nhập HAKA4 và chọn file .haksetup"; msg.style.display = ""; return; }
             window.hakCompany.attachExisting(dirState.dir, respInp.value, fileState.data).then(function (r) {
@@ -3143,7 +3143,7 @@
       body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Lý do" }), reasonInp]));
       body.appendChild(msg);
       modal("Gỡ công ty khỏi danh sách", body, function (close) {
-        return [btn("Hủy", "ghost", close), btn("Xác nhận gỡ", "red", function () {
+        return [btn("Hủy", "", close), btn("Xác nhận gỡ", "red", function () {
           msg.style.display = "none";
           window.hakCompany.tombstone(co.id, reasonInp.value, mstInp.value).then(function (r) {
             if (!r || !r.ok) { msg.textContent = "⚠ " + ((r && r.error) || "Không gỡ được công ty"); msg.style.display = ""; return; }
@@ -3673,8 +3673,8 @@
     var tools = h("div", { class: "bar noprint" });
     tools.appendChild(h("span", { class: "hint", style: "margin:0", text: rows.length + " phiếu" }));
     tools.appendChild(h("span", { class: "sp" }));
-    tools.appendChild(btn("⬇ Excel", "", function () { saveXlsx("NghiepVuNhanSu.xlsx", [{ name: "Nghiep vu nhan su", cols: cols, rows: out }]); }));
-    tools.appendChild(btn("⬇ PDF", "", function () { exportSheetsPdf({ title: "BÁO CÁO NGHIỆP VỤ NHÂN SỰ", ky: (F.tu || F.den) ? "Từ " + (F.tu ? fmtDate(F.tu) : "…") + " đến " + (F.den ? fmtDate(F.den) : "…") : "Tất cả thời gian", sheets: [{ name: "Nghiệp vụ nhân sự", rows: out }] }, "NghiepVuNhanSu.pdf"); }));
+    tools.appendChild(btn("⬇ Xuất Excel", "", function () { saveXlsx("NghiepVuNhanSu.xlsx", [{ name: "Nghiep vu nhan su", cols: cols, rows: out }]); }));
+    tools.appendChild(btn("⬇ Xuất PDF", "", function () { exportSheetsPdf({ title: "BÁO CÁO NGHIỆP VỤ NHÂN SỰ", ky: (F.tu || F.den) ? "Từ " + (F.tu ? fmtDate(F.tu) : "…") + " đến " + (F.den ? fmtDate(F.den) : "…") : "Tất cả thời gian", sheets: [{ name: "Nghiệp vụ nhân sự", rows: out }] }, "NghiepVuNhanSu.pdf"); }));
     tools.appendChild(btn("🖨 In", "", function () { if (!need("export", "in")) return; window.print(); }));
     card.appendChild(tools);
     var t = h("table", { class: "nvns" }), hr = h("tr");
@@ -3789,7 +3789,7 @@
     var body = h("div", { "data-tax-child": ma });
     body.appendChild(h("div", { class: "hint", text: "Cha: mã " + ma + " · " + (cha["Nội dung"] || "") + " · hiệu lực từ " + (tu || "—") + " · " + (cha["Trạng thái"] || "Hiệu lực") + ". Các bậc bên dưới tự gắn mã thuế và ngày hiệu lực của bảng cha, không cần nhập lại." }));
     body.appendChild(grid("dm_bacthue", childDef));
-    modal("Biểu thuế TNCN — mã " + ma, body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true, onClose: function () { render(); } });
+    modal("Biểu thuế TNCN — mã " + ma, body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true, onClose: function () { render(); } });
   }
   function thuePanel() {
     var w = h("div"), codes = [];
@@ -4810,9 +4810,9 @@
         x.appendChild(h("td", { style: "text-align:right;white-space:nowrap" }, [
           btn("Xem", "", function (e) { e.stopPropagation(); go(); }),
           btn("Đối chiếu đã chi", "", function (e) { e.stopPropagation(); viewPaidReconciliation(k); }),
-          btn("⬇ Excel", "", function (e) { e.stopPropagation(); exportAll(k.kq, k.ky); }),
+          btn("⬇ Xuất Excel", "", function (e) { e.stopPropagation(); exportAll(k.kq, k.ky); }),
           btn("PDF trọn kỳ", "", function (e) { e.stopPropagation(); exportPayrollBundlePdf(k.kq, k.ky); }),
-          btn("⬇ PDF", "", function (e) {
+          btn("⬇ Xuất PDF", "", function (e) {
             e.stopPropagation(); var m = k.ky.split("-");
             exportSheetsPdf({ title: "Bảng lương kỳ đã chốt", ky: "Kỳ " + (+m[1]) + "/" + m[0] + " · v" + (k.version || 1), trangThai: "Đã chốt " + fmtTime(k.ngayChot) + (CLS.verify(k) === "ok" ? " · nguyên vẹn" : ""), loc: [], sheets: [{ name: "BangLuong_" + k.ky, rows: addTotal(k.kq.bangluong.map(function (r) { var o = {}; COLS_COMPACT.forEach(function (c) { o[c] = r[c] == null ? "" : r[c]; }); return o; })) }] }, "BangLuongDaChot_" + k.ky + "_v" + (k.version || 1) + ".pdf");
           }, "PDF bảng lương đúng như lúc chốt"),
@@ -4836,7 +4836,7 @@
           var rows = CLS.diff(k.kq, c2.kq);
           var body = h("div"); body.appendChild(h("div", { class: rows.length ? "warn" : "ok", text: rows.length ? rows.length + " nhân viên thay đổi thực lĩnh" : "Không có chênh lệch thực lĩnh" }));
           if (rows.length) body.appendChild(simpleTable(addTotal(rows)));
-          modal("Trước / sau điều chỉnh — " + kyLabel(k.ky), body, function (close) { return [btn("⬇ Excel", "", function () { if (rows.length) saveXlsx("DieuChinh_" + k.ky + ".xlsx", [{ name: "TruocSau", cols: Object.keys(rows[0]), rows: rows }]); }), btn("Đóng", "", close)]; });
+          modal("Trước / sau điều chỉnh — " + kyLabel(k.ky), body, function (close) { return [btn("⬇ Xuất Excel", "", function () { if (rows.length) saveXlsx("DieuChinh_" + k.ky + ".xlsx", [{ name: "TruocSau", cols: Object.keys(rows[0]), rows: rows }]); }), btn("Đóng", "", close)]; });
         }));
       });
       c.appendChild(cur);
@@ -5802,7 +5802,7 @@
     if (!ls.length) body.appendChild(h("div", { class: "hint", text: "Chưa có chứng từ thanh toán nào cho nhân viên này trong kỳ." }));
     else { var t = h("table"), hh = h("tr"); ["Số chứng từ", "Hình thức", "Số tiền", "Trạng thái", "Ngày lập", "Ngày thanh toán", "Lý do hủy"].forEach(function (x) { hh.appendChild(h("th", { text: x })); }); t.appendChild(h("thead", {}, [hh]));
       var tb = h("tbody"); ls.forEach(function (l) { tb.appendChild(h("tr", {}, ["Số chứng từ", "Hình thức", "Số tiền", "Trạng thái", "Ngày lập", "Ngày thanh toán", "Lý do hủy"].map(function (k, i) { return h("td", { class: i === 2 ? "r" : "t", text: i === 2 ? fmt(l[k]) : (l[k] || "") }); }))); }); t.appendChild(tb); body.appendChild(h("div", { class: "tw" }, [t])); }
-    modal("CHI TIẾT THANH TOÁN LƯƠNG — " + String(r["Họ và tên"]).toLocaleUpperCase("vi-VN"), body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true });
+    modal("CHI TIẾT THANH TOÁN LƯƠNG — " + String(r["Họ và tên"]).toLocaleUpperCase("vi-VN"), body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true });
   }
   function tabPayReport(type) {
     var w = h("div"), card = h("div", { class: "card" }), src = kqKy(st.nam, st.thang);
@@ -6405,7 +6405,7 @@
     body.appendChild(h("div", { class: "hint", text: "Giá trị đã nhập: " + link.value + " · ngày " + link.day + " · bản ghi " + link.recordId }));
     body.appendChild(cv);
     if (hist.length > 1) body.appendChild(h("div", { class: "hint", text: "Lịch sử nguồn của ô này: " + hist.map(function (l) { return l.docId + " tr." + l.page + " (" + fmtTime(l.at) + (l.current === false ? ", đã thay" : ", hiện hành") + ")"; }).join(" → ") }));
-    modal("Chứng từ gốc của ô", body, function (close) { return [btn("Đóng", "pri", close)]; });
+    modal("Chứng từ gốc của ô", body, function (close) { return [btn("Đóng", "", close)]; });
     meta.textContent = "Đang mở " + link.docId + " trang " + link.page + "…";
     window.hakDocs.read(link.docId).then(function (r) {
       if (!r || !r.ok) { meta.textContent = "⚠ Không mở được chứng từ " + link.docId + ": " + ((r && r.error) || "mất file"); return; }
@@ -7286,7 +7286,7 @@
             modal("Xác nhận chuyển " + kk[1], body, function (close) {
               var apply = btn("Chuyển và lưu", "pri", function () { applying = true; close(); move(); });
               apply.setAttribute("data-confirm-storage-move", k);
-              return [btn("Hủy", "ghost", close), apply];
+              return [btn("Hủy", "", close), apply];
             }, { onClose: function () { if (!applying) finish({ cancelled: true }); } });
           }).catch(failed);
         }, "Chọn thư mục mới và chuyển dữ liệu sang (chép + kiểm SHA-256, không xóa dữ liệu cũ)") : null,
@@ -7430,7 +7430,7 @@
     body.appendChild(h("div", { class: "hint", text: "Gói: " + (r.label || "") + " · kỳ " + ky + " · tạo lúc " + ((r.manifest && r.manifest.tao) || "?") + " · bản app " + ((r.manifest && r.manifest.phienBanApp) || "?") + (r.encrypted ? " · có mật khẩu" : "") }));
     if (!plan.ok) {
       body.appendChild(h("div", { class: "warn", "data-ky-blocked": "1", text: "⛔ " + (plan.blocked || plan.errors.join(" ")) }));
-      modal("Khôi phục kỳ " + ky + " — không thực hiện được", body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true });
+      modal("Khôi phục kỳ " + ky + " — không thực hiện được", body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true });
       return;
     }
     var rows = Object.keys(plan.period).map(function (t) { var x = plan.period[t]; return { "Bảng (phát sinh của kỳ)": (ALL[t] && ALL[t].ten) || t, "Ở máy (sẽ thay)": x.before, "Trong gói": x.after }; });
@@ -8665,7 +8665,7 @@
           var ent = preview && preview.entries.filter(function (e) { return e.employee === l.employee && e.item === l.item; })[0];
           [ent ? ent.allowance : "", ent ? ent.allowance - ent.before : "", ent ? ent.before : "", ent ? ent.after : ""].forEach(function (v) { text(v, "r"); });
         }
-        if (editable) { var note = h("input", { class: "i", value: l.note || "", "aria-label": "Ghi chú" }); note.addEventListener("change", function () { l.note = note.value; }); td(note); td(btn("Xóa", "ghost", function () { d.lines.splice(idx, 1); redrawLines(); })); }
+        if (editable) { var note = h("input", { class: "i", value: l.note || "", "aria-label": "Ghi chú" }); note.addEventListener("change", function () { l.note = note.value; }); td(note); td(btn("Xóa", "red ghost", function () { d.lines.splice(idx, 1); redrawLines(); })); }
         else text(l.note);
         tb.appendChild(row);
       });
@@ -8712,7 +8712,7 @@
     if (doc && doc.status === "draft") {
       if (canConfirm) bar.appendChild(btn("Xác nhận cấp phát", "pri", function () { cpTransition(doc, { status: "issued", reviewer: me, confirmedAt: new Date().toISOString() }, "Xác nhận cấp phát"); }));
       else bar.appendChild(h("span", { class: "hint", "data-cp-confirm-hint": "1", style: "margin:0", text: mode === "roles" ? "Cần người có quyền xác nhận khác người lập." : "Cần quyền Quản trị để xác nhận." }));
-      if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "ghost", function () {
+      if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
         askText("Hủy phiếu nháp " + doc.id, "Ghi rõ lý do hủy.", { label: "Lý do", required: true }, function (reason) { cpTransition(doc, { status: "recalled", recalledBy: me, reason: reason }, "Hủy phiếu nháp"); });
       }));
     }
@@ -8941,7 +8941,7 @@
       bar.appendChild(h("label", { class: "chk" }, [cb, " Tách theo kích cỡ (bảo hộ)"]));
     }
     bar.appendChild(h("span", { class: "sp" }));
-    if (can("export")) { bar.appendChild(btn("⬇ Excel", "", function () { cpExportXlsx(cpReport()); })); bar.appendChild(btn("⬇ PDF", "", function () { cpExportPdf(cpReport()); })); }
+    if (can("export")) { bar.appendChild(btn("⬇ Xuất Excel", "", function () { cpExportXlsx(cpReport()); })); bar.appendChild(btn("⬇ Xuất PDF", "", function () { cpExportPdf(cpReport()); })); }
     box.appendChild(bar);
     var sf = sfUi.mount(cpConfig(draw, function () { return kept; })); box.appendChild(sf.el); box.appendChild(tw);
     function draw() {
@@ -9000,11 +9000,11 @@
     function add(values) {
       var inputs = headers.map(function (column, index) { return benefitField(column[0], column[1], Array.isArray(values) ? values[index] : "").input; });
       var record = { inputs: inputs, active: true }, tr = h("tr", {}, inputs.map(function (input) { return h("td", {}, [input]); }));
-      tr.appendChild(h("td", {}, [btn("Xóa dòng", "ghost", function () { record.active = false; tr.remove(); })]));
+      tr.appendChild(h("td", {}, [btn("Xóa dòng", "red ghost", function () { record.active = false; tr.remove(); })]));
       controls.push(record); rows.appendChild(tr);
     }
     add();
-    return { panel: h("div", { class: "tw" }, [tbl, btn("Thêm dòng", "", function () { add(); })]), add: add, rows: function () {
+    return { panel: h("div", { class: "tw" }, [tbl, btn("＋ Thêm dòng", "", function () { add(); })]), add: add, rows: function () {
       return controls.filter(function (row) { return row.active; }).map(function (row) {
         return row.inputs.map(function (input) { return input.value.trim(); });
       });
@@ -9016,7 +9016,7 @@
         "Mã mặt hàng": item.code, "Mặt hàng phúc lợi": item.name, "Đơn vị": item.unit, "Số lượng/tháng": item.quantity }; });
     });
     var body = h("div", {}, [simpleTable(rows)]);
-    if (can("dm.edit")) body.appendChild(btn("Thêm phiên bản tiêu chuẩn", "pri", function () {
+    if (can("dm.edit")) body.appendChild(btn("＋ Thêm phiên bản tiêu chuẩn", "pri", function () {
       var code = benefitField("Mã tiêu chuẩn", "text"), from = benefitField("Hiệu lực từ", "date", HRM.today());
       var until = benefitField("Hiệu lực đến", "date");
       var editor = benefitLineEditor([["Mã mặt hàng", "text"], ["Mặt hàng phúc lợi", "text"], ["Đơn vị", "text"], ["Số lượng/tháng", "number"]]);

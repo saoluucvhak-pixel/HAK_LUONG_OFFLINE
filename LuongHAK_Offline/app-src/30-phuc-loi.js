@@ -19,11 +19,11 @@
     function add(values) {
       var inputs = headers.map(function (column, index) { return benefitField(column[0], column[1], Array.isArray(values) ? values[index] : "").input; });
       var record = { inputs: inputs, active: true }, tr = h("tr", {}, inputs.map(function (input) { return h("td", {}, [input]); }));
-      tr.appendChild(h("td", {}, [btn("Xóa dòng", "ghost", function () { record.active = false; tr.remove(); })]));
+      tr.appendChild(h("td", {}, [btn("Xóa dòng", "red ghost", function () { record.active = false; tr.remove(); })]));
       controls.push(record); rows.appendChild(tr);
     }
     add();
-    return { panel: h("div", { class: "tw" }, [tbl, btn("Thêm dòng", "", function () { add(); })]), add: add, rows: function () {
+    return { panel: h("div", { class: "tw" }, [tbl, btn("＋ Thêm dòng", "", function () { add(); })]), add: add, rows: function () {
       return controls.filter(function (row) { return row.active; }).map(function (row) {
         return row.inputs.map(function (input) { return input.value.trim(); });
       });
@@ -35,7 +35,7 @@
         "Mã mặt hàng": item.code, "Mặt hàng phúc lợi": item.name, "Đơn vị": item.unit, "Số lượng/tháng": item.quantity }; });
     });
     var body = h("div", {}, [simpleTable(rows)]);
-    if (can("dm.edit")) body.appendChild(btn("Thêm phiên bản tiêu chuẩn", "pri", function () {
+    if (can("dm.edit")) body.appendChild(btn("＋ Thêm phiên bản tiêu chuẩn", "pri", function () {
       var code = benefitField("Mã tiêu chuẩn", "text"), from = benefitField("Hiệu lực từ", "date", HRM.today());
       var until = benefitField("Hiệu lực đến", "date");
       var editor = benefitLineEditor([["Mã mặt hàng", "text"], ["Mặt hàng phúc lợi", "text"], ["Đơn vị", "text"], ["Số lượng/tháng", "number"]]);

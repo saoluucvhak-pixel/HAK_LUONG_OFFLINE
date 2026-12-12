@@ -169,7 +169,7 @@
             modal("Xác nhận chuyển " + kk[1], body, function (close) {
               var apply = btn("Chuyển và lưu", "pri", function () { applying = true; close(); move(); });
               apply.setAttribute("data-confirm-storage-move", k);
-              return [btn("Hủy", "ghost", close), apply];
+              return [btn("Hủy", "", close), apply];
             }, { onClose: function () { if (!applying) finish({ cancelled: true }); } });
           }).catch(failed);
         }, "Chọn thư mục mới và chuyển dữ liệu sang (chép + kiểm SHA-256, không xóa dữ liệu cũ)") : null,
@@ -313,7 +313,7 @@
     body.appendChild(h("div", { class: "hint", text: "Gói: " + (r.label || "") + " · kỳ " + ky + " · tạo lúc " + ((r.manifest && r.manifest.tao) || "?") + " · bản app " + ((r.manifest && r.manifest.phienBanApp) || "?") + (r.encrypted ? " · có mật khẩu" : "") }));
     if (!plan.ok) {
       body.appendChild(h("div", { class: "warn", "data-ky-blocked": "1", text: "⛔ " + (plan.blocked || plan.errors.join(" ")) }));
-      modal("Khôi phục kỳ " + ky + " — không thực hiện được", body, function (close) { return [btn("Đóng", "pri", close)]; }, { wide: true });
+      modal("Khôi phục kỳ " + ky + " — không thực hiện được", body, function (close) { return [btn("Đóng", "", close)]; }, { wide: true });
       return;
     }
     var rows = Object.keys(plan.period).map(function (t) { var x = plan.period[t]; return { "Bảng (phát sinh của kỳ)": (ALL[t] && ALL[t].ten) || t, "Ở máy (sẽ thay)": x.before, "Trong gói": x.after }; });
