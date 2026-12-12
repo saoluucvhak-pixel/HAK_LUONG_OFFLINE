@@ -93,7 +93,7 @@ test("U-BEN-VAL-06 giao diện: hiện mặt hàng, định mức, khoảng hi�
   assert.ok(from > 0 && to > from);
   const panel = src.slice(from, to);
   assert.match(panel, /C\.benefits\.standardProblem\(/); assert.match(panel, /C\.benefits\.standardAt\(/);
-  assert.match(panel, /data-benefit-preview/); assert.match(panel, /Định mức\/tháng/); assert.match(panel, /rangeText\(/);
+  assert.match(panel, /data-benefit-preview/); assert.match(panel, /"Định mức"/); assert.match(panel, /benefitBasisText\(rule\)/, "định mức ghi rõ /tháng hay /công BT"); assert.match(panel, /rangeText\(/);
   assert.match(panel, /modal\("Xác nhận gắn tiêu chuẩn"/);
   assert.ok(panel.indexOf("standardProblem(db, row.code, row.from)") < panel.indexOf('modal("Xác nhận gắn tiêu chuẩn"') && panel.indexOf('modal("Xác nhận gắn tiêu chuẩn"') < panel.indexOf('benefitSave("benefitAssignments"'),
     "kiểm tra → xác nhận → mới lưu");

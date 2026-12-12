@@ -26,31 +26,72 @@
     return "";
   }
 
+  /** Ô công "1", "0.5", "1QC", 1 → số công (cùng cách đọc với tachCong ở engine.js). */
+  function cellWork(value) {
+    if (value === "" || value == null) return 0;
+    if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
+    const m = String(value).trim().match(/^(\d+(?:[.,]\d+)?)/);
+    return m ? parseFloat(m[1].replace(",", ".")) || 0 : 0;
+  }
+  /** Công làm việc bình thường (hình thức BT) theo từng ngày trong kỳ: Map "YYYY-MM-DD" → số công. Lễ, phép, tăng ca, cơm không tính. */
+  function workByDay(db, employee, period) {
+    const out = new Map();
+    (db.chamcong || []).forEach(row => {
+      if (!row || row["Mã NV"] !== employee || V.rowPeriod("chamcong", row) !== period) return;
+      if (String(row["Hình thức công"] || "BT").trim().toUpperCase() !== "BT") return;
+      for (let day = 1; day <= 31; day++) {
+        const key = String(day).padStart(2, "0"), work = cellWork(row[key]);
+        if (work > 0) out.set(period + "-" + key, (out.get(period + "-" + key) || 0) + work);
+      }
+    });
+    return out;
+  }
+  /** Tiêu chuẩn tính theo công (bồi dưỡng độc hại): mỗi mặt hàng ghi số lượng cho 1 công. Bản cũ không có basis là số lượng/tháng. */
+  const perWork = rule => !!rule && rule.basis === "cong";
+  /** Chủ sở hữu chốt 12/12/2026: "tròn công mới cấp". Ngày đủ 1 công BT tính 1 phần định mức; ngày chưa đủ 1 công (nửa công) không tính. */
+  const fullDay = worked => worked >= 1 - 1e-9 ? 1 : 0;
+
+  /**
+   * Định mức sữa của nhân viên trong tháng hưởng.
+   * - Tiêu chuẩn theo tháng (bản cũ): số lượng/tháng × số ngày có hợp đồng và tiêu chuẩn hiệu lực ÷ số ngày của tháng.
+   * - Tiêu chuẩn theo công (basis "cong"): số lượng/công × số ngày tròn 1 công BT (ngày nửa công không được cấp).
+   *   Ngày có công vẫn được tính khi hợp đồng đã quá "Ngày hết hạn" mà người lao động vẫn làm; dừng ở "Ngày chấm dứt".
+   * Cộng tất cả rồi làm tròn xuống một lần.
+   */
   function entitlement(db, employee, period) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw Error("Tháng hưởng không hợp lệ.");
     const [year, month] = period.split("-").map(Number);
     const monthDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const accumulated = new Map();
     const assignments = (db.benefitAssignments || []).filter(row => row.employee === employee);
-    const contracts = (db.hopdong || []).filter(row => row["Mã NV"] === employee).map(row => ({
+    const rows = (db.hopdong || []).filter(row => row["Mã NV"] === employee);
+    const contracts = rows.map(row => ({
       id: row["Số HĐLĐ"], from: V.normDate(row["Ngày vào làm"]),
       until: [V.normDate(row["Ngày chấm dứt"]), V.normDate(row["Ngày hết hạn"])].filter(Boolean).sort()[0]
     })).filter(row => row.from);
-    for (let day = 1; day <= monthDays; day++) {
-      const date = period + "-" + String(day).padStart(2, "0");
-      const contract = latest(contracts, date);
-      if (!contract) continue;
+    const working = rows.map(row => ({ id: row["Số HĐLĐ"], from: V.normDate(row["Ngày vào làm"]), until: V.normDate(row["Ngày chấm dứt"]) || undefined }))
+      .filter(row => row.from);
+    const work = workByDay(db, employee, period);
+    const ruleAt = (contract, date) => {
+      if (!contract) return null;
       const assignment = governing(assignments.filter(row => row.contract === contract.id), date);
-      if (!covers(assignment, date)) continue;
+      if (!covers(assignment, date)) return null;
       const found = standardAt(db, assignment.code, date);
-      if (found.status !== "ok") continue;
-      const rule = found.rule;
+      return found.status === "ok" ? found.rule : null;
+    };
+    for (let day = 1; day <= monthDays; day++) {
+      const date = period + "-" + String(day).padStart(2, "0"), worked = work.get(date) || 0;
+      let rule = ruleAt(latest(contracts, date), date);
+      if (!rule && worked > 0) { const late = ruleAt(latest(working, date), date); if (perWork(late)) rule = late; }
+      if (!rule) continue;
       rule.items.forEach(item => {
-        const prior = accumulated.get(item.code) || { code: item.code, name: item.name, unit: item.unit, numerator: 0 };
-        accumulated.set(item.code, { ...prior, numerator: prior.numerator + item.quantity });
+        const prior = accumulated.get(item.code) || { code: item.code, name: item.name, unit: item.unit, monthly: 0, daily: 0 };
+        if (perWork(rule)) prior.daily += item.quantity * fullDay(worked); else prior.monthly += item.quantity;
+        accumulated.set(item.code, prior);
       });
     }
-    return Array.from(accumulated.values(), ({ numerator, ...item }) => ({ ...item, allowance: Math.floor(numerator / monthDays) }));
+    return Array.from(accumulated.values(), ({ monthly, daily, ...item }) =>
+      ({ ...item, allowance: Math.floor(monthly / monthDays + daily + 1e-9) }));
   }
 
   const GROUPS = ["Quần áo", "Áo mưa", "Giày", "Mũ"];
@@ -287,9 +328,12 @@
         if (ids.has(id)) return "Trùng ngày hiệu lực của tiêu chuẩn hoặc hợp đồng.";
         ids.add(id);
         if (table === "benefitStandards") {
+          if (row.basis !== undefined && row.basis !== "cong") return "Cách tính định mức không hợp lệ.";
+          // Theo công cho phép số lẻ đến 2 chữ số (ví dụ 0,5 hộp/công); theo tháng giữ số nguyên như cũ.
+          const okQty = q => perWork(row) ? Number.isFinite(q) && q >= 0 && Math.round(q * 100) === q * 100 : Number.isSafeInteger(q) && q >= 0;
           if (!Array.isArray(row.items) || !row.items.length || row.items.some(item => !item || !text(item.code) ||
-              !text(item.name) || !text(item.unit) || !Number.isSafeInteger(item.quantity) || item.quantity < 0) ||
-              new Set(row.items.map(item => item.code)).size !== row.items.length) return "Mặt hàng, đơn vị hoặc định mức tháng không hợp lệ.";
+              !text(item.name) || !text(item.unit) || !okQty(item.quantity)) ||
+              new Set(row.items.map(item => item.code)).size !== row.items.length) return "Mặt hàng, đơn vị hoặc định mức không hợp lệ.";
         } else {
           if (!(next.hopdong || []).some(contract => contract["Mã NV"] === row.employee && contract["Số HĐLĐ"] === row.contract)) return "Không tìm thấy hợp đồng của nhân viên.";
           // Chỉ kiểm dòng mới hoặc vừa đổi: dòng cũ giữ nguyên (đã bất biến ở trên), không bị chặn ngược khi sau đó có thêm phiên bản tiêu chuẩn.
@@ -337,6 +381,6 @@
   }
 
   const api = { entitlement, issued, reviewIssue, validateChanges, standardAt, standardProblem, monthlyReport, NO_STANDARD_NOTE,
-    GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers };
+    GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers, workByDay, perWork, fullDay };
   if (node) module.exports = api; else root.HAKCore.benefitsRules = api;
 })(typeof window !== "undefined" ? window : this);

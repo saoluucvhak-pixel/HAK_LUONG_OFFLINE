@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.51] — 12/12/2026
+- **Sữa bồi dưỡng độc hại tính theo công BT thực tế:** tiêu chuẩn phúc lợi có thêm cách tính *theo công* (`basis: "cong"`, số lượng/công, cho phép số lẻ 2 chữ số); định mức tháng = số lượng/công × số ngày tròn 1 công BT (tròn công mới cấp, ngày nửa công không cấp), không tính lễ, phép, tăng ca, cơm; làm tròn xuống một lần. Ngày có công sau "Ngày hết hạn" hợp đồng vẫn tính, dừng ở "Ngày chấm dứt". Tiêu chuẩn cũ theo tháng giữ nguyên cách tính đến khi tạo phiên bản mới theo công. Chủ sở hữu chọn 12/12/2026. Chi tiết: `docs/releases/v2.1.51.md`.
+
 ## [2.1.50] — 12/12/2026
 - **Đồng bộ nút giao diện + rà soát cấp sữa / bảo hộ lao động:** thống nhất nhãn nút xuất (`⬇ Xuất Excel` / `⬇ Xuất PDF`), kiểu nút `Hủy`/`Đóng` của hộp thoại, màu cảnh báo cho nút xóa dòng / hủy phiếu nháp ở Cấp phát và Tiêu chuẩn phúc lợi, dấu `＋` cho nút thêm; thêm quy ước ở `design-system/README.md` và test `ui-button-conventions`. Không đổi công thức, dữ liệu, quyền. Ghi nhận rà soát cách tính sữa/bảo hộ và câu hỏi nghiệp vụ ở `docs/RA_SOAT_CAP_PHAT_2026-12-12.md`. Chi tiết: `docs/releases/v2.1.50.md`.
 
