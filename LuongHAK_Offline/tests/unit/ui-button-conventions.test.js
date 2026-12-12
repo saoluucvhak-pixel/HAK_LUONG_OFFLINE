@@ -20,8 +20,11 @@ test("U-UI-BTN-01 nút Hủy / Đóng của hộp thoại dùng kiểu mặc đ�
   assert.deepStrictEqual(bad, [], where(bad));
 });
 
-test("U-UI-BTN-02 nút xuất ghi rõ 'Xuất Excel' / 'Xuất PDF'", () => {
-  const bad = calls.filter((c) => /^⬇ (Excel|PDF)$/.test(c.label));
+// Ngoại lệ: nút thao tác NGAY TRONG DÒNG của bảng Kỳ lương đã chốt giữ nhãn ngắn "⬇ Excel" / "⬇ PDF"
+// để dòng không quá rộng (E2E bấm nút này theo nhãn ngắn).
+const ROW_ACTIONS = new Set(["screens/tabKyLuong.js: ⬇ Excel", "screens/tabKyLuong.js: ⬇ PDF"]);
+test("U-UI-BTN-02 nút xuất trên thanh công cụ ghi rõ 'Xuất Excel' / 'Xuất PDF'", () => {
+  const bad = calls.filter((c) => /^⬇ (Excel|PDF)$/.test(c.label) && !ROW_ACTIONS.has(c.file + ": " + c.label));
   assert.deepStrictEqual(bad, [], where(bad));
 });
 
