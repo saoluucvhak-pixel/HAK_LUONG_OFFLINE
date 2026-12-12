@@ -4,7 +4,7 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## [2.1.51] — 12/12/2026
-- **Sữa bồi dưỡng độc hại tính theo công BT thực tế:** tiêu chuẩn phúc lợi có thêm cách tính *theo công* (`basis: "cong"`, số lượng/công, cho phép số lẻ 2 chữ số); định mức tháng = số lượng/công × công BT đã chấm (0,5 công = nửa), không tính lễ, phép, tăng ca, cơm; làm tròn xuống một lần. Ngày có công sau "Ngày hết hạn" hợp đồng vẫn tính, dừng ở "Ngày chấm dứt". Tiêu chuẩn cũ theo tháng giữ nguyên cách tính đến khi tạo phiên bản mới theo công. Chủ sở hữu chọn 12/12/2026. Chi tiết: `docs/releases/v2.1.51.md`.
+- **Sữa bồi dưỡng độc hại tính theo công BT thực tế:** tiêu chuẩn phúc lợi có thêm cách tính *theo công* (`basis: "cong"`, số lượng/công, cho phép số lẻ 2 chữ số); định mức tháng = số lượng/công × số ngày tròn 1 công BT (tròn công mới cấp, ngày nửa công không cấp), không tính lễ, phép, tăng ca, cơm; làm tròn xuống một lần. Ngày có công sau "Ngày hết hạn" hợp đồng vẫn tính, dừng ở "Ngày chấm dứt". Tiêu chuẩn cũ theo tháng giữ nguyên cách tính đến khi tạo phiên bản mới theo công. Chủ sở hữu chọn 12/12/2026. Chi tiết: `docs/releases/v2.1.51.md`.
 
 ## [2.1.50] — 12/12/2026
 - **Đồng bộ nút giao diện + rà soát cấp sữa / bảo hộ lao động:** thống nhất nhãn nút xuất (`⬇ Xuất Excel` / `⬇ Xuất PDF`), kiểu nút `Hủy`/`Đóng` của hộp thoại, màu cảnh báo cho nút xóa dòng / hủy phiếu nháp ở Cấp phát và Tiêu chuẩn phúc lợi, dấu `＋` cho nút thêm; thêm quy ước ở `design-system/README.md` và test `ui-button-conventions`. Không đổi công thức, dữ liệu, quyền. Ghi nhận rà soát cách tính sữa/bảo hộ và câu hỏi nghiệp vụ ở `docs/RA_SOAT_CAP_PHAT_2026-12-12.md`. Chi tiết: `docs/releases/v2.1.50.md`.

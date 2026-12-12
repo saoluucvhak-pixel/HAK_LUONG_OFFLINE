@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const B = require("../../core/benefits");
+const R = require("../../core/benefits-rules");
 const days = (map) => Object.fromEntries(Object.entries(map).map(([d, v]) => [d.padStart(2, "0"), v]));
 const base = (extra = {}) => ({
   hopdong: [{ "Mã NV": "A", "Số HĐLĐ": "H1", "Ngày vào làm": "2026-01-01", "Ngày hết hạn": "2026-12-31" }],
@@ -14,11 +15,14 @@ const base = (extra = {}) => ({
 const cc = (ky, ht, map) => ({ "Kỳ": ky, "Mã NV": "A", "Hình thức công": ht, ...days(map) });
 const allow = (db, period) => (B.entitlement(db, "A", period)[0] || {}).allowance;
 
-test("U-BEN-CONG-01 định mức = số lượng/công × công BT; nửa công tính nửa, làm tròn xuống một lần", () => {
+test("U-BEN-CONG-01 tròn công mới cấp: ngày đủ 1 công BT tính 1 phần, ngày nửa công không tính", () => {
   const db = base({ chamcong: [cc("2026-11", "BT", { 2: 1, 3: 1, 4: 0.5, 5: "1QC", 6: "0,5" })] });
-  assert.equal(allow(db, "2026-11"), 4, "1+1+0,5+1+0,5 = 4 công → 4 hộp");
-  db.chamcong[0]["07"] = 0.5;
-  assert.equal(allow(db, "2026-11"), 4, "4,5 công → làm tròn xuống 4");
+  assert.equal(allow(db, "2026-11"), 3, "ngày 2, 3, 5 tròn công; ngày 4 và 6 nửa công không cấp");
+  db.chamcong.push(cc("2026-11", "BT", { 4: 0.5 }));
+  assert.equal(allow(db, "2026-11"), 4, "hai dòng BT cùng ngày cộng đủ 1 công thì ngày đó được cấp");
+  db.benefitStandards[0].items[0].quantity = 0.5;
+  assert.equal(allow(db, "2026-11"), 2, "0,5 hộp/công × 4 ngày tròn công = 2");
+  assert.equal(R.fullDay(0.5), 0); assert.equal(R.fullDay(1), 1); assert.equal(R.fullDay(1.5), 1);
 });
 
 test("U-BEN-CONG-02 lễ, phép, tăng ca, cơm không tính; kỳ khác không tính", () => {

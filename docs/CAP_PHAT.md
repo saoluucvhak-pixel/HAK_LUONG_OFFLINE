@@ -36,7 +36,7 @@ Ghi nhận cấp phát thực tế. Tồn kho, chu kỳ thay thế và định m
 ## Định mức sữa theo công BT thực tế (từ v2.1.51)
 - Sữa là **bồi dưỡng độc hại** (chủ sở hữu xác nhận 12/12/2026), nên tính theo công làm thực tế.
 - Danh mục → Cấp phát → Tiêu chuẩn phúc lợi → **Thêm phiên bản tiêu chuẩn**, chọn *Theo công BT thực tế*, nhập **định mức cho 1 công** (ví dụ 1 hộp/công; được nhập 0,5).
-- Định mức tháng = định mức/công × tổng công BT trong Bảng chấm công của tháng hưởng (ô 0,5 tính nửa; ô "1QC" tính 1). Không tính lễ (CL), phép (PN), tăng ca (TC…), cơm (CC). Làm tròn xuống một lần cho cả tháng.
+- Định mức tháng = định mức/công × tổng công BT trong Bảng chấm công của tháng hưởng (chủ sở hữu chốt 12/12/2026: **tròn công mới cấp** — ngày đủ 1 công BT tính 1 phần, ô "1QC" tính 1; ngày nửa công (0,5) không cấp; hai dòng BT cùng ngày cộng đủ 1 công thì ngày đó được cấp). Không tính lễ (CL), phép (PN), tăng ca (TC…), cơm (CC). Làm tròn xuống một lần cho cả tháng.
 - Hợp đồng quá **Ngày hết hạn** mà vẫn có công thì vẫn tính; sau **Ngày chấm dứt** thì không.
 - **Nhập chấm công trước khi cấp**: phiếu cấp khi tháng chưa có công sẽ báo vượt định mức.
 - Tiêu chuẩn cũ (theo tháng, chia ngày hợp đồng) vẫn tính như trước cho đến ngày phiên bản mới theo công có hiệu lực; tháng chuyển đổi cộng hai phần.

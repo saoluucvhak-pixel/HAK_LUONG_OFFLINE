@@ -43,7 +43,7 @@
       var basis = h("select", { "aria-label": "Cách tính định mức" }, [h("option", { value: "cong", text: "Theo công BT thực tế (số lượng/công)" }), h("option", { value: "", text: "Theo tháng, chia ngày hợp đồng (cách cũ)" })]);
       var editor = benefitLineEditor([["Mã mặt hàng", "text"], ["Mặt hàng phúc lợi", "text"], ["Đơn vị", "text"], ["Định mức", "number"]]);
       modal("Tiêu chuẩn phúc lợi", h("div", {}, [code.field, from.field, until.field, h("label", { class: "fld" }, ["Cách tính định mức", basis]),
-        h("p", { class: "hint", text: "Theo công: định mức tháng = số lượng/công × công BT đã chấm (0,5 công = nửa), không tính lễ, phép, tăng ca; làm tròn xuống. Nhập chấm công trước khi cấp." }), editor.panel]), function (close) {
+        h("p", { class: "hint", text: "Theo công: định mức tháng = số lượng/công × số ngày tròn 1 công BT (ngày nửa công không cấp), không tính lễ, phép, tăng ca; làm tròn xuống. Nhập chấm công trước khi cấp." }), editor.panel]), function (close) {
         return [btn("Hủy", "", close), btn("Lưu tiêu chuẩn", "pri", function () {
           var rule = { code: code.input.value.trim(), from: from.input.value, until: until.input.value, items: editor.rows().map(function (row) {
             return { code: row[0], name: row[1], unit: row[2], quantity: row[3] === "" ? null : Number(String(row[3]).replace(",", ".")) };

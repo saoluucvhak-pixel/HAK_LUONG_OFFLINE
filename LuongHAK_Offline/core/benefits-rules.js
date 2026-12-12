@@ -48,11 +48,13 @@
   }
   /** Tiêu chuẩn tính theo công (bồi dưỡng độc hại): mỗi mặt hàng ghi số lượng cho 1 công. Bản cũ không có basis là số lượng/tháng. */
   const perWork = rule => !!rule && rule.basis === "cong";
+  /** Chủ sở hữu chốt 12/12/2026: "tròn công mới cấp". Ngày đủ 1 công BT tính 1 phần định mức; ngày chưa đủ 1 công (nửa công) không tính. */
+  const fullDay = worked => worked >= 1 - 1e-9 ? 1 : 0;
 
   /**
    * Định mức sữa của nhân viên trong tháng hưởng.
    * - Tiêu chuẩn theo tháng (bản cũ): số lượng/tháng × số ngày có hợp đồng và tiêu chuẩn hiệu lực ÷ số ngày của tháng.
-   * - Tiêu chuẩn theo công (basis "cong"): số lượng/công × công BT thực tế của từng ngày (0,5 công = nửa định mức).
+   * - Tiêu chuẩn theo công (basis "cong"): số lượng/công × số ngày tròn 1 công BT (ngày nửa công không được cấp).
    *   Ngày có công vẫn được tính khi hợp đồng đã quá "Ngày hết hạn" mà người lao động vẫn làm; dừng ở "Ngày chấm dứt".
    * Cộng tất cả rồi làm tròn xuống một lần.
    */
@@ -84,7 +86,7 @@
       if (!rule) continue;
       rule.items.forEach(item => {
         const prior = accumulated.get(item.code) || { code: item.code, name: item.name, unit: item.unit, monthly: 0, daily: 0 };
-        if (perWork(rule)) prior.daily += item.quantity * worked; else prior.monthly += item.quantity;
+        if (perWork(rule)) prior.daily += item.quantity * fullDay(worked); else prior.monthly += item.quantity;
         accumulated.set(item.code, prior);
       });
     }
@@ -379,6 +381,6 @@
   }
 
   const api = { entitlement, issued, reviewIssue, validateChanges, standardAt, standardProblem, monthlyReport, NO_STANDARD_NOTE,
-    GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers, workByDay, perWork };
+    GROUPS, docType, sizeOf, ppeItemProblem, recallable, adjustmentProblem, validTime, latest, governing, covers, workByDay, perWork, fullDay };
   if (node) module.exports = api; else root.HAKCore.benefitsRules = api;
 })(typeof window !== "undefined" ? window : this);
