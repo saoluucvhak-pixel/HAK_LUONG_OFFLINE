@@ -26,3 +26,6 @@ Tài liệu ghi nhận. Không đổi công thức: các điểm dưới đây c
 2. Định mức sữa tính theo ngày công thực tế (từ bảng chấm công) hay giữ theo ngày hợp đồng?
 3. Hợp đồng quá hạn nhưng vẫn làm thì có tiếp tục cấp sữa không?
 4. Có cần định mức bảo hộ theo chức danh và chu kỳ (ví dụ 2 bộ quần áo/năm) không?
+
+## Quyết định 12/12/2026
+- Sữa là bồi dưỡng độc hại; định mức ghi theo **số lượng/công**, tính theo công BT thực tế (v2.1.51). Câu 1–3 ở trên đã trả lời. Câu 4 (định mức bảo hộ) còn mở.

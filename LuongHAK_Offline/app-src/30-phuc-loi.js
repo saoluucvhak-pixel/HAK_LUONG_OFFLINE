@@ -29,21 +29,26 @@
       });
     } };
   }
+  function benefitBasisText(rule) { return rule && rule.basis === "cong" ? "/công BT" : "/tháng"; }
   function benefitCatalog() {
     var standards = db.benefitStandards || [], rows = standards.flatMap(function (rule) {
       return rule.items.map(function (item) { return { "Mã tiêu chuẩn": rule.code, "Hiệu lực từ": rule.from, "Hiệu lực đến": rule.until || "",
-        "Mã mặt hàng": item.code, "Mặt hàng phúc lợi": item.name, "Đơn vị": item.unit, "Số lượng/tháng": item.quantity }; });
+        "Cách tính": benefitBasisText(rule), "Mã mặt hàng": item.code, "Mặt hàng phúc lợi": item.name, "Đơn vị": item.unit, "Định mức": item.quantity }; });
     });
     var body = h("div", {}, [simpleTable(rows)]);
     if (can("dm.edit")) body.appendChild(btn("＋ Thêm phiên bản tiêu chuẩn", "pri", function () {
       var code = benefitField("Mã tiêu chuẩn", "text"), from = benefitField("Hiệu lực từ", "date", HRM.today());
       var until = benefitField("Hiệu lực đến", "date");
-      var editor = benefitLineEditor([["Mã mặt hàng", "text"], ["Mặt hàng phúc lợi", "text"], ["Đơn vị", "text"], ["Số lượng/tháng", "number"]]);
-      modal("Tiêu chuẩn phúc lợi", h("div", {}, [code.field, from.field, until.field, editor.panel]), function (close) {
+      // Sữa bồi dưỡng độc hại tính theo công BT thực tế: mặc định "theo công"; "theo tháng" chỉ để giữ cách cũ khi cần.
+      var basis = h("select", { "aria-label": "Cách tính định mức" }, [h("option", { value: "cong", text: "Theo công BT thực tế (số lượng/công)" }), h("option", { value: "", text: "Theo tháng, chia ngày hợp đồng (cách cũ)" })]);
+      var editor = benefitLineEditor([["Mã mặt hàng", "text"], ["Mặt hàng phúc lợi", "text"], ["Đơn vị", "text"], ["Định mức", "number"]]);
+      modal("Tiêu chuẩn phúc lợi", h("div", {}, [code.field, from.field, until.field, h("label", { class: "fld" }, ["Cách tính định mức", basis]),
+        h("p", { class: "hint", text: "Theo công: định mức tháng = số lượng/công × công BT đã chấm (0,5 công = nửa), không tính lễ, phép, tăng ca; làm tròn xuống. Nhập chấm công trước khi cấp." }), editor.panel]), function (close) {
         return [btn("Hủy", "", close), btn("Lưu tiêu chuẩn", "pri", function () {
           var rule = { code: code.input.value.trim(), from: from.input.value, until: until.input.value, items: editor.rows().map(function (row) {
-            return { code: row[0], name: row[1], unit: row[2], quantity: row[3] === "" ? null : Number(row[3]) };
+            return { code: row[0], name: row[1], unit: row[2], quantity: row[3] === "" ? null : Number(String(row[3]).replace(",", ".")) };
           }) };
+          if (basis.value === "cong") rule.basis = "cong";
           benefitSave("benefitStandards", (db.benefitStandards || []).concat(rule), "Thêm tiêu chuẩn phúc lợi", rule.code + " · " + rule.from, function () { close(); render(); });
         })];
       }, { wide: true });
@@ -66,7 +71,7 @@
       // Phiên bản tiêu chuẩn có hiệu lực tại ngày bắt đầu áp dụng: hiện mặt hàng, định mức và khoảng hiệu lực TRƯỚC khi lưu.
       // Cùng hàm kiểm tra (C.benefits.standardProblem) với tiến trình chính, nên giao diện không cho qua điều mà main sẽ từ chối.
       var preview = h("div", { "data-benefit-preview": "1" });
-      function previewRows(rule) { return rule.items.map(function (item) { return { "Mặt hàng": item.name, "Đơn vị": item.unit, "Định mức/tháng": item.quantity }; }); }
+      function previewRows(rule) { return rule.items.map(function (item) { return { "Mặt hàng": item.name, "Đơn vị": item.unit, "Cách tính": benefitBasisText(rule), "Định mức": item.quantity }; }); }
       function rangeText(rule) { return "từ " + rule.from + " đến " + (rule.until || "chưa giới hạn"); }
       function showPreview() {
         var found = code.value && from.input.value ? C.benefits.standardAt(db, code.value, from.input.value) : null;
