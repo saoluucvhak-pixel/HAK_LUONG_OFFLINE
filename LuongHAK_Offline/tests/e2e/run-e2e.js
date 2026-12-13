@@ -418,7 +418,10 @@ async function checkOwnerApprovedRoles(seed, crypto) {
   await w.locator(".bar.sub button", { hasText: "Tăng ca" }).click();
   ok("Tab Tăng ca của Cài đặt là THƯ VIỆN công thức (nơi duy nhất tạo/sửa/duyệt) và liệt kê công thức WZ_E2E vừa tạo", (await w.locator('[data-ct-library="OVERTIME"]').count()) === 1 && (await w.locator('[data-ct-library="OVERTIME"]').innerText()).includes("WZ_E2E") && (await w.locator("[data-ct-lib-new]").count()) === 1);
   ok("Thư viện: bản Nháp chưa áp dụng có nút Xóa", (await w.locator('tr[data-ct-ver="WZ_E2E#1"] [data-ct-del]').count()) === 1);
-  await w.locator('tr[data-ct-ver="WZ_E2E#1"] [data-ct-del]').click(); await w.waitForTimeout(500);
+  await w.locator('tr[data-ct-ver="WZ_E2E#1"] [data-ct-del]').click(); await w.waitForTimeout(300);
+  // v2.1.54: hỏi xóa bằng hộp xác nhận TRONG app (không còn confirm() của trình duyệt)
+  ok("Xóa công thức Nháp: hỏi bằng hộp xác nhận trong app", (await w.locator(".dlg [data-ui-confirm]").count()) === 1);
+  await w.click('.dlg footer button:has-text("Xóa")'); await w.waitForTimeout(500);
   ok("Xóa công thức Nháp chưa áp dụng: dòng biến mất khỏi thư viện", (await w.locator('tr[data-ct-ver="WZ_E2E#1"]').count()) === 0);
   // V10.2: tạo mã tăng ca TC_E2E (cha) rồi tạo công thức con ngay trong Form Modal Master–Detail
   await w.click("#nav button[data-k=dm]"); await w.click('#main button:has-text("Tăng ca")');
@@ -480,7 +483,8 @@ async function checkOwnerApprovedRoles(seed, crypto) {
   ok("Bản mới tạo ở lưới luôn là Nháp (không tự đặt Hiệu lực)", (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("Nháp"));
   await verBtn(1, "Gửi duyệt").click(); await verBtn(1, "Duyệt").first().click();
   await verBtn(1, "Kích hoạt").click(); // chưa nhập lý do → bị chặn, vẫn 'Đã duyệt'
-  ok("Kích hoạt thiếu lý do bị chặn", (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("Đã duyệt"));
+  ok("Kích hoạt thiếu lý do bị chặn", (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("Đã duyệt") && /Lý do thay đổi/.test(await w.locator(".dlg [data-ui-notice]").innerText().catch(() => "")));
+  await w.click('.dlg footer button:has-text("Đóng")'); await w.waitForTimeout(150); // v2.1.54: thông báo trong app thay cho alert()
   await w.locator('input[data-ct-reason]').fill("e2e kích hoạt"); await verBtn(1, "Kích hoạt").click();
   ok("Nháp → Chờ duyệt → Đã duyệt → Hiệu lực: ghi người kích hoạt + lý do", /Hiệu lực/.test(await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()) && (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("e2e kích hoạt"));
   await w.locator('input[data-ct-reason]').fill("e2e ngừng"); await verBtn(1, "Ngừng").click();

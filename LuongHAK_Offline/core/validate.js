@@ -248,10 +248,30 @@
     return out;
   }
 
+  // v2.1.54: QUY TẮC CHUNG chống trùng Phiếu cân (sanluong, bandam) — dùng ở core/input-safety.js (mutation), core/bandam-entry.js (build),
+  // cùng phạm vi với core/repository.js bước 3/3b, core/importer.js (KEYS) và app-src/04-excel-nhap-lieu.js (importNearDup):
+  //   • Phạm vi: TOÀN dữ liệu (mọi kỳ), không theo kỳ — số phiếu đã dùng ở kỳ khác cũng bị chặn khi ghi mới/sửa.
+  //   • So bằng nearKey: "bd-1" = "BD 1" = "ＢＤ-1"; Mã NV "nv01" = " NV01 ". Mã NV chỉ có khoảng trắng = phiếu theo tổ.
+  //   • Một số phiếu được chia cho nhiều NV trực tiếp KHÁC NHAU; KHÔNG được trùng NV và KHÔNG được trộn với dòng theo tổ (hoặc 2 dòng theo tổ).
+  // Số chứng từ (psluong, ungluong): khóa "Số chứng từ + Mã NV", cũng TOÀN dữ liệu (repository 3/3b, importer, importNearDup) — không có quy tắc trộn.
+  // @returns null | { kind: "dup" (trùng NV / 2 dòng theo tổ) | "mix" (trộn tổ và trực tiếp), row: dòng đã có }
+  function ticketConflict(rows, row, exclude) {
+    var id = nearKey(row && row["Phiếu cân"]); if (!id) return null;
+    var ma = nearKey(row["Mã NV"]), hit = null;
+    (rows || []).some(function (r) {
+      if (!r || r === exclude || nearKey(r["Phiếu cân"]) !== id) return false;
+      var m = nearKey(r["Mã NV"]);
+      if (m === ma) { hit = { kind: "dup", row: r }; return true; }
+      if (!m || !ma) { hit = { kind: "mix", row: r }; return true; }
+      return false;
+    });
+    return hit;
+  }
+
   var api = { isNullText: isNullText, cleanNullCells: cleanNullCells, parseRate: parseRate, rateError: rateError, isRateCol: isRateCol, parseMoney: parseMoney, sameCell: sameCell, normMoney: normMoney, normDate: normDate, normKy: normKy, normId: normId, normCell: normCell,
     dayCell: dayCell, daysInKy: daysInKy, MAX_CONG_NGAY: MAX_CONG_NGAY, MAX_SUAT_COM_NGAY: MAX_SUAT_COM_NGAY,
     isMoneyCol: isMoneyCol, isDateCol: isDateCol, isIdCol: isIdCol, rowPeriod: rowPeriod, PERIOD_FIELD: PERIOD_FIELD,
-    nearKey: nearKey, nearKeyOf: nearKeyOf, nearDuplicateGroups: nearDuplicateGroups, NEAR_COLS: NEAR_COLS };
+    nearKey: nearKey, nearKeyOf: nearKeyOf, ticketConflict: ticketConflict, nearDuplicateGroups: nearDuplicateGroups, NEAR_COLS: NEAR_COLS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else { root.HAKCore = root.HAKCore || {}; root.HAKCore.validate = api; }
 })(typeof window !== "undefined" ? window : this);

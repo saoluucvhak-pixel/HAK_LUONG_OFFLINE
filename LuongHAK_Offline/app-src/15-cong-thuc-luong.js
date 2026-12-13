@@ -74,9 +74,9 @@
     f.appendChild(fld("Mã công thức *", iMa)); f.appendChild(fld("Tên công thức", iTen)); f.appendChild(fld("Hiệu lực từ", iTu));
     f.appendChild(btn("Lưu thành Nháp", "pri", function () {
       Wz.ma = iMa.value.trim(); Wz.ten = iTen.value; Wz.tu = iTu.value;
-      if (!Wz.ma) { alert("Nhập Mã công thức."); return; }
-      if (loi) { alert("Công thức đang lỗi, chưa lưu được."); return; }
-      var tuIso = Wz.tu ? VAL.normDate(Wz.tu) : ""; if (Wz.tu && !tuIso) { alert("Hiệu lực từ không đúng dạng dd/MM/yyyy."); return; }
+      if (!Wz.ma) { uiNotice("Nhập Mã công thức."); return; }
+      if (loi) { uiNotice("Công thức đang lỗi, chưa lưu được."); return; }
+      var tuIso = Wz.tu ? VAL.normDate(Wz.tu) : ""; if (Wz.tu && !tuIso) { uiNotice("Hiệu lực từ không đúng dạng dd/MM/yyyy."); return; }
       var fenv = { can: can, user: session ? session.tenDangNhap : "", db: db };
       var vals = { "Mã công thức": Wz.ma, "Tên công thức": Wz.ten || (T.custom ? Wz.ma : T.ten), "Loại": Wz.loai, "Biểu thức": biThuc, "Hiệu lực từ": tuIso, "Trạng thái": "Nháp", "Phiên bản": FAP.nextVersion(db, Wz.ma, Wz.loai), "Người lập": fenv.user, "Mô tả": T.moTa };
       if (!commit(REPO.plan("insert", "dm_congthuc", null, vals, { what: "tạo công thức từ trình thiết lập" }), { action: "Công thức tiền lương — Tạo Nháp " + Wz.ma })) return;
@@ -92,7 +92,7 @@
     var t = h("table");
     t.appendChild(h("tr", {}, [h("th", { text: "Biến" }), h("th", { text: "Tên" }), h("th", { text: "Đơn vị" }), h("th", { text: "Nguồn" }), h("th", { text: "Diễn giải" })]));
     FML.variables.VARS.forEach(function (v) {
-      t.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(v.name) + "</code>" }), h("td", { class: "t", text: v.label }), h("td", { class: "t", text: v.unit }), h("td", { class: "t", style: "color:#6c7a74", text: v.source }), h("td", { class: "t", text: v.desc })]));
+      t.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(v.name) + "</code>" }), h("td", { class: "t", text: v.label }), h("td", { class: "t", text: v.unit }), h("td", { class: "t", style: "color:var(--mut)", text: v.source }), h("td", { class: "t", text: v.desc })]));
     });
     box.appendChild(h("div", { class: "tw" }, [t])); return box;
   }
@@ -104,7 +104,7 @@
     box.appendChild(h("div", { class: "hint", text: "Công thức có sẵn để tham khảo / copy vào ô 'Biểu thức' ở tab tương ứng (Tăng ca / Phụ cấp / Hỗ trợ), hoặc dùng ngay ở tab 'Kiểm tra công thức' để chạy thử." }));
     CT_LOAI.forEach(function (lo) {
       box.appendChild(h("div", { class: "fh", text: ctLoaiTen(lo[0]) }));
-      CT_TEMPLATES.filter(function (x) { return x.loai === lo[0]; }).forEach(function (x) {
+      window.HAKCore.formulaTemplates.usable(lo[0]).forEach(function (x) { // v2.1.54: không hiện mẫu chuaKetNoi (engine chưa cấp biến — dùng sẽ lỗi khi tính)
         var card = h("div", { class: "slip", style: "margin-bottom:8px" });
         card.appendChild(h("div", { html: "<b>" + esc(x.ten) + "</b>" }));
         card.appendChild(h("div", { style: "font-family:monospace;background:var(--brandSoft, #eef3e8);padding:6px;border-radius:6px;margin:4px 0;word-break:break-all", text: x.bieuThuc }));
@@ -113,6 +113,13 @@
       });
     });
     return box;
+  }
+  /** v2.1.54: mã phụ cấp liên quan tới mã công thức đang thử, mã nào đang là nhãn công tác trên chấm công kỳ, mã nào có "Công chuẩn 2". */
+  function ctAllowanceLabelInfo(ma, nam, thang) {
+    var pcHL = E.hieuLuc(db.dm_phucap, "Mã phụ cấp", nam, thang), ky = nam + "-" + ("0" + thang).slice(-2);
+    var codes = Object.keys(pcHL).filter(function (m) { return m === ma || String(pcHL[m]["Loại công thức"] || "").trim() === ma; });
+    var labels = codes.filter(function (m) { return (db.chamcong || []).some(function (r) { return VAL.rowPeriod("chamcong", r) === ky && DAYS.some(function (d) { return E.tachCong(r[d]).nhan === m; }); }); });
+    return { codes: codes, labels: labels, cc2: codes.filter(function (m) { return E.money(pcHL[m]["Công chuẩn 2"]) > 0; }) };
   }
   /** Giá trị mặc định của 1 biến, lấy từ danh mục (mã tăng ca/phụ cấp/hỗ trợ cùng mã công thức) nếu có,
    * không thì lấy từ dữ liệu đã tính của 1 nhân viên/kỳ cụ thể (_ct — không tính lại), còn lại = nhập tay. */
@@ -126,7 +133,7 @@
       if (rPC) { if (name === "MUC_PHU_CAP") return E.money(rPC["Số tiền"]); if (name === "NGUONG_PHU_CAP") return E.num(rPC["Tham chiếu"]); }
     } else if (loai === "SUPPORT") {
       var rHT = E.hieuLuc(db.dm_hotro, "Mã hỗ trợ", nam, thang)[ma];
-      if (rHT) { if (name === "MUC_HO_TRO" || name === "DON_GIA_HO_TRO") return E.money(rHT["Số tiền"]); }
+      if (rHT) { if (name === "MUC_HO_TRO") return E.money(rHT["Số tiền"]); } // DON_GIA_HO_TRO không thuộc SCOPE.SUPPORT (formula-approval) — không gợi ý giá trị cho biến engine không cấp
     }
     return null;
   }
@@ -172,6 +179,8 @@
     var ta = h("textarea", { rows: 2, style: "width:100%;font-family:monospace" }); ta.value = T.expr;
     ta.addEventListener("change", function () { T.expr = ta.value; render(); });
     box.appendChild(ta);
+    // v2.1.54: dấu phẩy giữa hai chữ số ("0,5") — trong công thức dấu phẩy là dấu ngăn tham số hàm; số thập phân phải dùng dấu chấm
+    if (/\d,\d/.test(T.expr || "")) box.appendChild(h("div", { class: "warn", "data-ct-warn": "comma", text: "⚠ Biểu thức có dấu phẩy nằm giữa hai chữ số (VD \"0,5\"). Nếu đó là số thập phân, hãy dùng dấu chấm (0.5) — dấu phẩy chỉ dùng để ngăn các tham số của hàm (VD IF(A, B, C))." }));
     var vr = FML.validate(T.expr || "");
     if (!T.expr) { box.appendChild(h("div", { class: "hint", text: "Nhập hoặc chọn một công thức để thử." })); return box; }
     if (!vr.ok) { box.appendChild(h("div", { class: "warn", text: "⚠ Công thức không hợp lệ: " + vr.errors.map(function (e) { return e.message; }).join("; ") })); return box; }
@@ -187,17 +196,30 @@
       ctx[name] = +cur || 0;
       var inp = h("input", { class: "num", value: cur });
       inp.addEventListener("change", function () { T.vars[name] = E.num(inp.value); T.vars["_src_" + name] = "nhập tay"; render(); });
-      vt.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(name) + "</code> — " + esc((FML.variables.get(name) || {}).label || "") }), h("td", {}, [inp]), h("td", { class: "t", style: "color:#6c7a74", text: T.vars["_src_" + name] || "" })]));
+      vt.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(name) + "</code> — " + esc((FML.variables.get(name) || {}).label || "") }), h("td", {}, [inp]), h("td", { class: "t", style: "color:var(--mut)", text: T.vars["_src_" + name] || "" })]));
     });
     box.appendChild(h("div", { class: "tw" }, [vt]));
     var ketQuaMoi = null, loi = null;
     try { ketQuaMoi = Math.round(FML.evaluate(T.expr, ctx)); } catch (e) { loi = e.message; }
-    var fieldCu = T.loai === "OVERTIME" ? "Tiền tăng ca" : T.loai === "ALLOWANCE" ? "Phụ cấp" : "Lương hỗ trợ";
+    // v2.1.54: mã phụ cấp gắn với công thức đang thử (Mã phụ cấp = mã thử, hoặc "Loại công thức" = mã thử) có thể là NHÃN CÔNG TÁC trên chấm công
+    // → cho chọn đối chiếu với cột "Phụ cấp công tác"; mã có "Công chuẩn 2" tính 1 lần/kỳ nên cảnh báo rõ.
+    var pcCTInfo = T.loai === "ALLOWANCE" && T.ma ? ctAllowanceLabelInfo(T.ma, T.nam, T.thang) : null;
+    if (pcCTInfo && pcCTInfo.labels.length) {
+      var selCot = h("select", { "aria-label": "Đối chiếu với cột", "data-ct-compare": "1" });
+      [["Phụ cấp", "Phụ cấp (theo Mã phụ cấp của nhân viên)"], ["Phụ cấp công tác", "Phụ cấp công tác (theo nhãn chấm công)"]].forEach(function (x) { selCot.appendChild(h("option", { value: x[0], text: x[1] })); });
+      if (!T.cot) T.cot = "Phụ cấp công tác";
+      selCot.value = T.cot;
+      selCot.addEventListener("change", function () { T.cot = selCot.value; render(); });
+      box.appendChild(h("div", { class: "fld" }, [h("label", { text: "Đối chiếu với cột" }), selCot]));
+      box.appendChild(h("div", { class: "hint", text: "Mã " + pcCTInfo.labels.join(", ") + " đang là nhãn công tác trên chấm công kỳ " + T.thang + "/" + T.nam + ": phụ cấp công tác tính theo số ngày mang nhãn (biến CONG_HUONG_PHU_CAP), cộng dồn mọi nhãn của nhân viên." }));
+    }
+    if (pcCTInfo && pcCTInfo.cc2.length) box.appendChild(h("div", { class: "warn", "data-ct-warn": "cc2", text: "⚠ Mã " + pcCTInfo.cc2.join(", ") + " có 'Công chuẩn 2': phụ cấp công tác tính 1 lần/kỳ khi có ít nhất 1 công BT mang nhãn (CONG_HUONG_PHU_CAP = số ngày BT mang nhãn), và Công chuẩn 2 thay Công chuẩn thường cho cả lương thời gian, tăng ca của người đó. Kết quả thử ở đây chỉ khớp bảng lương khi các biến bên dưới đúng như vậy." }));
+    var fieldCu = T.loai === "OVERTIME" ? "Tiền tăng ca" : T.loai === "ALLOWANCE" ? (pcCTInfo && pcCTInfo.labels.length && T.cot === "Phụ cấp công tác" ? "Phụ cấp công tác" : "Phụ cấp") : "Lương hỗ trợ";
     var ketQuaCu = b ? b[fieldCu] : null;
     var kq = h("div", { class: "kpis" });
     kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Kết quả công thức này" }), h("b", { text: loi ? "⚠ lỗi" : fmt(ketQuaMoi) })]));
     if (b) kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Đang áp dụng cho " + T.maNV + " (" + fieldCu + ")" }), h("b", { text: fmt(ketQuaCu) })]));
-    if (b && !loi) kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Chênh lệch" }), h("b", { style: ketQuaMoi - ketQuaCu ? "color:#c0362c" : "", text: (ketQuaMoi - ketQuaCu > 0 ? "+" : "") + fmt(ketQuaMoi - ketQuaCu) })]));
+    if (b && !loi) kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Chênh lệch" }), h("b", { style: ketQuaMoi - ketQuaCu ? "color:var(--red)" : "", text: (ketQuaMoi - ketQuaCu > 0 ? "+" : "") + fmt(ketQuaMoi - ketQuaCu) })]));
     box.appendChild(kq);
     if (loi) box.appendChild(h("div", { class: "warn", text: "⚠ Lỗi khi tính: " + loi }));
     box.appendChild(h("div", { class: "hint", style: "margin-top:8px", text: "Chỉ chạy thử trong màn hình này — chưa lưu, chưa đổi bảng lương/kỳ đã chốt. Muốn áp dụng thật: lưu biểu thức này vào tab " + ctLoaiTen(T.loai) + " (Trạng thái = Hiệu lực)." }));
@@ -209,7 +231,7 @@
   function ctFenv() { return { can: can, user: session ? session.tenDangNhap : "", db: db }; }
   function ctChuyen(r, to) {
     var reason = String(st.ctReason || "").trim(); // Electron không hỗ trợ prompt() → lý do nhập ở ô phía trên bảng
-    if ((to === "Hiệu lực" || to === "Ngừng") && !reason) { alert("Nhập 'Lý do thay đổi' vào ô phía trên bảng trước khi " + CT_LBL[to].toLowerCase() + " công thức."); return; }
+    if ((to === "Hiệu lực" || to === "Ngừng") && !reason) { uiNotice("Nhập 'Lý do thay đổi' vào ô phía trên bảng trước khi " + CT_LBL[to].toLowerCase() + " công thức."); return; }
     var vals = { "Trạng thái": to }; if (reason) vals["Lý do thay đổi"] = reason;
     // V10.2: lưu NGAY từng bước chuyển trạng thái (txn) — tiến trình chính kiểm từng bước một, không gộp nhiều bước vào một lần lưu trễ
     if (!txn(["dm_congthuc"], function () { return !!commit(REPO.plan("update", "dm_congthuc", r, vals, { what: CT_LBL[to].toLowerCase() + " công thức" }), { confirm: true, action: "Công thức tiền lương — " + CT_LBL[to] + " " + (r["Mã công thức"] || "") }); })) return;
@@ -234,9 +256,9 @@
     body.appendChild(fld("Biểu thức", ta)); body.appendChild(msg);
     modal("Sửa bản nháp — " + (r["Mã công thức"] || "") + " v" + (r["Phiên bản"] || 1), body, function (close) {
       return [btn("Hủy", "", close), btn("Lưu nháp", "pri", function () {
-        if (!chk()) { alert("Biểu thức chưa hợp lệ."); return; }
+        if (!chk()) { uiNotice("Biểu thức chưa hợp lệ."); return; }
         var tu = iTu.value.trim() ? VAL.normDate(iTu.value) : "", den = iDen.value.trim() ? VAL.normDate(iDen.value) : "";
-        if ((iTu.value.trim() && !tu) || (iDen.value.trim() && !den)) { alert("Ngày không đúng dạng dd/MM/yyyy."); return; }
+        if ((iTu.value.trim() && !tu) || (iDen.value.trim() && !den)) { uiNotice("Ngày không đúng dạng dd/MM/yyyy."); return; }
         var vals = { "Tên công thức": iTen.value, "Biểu thức": ta.value.trim(), "Hiệu lực từ": tu || "", "Hiệu lực đến": den || "" };
         if (!txn(["dm_congthuc"], function () { return !!commit(REPO.plan("update", "dm_congthuc", r, vals, { what: "sửa công thức nháp" }), { action: "Công thức tiền lương — Sửa nháp " + (r["Mã công thức"] || "") }); })) return;
         close(); toast("Đã lưu bản nháp " + (r["Mã công thức"] || "")); render();
@@ -293,10 +315,11 @@
     var ma = r["Mã công thức"] || "", loai = r["Loại"] || "", ref = [];
     var P = FAP.PARENT[loai]; if (P) (db[P.table] || []).forEach(function (x) { if (String(x["Loại công thức"] || "").trim() === ma) ref.push(String(x[P.code] || "")); });
     var p = REPO.plan("remove", "dm_congthuc", r, null, { what: "xóa công thức chưa áp dụng" });
-    if (!p.ok) { alert("⛔ Không xóa được: " + p.msg); return; }
-    if (!confirm("Xóa công thức " + ma + " v" + (r["Phiên bản"] || 1) + " (" + (r["Trạng thái"] || "Nháp") + ")?\n\nBản này chưa áp dụng vào lương nên không ảnh hưởng số liệu." + (ref.length ? "\n\nLưu ý: mã " + ref.join(", ") + " đang chọn mã công thức này; sau khi xóa mã đó sẽ không còn công thức này để tra (dùng cách tính có sẵn của hệ thống)." : "") + "\nThao tác được ghi vào nhật ký.")) return;
-    if (!txn(["dm_congthuc"], function () { return !!commit(p, { action: "Công thức tiền lương — xóa bản chưa áp dụng " + ma + " v" + (r["Phiên bản"] || 1) }); })) return;
-    save(); toast("Đã xóa công thức " + ma); render();
+    if (!p.ok) { uiNotice("⛔ Không xóa được: " + p.msg); return; }
+    uiConfirm("Xóa công thức " + ma + " v" + (r["Phiên bản"] || 1) + " (" + (r["Trạng thái"] || "Nháp") + ")?\n\nBản này chưa áp dụng vào lương nên không ảnh hưởng số liệu." + (ref.length ? "\n\nLưu ý: mã " + ref.join(", ") + " đang chọn mã công thức này; sau khi xóa mã đó sẽ không còn công thức này để tra (dùng cách tính có sẵn của hệ thống)." : "") + "\nThao tác được ghi vào nhật ký.", function () {
+      if (!txn(["dm_congthuc"], function () { return !!commit(p, { action: "Công thức tiền lương — xóa bản chưa áp dụng " + ma + " v" + (r["Phiên bản"] || 1) }); })) return;
+      save(); toast("Đã xóa công thức " + ma); render();
+    }, { title: "Xóa công thức", okText: "Xóa", danger: true });
   }
   function ctHistoryPanel() {
     var box = h("div", { class: "card" });

@@ -731,8 +731,16 @@
       var text = function (r) { return cols.map(function (c) { return String(r[c] == null ? "" : r[c]).trim(); }).join(" / "); }, seen = {};
       (database[p.table] || []).forEach(function (r) { var k = VAL.nearKeyOf(p.table, r); if (k && !seen[k]) seen[k] = text(r); });
       p.summary.neardup = 0;
+      // v2.1.54: Phiếu cân (sản lượng, ban dăm) dùng CHUNG quy tắc VAL.ticketConflict với nhập tay/dán/bandam-entry —
+      // toàn dữ liệu + các dòng trước trong file; bắt cả phiếu giao thẳng cho NV trùng phiếu đang chia theo tổ (và ngược lại).
+      var ticketPool = (p.table === "sanluong" || p.table === "bandam") && VAL.ticketConflict ? (database[p.table] || []).slice() : null;
       p.items.forEach(function (it) {
         if (it.action !== "add" && it.action !== "update") return;
+        if (ticketPool && it.action === "add") {
+          var tc = VAL.ticketConflict(ticketPool, it.row, null);
+          if (tc) { var tcText = String(tc.row["Phiếu cân"] || "").trim() + (String(tc.row["Mã NV"] || "").trim() ? " / " + String(tc.row["Mã NV"]).trim() : " (chia theo tổ)"); it.action = "neardup"; it.reason = tc.kind === "mix" ? "Nghi trùng: Phiếu cân giống " + tcText + " đã có — không trộn giao thẳng cho NV với chia theo tổ trên một phiếu; không ghi" : "Nghi trùng: giống " + tcText + " đã có — chỉ khác chữ hoa/thường, khoảng trắng hoặc ký tự; không ghi để tránh nhân đôi"; return; }
+          ticketPool.push(it.row);
+        }
         var k = VAL.nearKeyOf(p.table, it.row);
         if (!k) return;
         if (seen[k] && it.action === "add") { it.action = "neardup"; it.reason = "Nghi trùng: giống " + seen[k] + " đã có — chỉ khác chữ hoa/thường, khoảng trắng hoặc ký tự; không ghi để tránh nhân đôi"; return; }
@@ -756,6 +764,8 @@
       p.items.forEach(function (it) {
         if (it.action !== "add" && it.action !== "update") return;
         if (!okT) { it.action = "locked"; it.reason = "Vai trò của bạn không có quyền ghi bảng này (" + PERM.PERMS[perm] + ")"; return; }
+        var carriedMsg = RP.carryLock(db, p.table, it.target || null, Object.assign({}, it.target || {}, it.row)); // v2.1.54: kỳ đã chuyển sản lượng → không ghi
+        if (carriedMsg) { it.action = "locked"; it.reason = carriedMsg.replace(/^⛔ /, ""); return; }
         if (p.table === "chamcong") {
           var leaveError = C.leaveReconciliation.attendanceMutation(db, it.target || null, Object.assign({}, it.target || {}, it.row));
           if (leaveError) { it.action = "locked"; it.reason = leaveError; return; }
@@ -1026,6 +1036,26 @@
     });
     setTimeout(function () { inp.focus(); }, 30);
     return closeFn;
+  }
+  // v2.1.54: Thông báo / xác nhận TRONG app thay cho alert()/confirm() của trình duyệt (không chặn luồng, cùng giao diện sáng/tối).
+  // uiNotice: nếu đang mở một hộp (form đang nhập) thì chèn thông báo ngay đầu hộp — KHÔNG đóng, không mất dữ liệu đang nhập; nếu không thì mở hộp "Thông báo".
+  function uiNotice(message, title) {
+    var text = String(message == null ? "" : message), m = $("#modal"), body = m && !/\bhide\b/.test(m.className) && m.querySelector(".dlg .bd");
+    if (body) {
+      var old = body.querySelector("[data-ui-notice-inline]");
+      if (old) old.remove();
+      body.insertBefore(h("div", { class: "warn", role: "alert", "data-ui-notice-inline": "1", style: "white-space:pre-line", text: text }), body.firstChild);
+      toast(text.split("\n")[0]);
+      return;
+    }
+    modal(title || "Thông báo", h("div", { "data-ui-notice": "1", role: "alert", style: "white-space:pre-line", text: text }), function (close) { return [btn("Đóng", "", close)]; });
+  }
+  // uiConfirm: hỏi Có/Không trong app; chỉ gọi onYes khi người dùng bấm nút đồng ý. opts: okText, cancelText, danger, title, onNo.
+  function uiConfirm(message, onYes, opts) {
+    opts = opts || {};
+    modal(opts.title || "Xác nhận", h("div", { "data-ui-confirm": "1", style: "white-space:pre-line", text: String(message == null ? "" : message) }), function (close) {
+      return [btn(opts.cancelText || "Hủy", "", function () { close(); if (opts.onNo) opts.onNo(); }), btn(opts.okText || "Đồng ý", opts.danger ? "red" : "pri", function () { close(); onYes(); })];
+    });
   }
   // Hộp nhập MẬT KHẨU (che ký tự, KHÔNG cắt khoảng trắng, không ghi vào dữ liệu/nhật ký). opts: confirm (nhập 2 lần), optional (cho phép bỏ trống), okText
   function askPassword(title, message, opts, cb) {
@@ -1773,7 +1803,7 @@
           var isDay = /^\d\d$/.test(c), cls = isDay ? "day" : "";
           if (isDay) { var dt = new Date(st.nam, st.thang - 1, +c); if (dt.getMonth() === st.thang - 1 && dt.getDay() === 0) cls += " we"; }
           var nameTd;
-          var setWarn = function (msg) { inp.classList.toggle("warn-cell", !!msg); inp.style.borderColor = msg ? "#d97706" : ""; if (msg) inp.title = msg; };
+          var setWarn = function (msg) { inp.classList.toggle("warn-cell", !!msg); inp.style.borderColor = msg ? "var(--warn)" : ""; if (msg) inp.title = msg; };
           var inp = makeInput(c, r[c], function (v) {
             if (isCat) { // danh mục: chỉ cập nhật bản nháp, KHÔNG ghi dữ liệu
               if (!editing) { inp.value = r[c] == null ? "" : r[c]; return; }
@@ -1802,7 +1832,7 @@
               }
             }
             if (pE.retro) toast("⚠ Hồi tố: dòng này có hiệu lực trong kỳ đã chốt " + pE.impact.periods.map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi");
-            if (!commit(pE, { audit: theoKy ? false : "retro", action: "Sửa danh mục" })) { inp.value = r[c] == null ? "" : r[c]; return; }
+            if (!commit(pE, { audit: theoKy ? false : "retro", action: theoKy ? "Sửa dữ liệu nhập" : "Sửa danh mục" })) { inp.value = r[c] == null ? "" : r[c]; return; }
             if (inp.value !== n.value && !isDay) inp.value = n.value;
             save(key); refreshInputReview(); if (c === "Mã NV" && nameTd) nameTd.textContent = tenNV(n.value) || (n.value ? "⚠ chưa có trong Nhân sự" : ""); if (isDay) updTot();
           }, null, key);
@@ -1821,7 +1851,7 @@
             if (overwriteCount >= 1) {
               if (!confirm("Sẽ ghi đè " + overwriteCount + " dòng hiện có, thêm " + addCount + " dòng mới. Tiếp tục?")) return;
             }
-            var bad = 0, warnCnt = 0, skip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
+            var bad = 0, warnCnt = 0, skip = 0, carriedSkip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
             var okTxn = txn([key], function () {
               lines.forEach(function (ln, li) {
                 var tgt = idx[n + li], cand = tgt == null ? newRow() : Object.assign({}, db[key][tgt]);
@@ -1841,7 +1871,7 @@
                 var cur0 = tgt == null ? null : db[key][tgt]; if (ID.checkWrite(db, key, cur0, cand)) { skip++; return; } // CCCD đã thuộc người khác: không ghi dòng này
                 var pP = tgt == null ? REPO.plan("insert", key, null, cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] }) : REPO.plan("update", key, db[key][tgt], cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] });
                 var rP = pP.ok ? REPO.apply(pP, { audit: theoKy ? false : "retro", action: "Dán dữ liệu" }) : pP;
-                if (!rP.ok) { skip++; return; }
+                if (!rP.ok) { if (rP.code === "carried") carriedSkip++; else skip++; return; } // v2.1.54: kỳ đã chuyển sản lượng — repository chặn từng dòng
                 if (tgt == null) { addApplied++; idx.push(db[key].length - 1); } else ovApplied++;
                 // Danh mục chồng lên kỳ đã chốt: repository đã ghi nhật ký [HỒI TỐ] từng dòng — đếm lại để cảnh báo (không chặn)
                 if (rP.retro) { retro++; rP.impact.periods.forEach(function (p) { retroKy[p] = 1; }); }
@@ -1849,14 +1879,14 @@
               return true;
             });
             if (!okTxn) { alert("Chưa dán được: " + lastTxnError); return; }
-            draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
+            draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (carriedSkip ? " · ⛔ bỏ qua " + carriedSkip + " dòng thuộc kỳ đã chuyển sản lượng (đã khóa)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
               (retro ? " · ⚠ " + retro + " dòng hồi tố kỳ đã chốt " + Object.keys(retroKy).sort().map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi" : ""));
           });
           if (isDay && key === "chamcong") {
             var paint = function () {
               var dc0 = VAL.dayCell(c, inp.value, r["Kỳ"], knownPcLabels);
               inp.className = dayCls(inp.value, r["Hình thức công"]) + (dc0 && dc0.warn ? " c-warn" : "");
-              if (dc0 && dc0.warn) { inp.style.outline = "2px solid #d97706"; if (!lkc) inp.title = dc0.warn; }
+              if (dc0 && dc0.warn) { inp.style.outline = "2px solid var(--warn)"; if (!lkc) inp.title = dc0.warn; }
               else { inp.style.outline = ""; if (!lkc) inp.title = ""; }
             };
             paint(); inp.addEventListener("input", paint); inp.addEventListener("change", function () { setTimeout(paint, 0); });
@@ -1868,7 +1898,7 @@
             var paintKl = function () {
               var qs1 = String(inp.value == null ? "" : inp.value).trim(), qn1 = Number(qs1.replace(",", "."));
               var badKl = !/^\d+(?:[.,]\d+)?$/.test(qs1) || !(qn1 > 0) || !isFinite(qn1);
-              inp.style.outline = badKl ? "2px solid #dc2626" : "";
+              inp.style.outline = badKl ? "2px solid var(--red)" : "";
               if (badKl) inp.title = "Nhập số lớn hơn 0";
             };
             paintKl(); inp.addEventListener("input", paintKl); inp.addEventListener("change", function () { setTimeout(paintKl, 0); });
@@ -2622,7 +2652,7 @@
       rows.slice(pgN.start, pgN.end).forEach(function (x) {
         var r = x.r, hd = x.hh.hd || {}, het = hd["Ngày hết hạn"] || "", soon = het && !hd["Ngày chấm dứt"] && het <= isoLocal(new Date(Date.now() + 30 * 864e5));
         var e = h("tr", { class: "click", on: { click: function () { st.tab = "nv"; st.nv = r["Mã NV"]; st.nvTab = "canhan"; st.hd = null; render(); } } });
-        [r["Mã NV"], r["Họ và tên"], x.hh.tenPB, x.hh.tenCV, hd["Hình thức HĐLĐ"] || "", het].forEach(function (v, i) { e.appendChild(h("td", { class: "t", text: v || "", style: i === 5 && soon ? "color:#c0362c;font-weight:600" : "" })); });
+        [r["Mã NV"], r["Họ và tên"], x.hh.tenPB, x.hh.tenCV, hd["Hình thức HĐLĐ"] || "", het].forEach(function (v, i) { e.appendChild(h("td", { class: "t", text: v || "", style: i === 5 && soon ? "color:var(--red);font-weight:600" : "" })); });
         if (seePay) e.appendChild(h("td", { class: "r", text: x.hh.ct ? fmt(E.money(x.hh.ct["Lương thỏa thuận"])) : "" }));
         e.appendChild(h("td", { class: "t" }, [h("span", { class: "tag " + (r["Trạng thái"] === "Đã nghỉ việc" ? "off" : "on"), text: r["Trạng thái"] || "" })]));
         tb.appendChild(e);
@@ -2639,7 +2669,7 @@
     var cols = columns || Object.keys(rows[0]), t = h("table"), tr = h("tr");
     cols.forEach(function (c) { tr.appendChild(h("th", { text: c })); }); t.appendChild(h("thead", {}, [tr]));
     var tb = h("tbody");
-    var simpleRow = function (r) { var x = h("tr"); cols.forEach(function (c) { var v = r[c]; var cell = h("td", { class: typeof v === "number" ? "r" : "t", text: v instanceof HTMLElement ? "" : (typeof v === "number" ? qtyText(v) : (v == null ? "" : v)), style: v === "ĐÃ QUÁ HẠN" ? "color:#c0362c;font-weight:700" : "" }); if (v instanceof HTMLElement) cell.appendChild(v); x.appendChild(cell); }); return x; };
+    var simpleRow = function (r) { var x = h("tr"); cols.forEach(function (c) { var v = r[c]; var cell = h("td", { class: typeof v === "number" ? "r" : "t", text: v instanceof HTMLElement ? "" : (typeof v === "number" ? qtyText(v) : (v == null ? "" : v)), style: v === "ĐÃ QUÁ HẠN" ? "color:var(--red);font-weight:700" : "" }); if (v instanceof HTMLElement) cell.appendChild(v); x.appendChild(cell); }); return x; };
     t.appendChild(tb); // v2.1.2: bảng nhiều dòng chỉ dựng phần đang nhìn thấy (ui/virtual-table.js); ≤ 150 dòng và khi In vẫn dựng đủ như cũ
     var twS = h("div", { class: "tw" }, [t]), VTs = window.HAKUI && window.HAKUI.virtualTable;
     if (VTs) VTs.attach({ scroller: twS, tbody: tb, rows: rows, renderRow: simpleRow, cols: cols.length });
@@ -3969,9 +3999,9 @@
     f.appendChild(fld("Mã công thức *", iMa)); f.appendChild(fld("Tên công thức", iTen)); f.appendChild(fld("Hiệu lực từ", iTu));
     f.appendChild(btn("Lưu thành Nháp", "pri", function () {
       Wz.ma = iMa.value.trim(); Wz.ten = iTen.value; Wz.tu = iTu.value;
-      if (!Wz.ma) { alert("Nhập Mã công thức."); return; }
-      if (loi) { alert("Công thức đang lỗi, chưa lưu được."); return; }
-      var tuIso = Wz.tu ? VAL.normDate(Wz.tu) : ""; if (Wz.tu && !tuIso) { alert("Hiệu lực từ không đúng dạng dd/MM/yyyy."); return; }
+      if (!Wz.ma) { uiNotice("Nhập Mã công thức."); return; }
+      if (loi) { uiNotice("Công thức đang lỗi, chưa lưu được."); return; }
+      var tuIso = Wz.tu ? VAL.normDate(Wz.tu) : ""; if (Wz.tu && !tuIso) { uiNotice("Hiệu lực từ không đúng dạng dd/MM/yyyy."); return; }
       var fenv = { can: can, user: session ? session.tenDangNhap : "", db: db };
       var vals = { "Mã công thức": Wz.ma, "Tên công thức": Wz.ten || (T.custom ? Wz.ma : T.ten), "Loại": Wz.loai, "Biểu thức": biThuc, "Hiệu lực từ": tuIso, "Trạng thái": "Nháp", "Phiên bản": FAP.nextVersion(db, Wz.ma, Wz.loai), "Người lập": fenv.user, "Mô tả": T.moTa };
       if (!commit(REPO.plan("insert", "dm_congthuc", null, vals, { what: "tạo công thức từ trình thiết lập" }), { action: "Công thức tiền lương — Tạo Nháp " + Wz.ma })) return;
@@ -3987,7 +4017,7 @@
     var t = h("table");
     t.appendChild(h("tr", {}, [h("th", { text: "Biến" }), h("th", { text: "Tên" }), h("th", { text: "Đơn vị" }), h("th", { text: "Nguồn" }), h("th", { text: "Diễn giải" })]));
     FML.variables.VARS.forEach(function (v) {
-      t.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(v.name) + "</code>" }), h("td", { class: "t", text: v.label }), h("td", { class: "t", text: v.unit }), h("td", { class: "t", style: "color:#6c7a74", text: v.source }), h("td", { class: "t", text: v.desc })]));
+      t.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(v.name) + "</code>" }), h("td", { class: "t", text: v.label }), h("td", { class: "t", text: v.unit }), h("td", { class: "t", style: "color:var(--mut)", text: v.source }), h("td", { class: "t", text: v.desc })]));
     });
     box.appendChild(h("div", { class: "tw" }, [t])); return box;
   }
@@ -3999,7 +4029,7 @@
     box.appendChild(h("div", { class: "hint", text: "Công thức có sẵn để tham khảo / copy vào ô 'Biểu thức' ở tab tương ứng (Tăng ca / Phụ cấp / Hỗ trợ), hoặc dùng ngay ở tab 'Kiểm tra công thức' để chạy thử." }));
     CT_LOAI.forEach(function (lo) {
       box.appendChild(h("div", { class: "fh", text: ctLoaiTen(lo[0]) }));
-      CT_TEMPLATES.filter(function (x) { return x.loai === lo[0]; }).forEach(function (x) {
+      window.HAKCore.formulaTemplates.usable(lo[0]).forEach(function (x) { // v2.1.54: không hiện mẫu chuaKetNoi (engine chưa cấp biến — dùng sẽ lỗi khi tính)
         var card = h("div", { class: "slip", style: "margin-bottom:8px" });
         card.appendChild(h("div", { html: "<b>" + esc(x.ten) + "</b>" }));
         card.appendChild(h("div", { style: "font-family:monospace;background:var(--brandSoft, #eef3e8);padding:6px;border-radius:6px;margin:4px 0;word-break:break-all", text: x.bieuThuc }));
@@ -4008,6 +4038,13 @@
       });
     });
     return box;
+  }
+  /** v2.1.54: mã phụ cấp liên quan tới mã công thức đang thử, mã nào đang là nhãn công tác trên chấm công kỳ, mã nào có "Công chuẩn 2". */
+  function ctAllowanceLabelInfo(ma, nam, thang) {
+    var pcHL = E.hieuLuc(db.dm_phucap, "Mã phụ cấp", nam, thang), ky = nam + "-" + ("0" + thang).slice(-2);
+    var codes = Object.keys(pcHL).filter(function (m) { return m === ma || String(pcHL[m]["Loại công thức"] || "").trim() === ma; });
+    var labels = codes.filter(function (m) { return (db.chamcong || []).some(function (r) { return VAL.rowPeriod("chamcong", r) === ky && DAYS.some(function (d) { return E.tachCong(r[d]).nhan === m; }); }); });
+    return { codes: codes, labels: labels, cc2: codes.filter(function (m) { return E.money(pcHL[m]["Công chuẩn 2"]) > 0; }) };
   }
   /** Giá trị mặc định của 1 biến, lấy từ danh mục (mã tăng ca/phụ cấp/hỗ trợ cùng mã công thức) nếu có,
    * không thì lấy từ dữ liệu đã tính của 1 nhân viên/kỳ cụ thể (_ct — không tính lại), còn lại = nhập tay. */
@@ -4021,7 +4058,7 @@
       if (rPC) { if (name === "MUC_PHU_CAP") return E.money(rPC["Số tiền"]); if (name === "NGUONG_PHU_CAP") return E.num(rPC["Tham chiếu"]); }
     } else if (loai === "SUPPORT") {
       var rHT = E.hieuLuc(db.dm_hotro, "Mã hỗ trợ", nam, thang)[ma];
-      if (rHT) { if (name === "MUC_HO_TRO" || name === "DON_GIA_HO_TRO") return E.money(rHT["Số tiền"]); }
+      if (rHT) { if (name === "MUC_HO_TRO") return E.money(rHT["Số tiền"]); } // DON_GIA_HO_TRO không thuộc SCOPE.SUPPORT (formula-approval) — không gợi ý giá trị cho biến engine không cấp
     }
     return null;
   }
@@ -4067,6 +4104,8 @@
     var ta = h("textarea", { rows: 2, style: "width:100%;font-family:monospace" }); ta.value = T.expr;
     ta.addEventListener("change", function () { T.expr = ta.value; render(); });
     box.appendChild(ta);
+    // v2.1.54: dấu phẩy giữa hai chữ số ("0,5") — trong công thức dấu phẩy là dấu ngăn tham số hàm; số thập phân phải dùng dấu chấm
+    if (/\d,\d/.test(T.expr || "")) box.appendChild(h("div", { class: "warn", "data-ct-warn": "comma", text: "⚠ Biểu thức có dấu phẩy nằm giữa hai chữ số (VD \"0,5\"). Nếu đó là số thập phân, hãy dùng dấu chấm (0.5) — dấu phẩy chỉ dùng để ngăn các tham số của hàm (VD IF(A, B, C))." }));
     var vr = FML.validate(T.expr || "");
     if (!T.expr) { box.appendChild(h("div", { class: "hint", text: "Nhập hoặc chọn một công thức để thử." })); return box; }
     if (!vr.ok) { box.appendChild(h("div", { class: "warn", text: "⚠ Công thức không hợp lệ: " + vr.errors.map(function (e) { return e.message; }).join("; ") })); return box; }
@@ -4082,17 +4121,30 @@
       ctx[name] = +cur || 0;
       var inp = h("input", { class: "num", value: cur });
       inp.addEventListener("change", function () { T.vars[name] = E.num(inp.value); T.vars["_src_" + name] = "nhập tay"; render(); });
-      vt.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(name) + "</code> — " + esc((FML.variables.get(name) || {}).label || "") }), h("td", {}, [inp]), h("td", { class: "t", style: "color:#6c7a74", text: T.vars["_src_" + name] || "" })]));
+      vt.appendChild(h("tr", {}, [h("td", { class: "t", html: "<code>" + esc(name) + "</code> — " + esc((FML.variables.get(name) || {}).label || "") }), h("td", {}, [inp]), h("td", { class: "t", style: "color:var(--mut)", text: T.vars["_src_" + name] || "" })]));
     });
     box.appendChild(h("div", { class: "tw" }, [vt]));
     var ketQuaMoi = null, loi = null;
     try { ketQuaMoi = Math.round(FML.evaluate(T.expr, ctx)); } catch (e) { loi = e.message; }
-    var fieldCu = T.loai === "OVERTIME" ? "Tiền tăng ca" : T.loai === "ALLOWANCE" ? "Phụ cấp" : "Lương hỗ trợ";
+    // v2.1.54: mã phụ cấp gắn với công thức đang thử (Mã phụ cấp = mã thử, hoặc "Loại công thức" = mã thử) có thể là NHÃN CÔNG TÁC trên chấm công
+    // → cho chọn đối chiếu với cột "Phụ cấp công tác"; mã có "Công chuẩn 2" tính 1 lần/kỳ nên cảnh báo rõ.
+    var pcCTInfo = T.loai === "ALLOWANCE" && T.ma ? ctAllowanceLabelInfo(T.ma, T.nam, T.thang) : null;
+    if (pcCTInfo && pcCTInfo.labels.length) {
+      var selCot = h("select", { "aria-label": "Đối chiếu với cột", "data-ct-compare": "1" });
+      [["Phụ cấp", "Phụ cấp (theo Mã phụ cấp của nhân viên)"], ["Phụ cấp công tác", "Phụ cấp công tác (theo nhãn chấm công)"]].forEach(function (x) { selCot.appendChild(h("option", { value: x[0], text: x[1] })); });
+      if (!T.cot) T.cot = "Phụ cấp công tác";
+      selCot.value = T.cot;
+      selCot.addEventListener("change", function () { T.cot = selCot.value; render(); });
+      box.appendChild(h("div", { class: "fld" }, [h("label", { text: "Đối chiếu với cột" }), selCot]));
+      box.appendChild(h("div", { class: "hint", text: "Mã " + pcCTInfo.labels.join(", ") + " đang là nhãn công tác trên chấm công kỳ " + T.thang + "/" + T.nam + ": phụ cấp công tác tính theo số ngày mang nhãn (biến CONG_HUONG_PHU_CAP), cộng dồn mọi nhãn của nhân viên." }));
+    }
+    if (pcCTInfo && pcCTInfo.cc2.length) box.appendChild(h("div", { class: "warn", "data-ct-warn": "cc2", text: "⚠ Mã " + pcCTInfo.cc2.join(", ") + " có 'Công chuẩn 2': phụ cấp công tác tính 1 lần/kỳ khi có ít nhất 1 công BT mang nhãn (CONG_HUONG_PHU_CAP = số ngày BT mang nhãn), và Công chuẩn 2 thay Công chuẩn thường cho cả lương thời gian, tăng ca của người đó. Kết quả thử ở đây chỉ khớp bảng lương khi các biến bên dưới đúng như vậy." }));
+    var fieldCu = T.loai === "OVERTIME" ? "Tiền tăng ca" : T.loai === "ALLOWANCE" ? (pcCTInfo && pcCTInfo.labels.length && T.cot === "Phụ cấp công tác" ? "Phụ cấp công tác" : "Phụ cấp") : "Lương hỗ trợ";
     var ketQuaCu = b ? b[fieldCu] : null;
     var kq = h("div", { class: "kpis" });
     kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Kết quả công thức này" }), h("b", { text: loi ? "⚠ lỗi" : fmt(ketQuaMoi) })]));
     if (b) kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Đang áp dụng cho " + T.maNV + " (" + fieldCu + ")" }), h("b", { text: fmt(ketQuaCu) })]));
-    if (b && !loi) kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Chênh lệch" }), h("b", { style: ketQuaMoi - ketQuaCu ? "color:#c0362c" : "", text: (ketQuaMoi - ketQuaCu > 0 ? "+" : "") + fmt(ketQuaMoi - ketQuaCu) })]));
+    if (b && !loi) kq.appendChild(h("div", { class: "kpi" }, [h("small", { text: "Chênh lệch" }), h("b", { style: ketQuaMoi - ketQuaCu ? "color:var(--red)" : "", text: (ketQuaMoi - ketQuaCu > 0 ? "+" : "") + fmt(ketQuaMoi - ketQuaCu) })]));
     box.appendChild(kq);
     if (loi) box.appendChild(h("div", { class: "warn", text: "⚠ Lỗi khi tính: " + loi }));
     box.appendChild(h("div", { class: "hint", style: "margin-top:8px", text: "Chỉ chạy thử trong màn hình này — chưa lưu, chưa đổi bảng lương/kỳ đã chốt. Muốn áp dụng thật: lưu biểu thức này vào tab " + ctLoaiTen(T.loai) + " (Trạng thái = Hiệu lực)." }));
@@ -4104,7 +4156,7 @@
   function ctFenv() { return { can: can, user: session ? session.tenDangNhap : "", db: db }; }
   function ctChuyen(r, to) {
     var reason = String(st.ctReason || "").trim(); // Electron không hỗ trợ prompt() → lý do nhập ở ô phía trên bảng
-    if ((to === "Hiệu lực" || to === "Ngừng") && !reason) { alert("Nhập 'Lý do thay đổi' vào ô phía trên bảng trước khi " + CT_LBL[to].toLowerCase() + " công thức."); return; }
+    if ((to === "Hiệu lực" || to === "Ngừng") && !reason) { uiNotice("Nhập 'Lý do thay đổi' vào ô phía trên bảng trước khi " + CT_LBL[to].toLowerCase() + " công thức."); return; }
     var vals = { "Trạng thái": to }; if (reason) vals["Lý do thay đổi"] = reason;
     // V10.2: lưu NGAY từng bước chuyển trạng thái (txn) — tiến trình chính kiểm từng bước một, không gộp nhiều bước vào một lần lưu trễ
     if (!txn(["dm_congthuc"], function () { return !!commit(REPO.plan("update", "dm_congthuc", r, vals, { what: CT_LBL[to].toLowerCase() + " công thức" }), { confirm: true, action: "Công thức tiền lương — " + CT_LBL[to] + " " + (r["Mã công thức"] || "") }); })) return;
@@ -4129,9 +4181,9 @@
     body.appendChild(fld("Biểu thức", ta)); body.appendChild(msg);
     modal("Sửa bản nháp — " + (r["Mã công thức"] || "") + " v" + (r["Phiên bản"] || 1), body, function (close) {
       return [btn("Hủy", "", close), btn("Lưu nháp", "pri", function () {
-        if (!chk()) { alert("Biểu thức chưa hợp lệ."); return; }
+        if (!chk()) { uiNotice("Biểu thức chưa hợp lệ."); return; }
         var tu = iTu.value.trim() ? VAL.normDate(iTu.value) : "", den = iDen.value.trim() ? VAL.normDate(iDen.value) : "";
-        if ((iTu.value.trim() && !tu) || (iDen.value.trim() && !den)) { alert("Ngày không đúng dạng dd/MM/yyyy."); return; }
+        if ((iTu.value.trim() && !tu) || (iDen.value.trim() && !den)) { uiNotice("Ngày không đúng dạng dd/MM/yyyy."); return; }
         var vals = { "Tên công thức": iTen.value, "Biểu thức": ta.value.trim(), "Hiệu lực từ": tu || "", "Hiệu lực đến": den || "" };
         if (!txn(["dm_congthuc"], function () { return !!commit(REPO.plan("update", "dm_congthuc", r, vals, { what: "sửa công thức nháp" }), { action: "Công thức tiền lương — Sửa nháp " + (r["Mã công thức"] || "") }); })) return;
         close(); toast("Đã lưu bản nháp " + (r["Mã công thức"] || "")); render();
@@ -4188,10 +4240,11 @@
     var ma = r["Mã công thức"] || "", loai = r["Loại"] || "", ref = [];
     var P = FAP.PARENT[loai]; if (P) (db[P.table] || []).forEach(function (x) { if (String(x["Loại công thức"] || "").trim() === ma) ref.push(String(x[P.code] || "")); });
     var p = REPO.plan("remove", "dm_congthuc", r, null, { what: "xóa công thức chưa áp dụng" });
-    if (!p.ok) { alert("⛔ Không xóa được: " + p.msg); return; }
-    if (!confirm("Xóa công thức " + ma + " v" + (r["Phiên bản"] || 1) + " (" + (r["Trạng thái"] || "Nháp") + ")?\n\nBản này chưa áp dụng vào lương nên không ảnh hưởng số liệu." + (ref.length ? "\n\nLưu ý: mã " + ref.join(", ") + " đang chọn mã công thức này; sau khi xóa mã đó sẽ không còn công thức này để tra (dùng cách tính có sẵn của hệ thống)." : "") + "\nThao tác được ghi vào nhật ký.")) return;
-    if (!txn(["dm_congthuc"], function () { return !!commit(p, { action: "Công thức tiền lương — xóa bản chưa áp dụng " + ma + " v" + (r["Phiên bản"] || 1) }); })) return;
-    save(); toast("Đã xóa công thức " + ma); render();
+    if (!p.ok) { uiNotice("⛔ Không xóa được: " + p.msg); return; }
+    uiConfirm("Xóa công thức " + ma + " v" + (r["Phiên bản"] || 1) + " (" + (r["Trạng thái"] || "Nháp") + ")?\n\nBản này chưa áp dụng vào lương nên không ảnh hưởng số liệu." + (ref.length ? "\n\nLưu ý: mã " + ref.join(", ") + " đang chọn mã công thức này; sau khi xóa mã đó sẽ không còn công thức này để tra (dùng cách tính có sẵn của hệ thống)." : "") + "\nThao tác được ghi vào nhật ký.", function () {
+      if (!txn(["dm_congthuc"], function () { return !!commit(p, { action: "Công thức tiền lương — xóa bản chưa áp dụng " + ma + " v" + (r["Phiên bản"] || 1) }); })) return;
+      save(); toast("Đã xóa công thức " + ma); render();
+    }, { title: "Xóa công thức", okText: "Xóa", danger: true });
   }
   function ctHistoryPanel() {
     var box = h("div", { class: "card" });
@@ -6121,11 +6174,11 @@
   var PP_THUE = { VL: "Khấu trừ vãng lai (10% tổng thu nhập, hoặc mức riêng trong danh mục)", LT: "Lũy tiến theo biểu thuế hiệu lực", MIEN: "Miễn / tạm không trừ thuế" };
   function ctRow(tc, congThuc, giaTri, ketQua, bold) {
     return h("tr", { style: bold ? "font-weight:700" : "" }, [
-      h("td", { text: tc }), h("td", { style: "color:#6c7a74;font-size:12px", text: congThuc || "" }),
-      h("td", { style: "color:#6c7a74", text: giaTri == null ? "" : String(giaTri) }), h("td", { class: "r", text: ketQua == null ? "" : fmt(ketQua) })
+      h("td", { text: tc }), h("td", { style: "color:var(--mut);font-size:12px", text: congThuc || "" }),
+      h("td", { style: "color:var(--mut)", text: giaTri == null ? "" : String(giaTri) }), h("td", { class: "r", text: ketQua == null ? "" : fmt(ketQua) })
     ]);
   }
-  function ctSection(ten) { return h("tr", {}, [h("td", { colspan: 4, text: ten, style: "font-weight:700;padding-top:10px;border-bottom:1px solid #d3dcc7" })]); }
+  function ctSection(ten) { return h("tr", {}, [h("td", { colspan: 4, text: ten, style: "font-weight:700;padding-top:10px;border-bottom:1px solid var(--line)" })]); }
   function cachTinhEl(b) {
     var c = b["_ct"] || {}, box = h("div", { class: "slip" }), t = h("table");
     t.appendChild(h("tr", {}, [h("th", { text: "Chỉ tiêu" }), h("th", { text: "Công thức" }), h("th", { text: "Giá trị đã thế" }), h("th", { class: "r", text: "Kết quả" })]));
@@ -6188,7 +6241,7 @@
   function taxDetailEl(b, snapshot) {
     var c = b._ct || {}, box = h("div", { "data-tax-detail": "1" }), t = h("table");
     var row = function (k, v, note) { t.appendChild(h("tr", {}, [h("td", { class: "t", text: k }), h("td", { class: "r", text: v }), h("td", { class: "t hint", text: note || "" })])); };
-    var sec = function (x) { t.appendChild(h("tr", {}, [h("td", { colspan: 3, text: x, style: "font-weight:700;padding-top:8px;border-bottom:1px solid #d3dcc7" })])); };
+    var sec = function (x) { t.appendChild(h("tr", {}, [h("td", { colspan: 3, text: x, style: "font-weight:700;padding-top:8px;border-bottom:1px solid var(--line)" })])); };
     var nv = snapshot ? {} : (db.nhanvien || []).filter(function (n) { return n["Mã NV"] === b["Mã NV"]; })[0] || {};
     sec("1. Hồ sơ & cấu hình");
     row("Nhân viên", b["Mã NV"] + " — " + b["Họ và tên"], "kỳ " + ("0" + st.thang).slice(-2) + "/" + st.nam);

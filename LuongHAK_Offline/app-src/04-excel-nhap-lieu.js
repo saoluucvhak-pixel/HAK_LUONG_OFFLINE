@@ -241,8 +241,16 @@
       var text = function (r) { return cols.map(function (c) { return String(r[c] == null ? "" : r[c]).trim(); }).join(" / "); }, seen = {};
       (database[p.table] || []).forEach(function (r) { var k = VAL.nearKeyOf(p.table, r); if (k && !seen[k]) seen[k] = text(r); });
       p.summary.neardup = 0;
+      // v2.1.54: Phiếu cân (sản lượng, ban dăm) dùng CHUNG quy tắc VAL.ticketConflict với nhập tay/dán/bandam-entry —
+      // toàn dữ liệu + các dòng trước trong file; bắt cả phiếu giao thẳng cho NV trùng phiếu đang chia theo tổ (và ngược lại).
+      var ticketPool = (p.table === "sanluong" || p.table === "bandam") && VAL.ticketConflict ? (database[p.table] || []).slice() : null;
       p.items.forEach(function (it) {
         if (it.action !== "add" && it.action !== "update") return;
+        if (ticketPool && it.action === "add") {
+          var tc = VAL.ticketConflict(ticketPool, it.row, null);
+          if (tc) { var tcText = String(tc.row["Phiếu cân"] || "").trim() + (String(tc.row["Mã NV"] || "").trim() ? " / " + String(tc.row["Mã NV"]).trim() : " (chia theo tổ)"); it.action = "neardup"; it.reason = tc.kind === "mix" ? "Nghi trùng: Phiếu cân giống " + tcText + " đã có — không trộn giao thẳng cho NV với chia theo tổ trên một phiếu; không ghi" : "Nghi trùng: giống " + tcText + " đã có — chỉ khác chữ hoa/thường, khoảng trắng hoặc ký tự; không ghi để tránh nhân đôi"; return; }
+          ticketPool.push(it.row);
+        }
         var k = VAL.nearKeyOf(p.table, it.row);
         if (!k) return;
         if (seen[k] && it.action === "add") { it.action = "neardup"; it.reason = "Nghi trùng: giống " + seen[k] + " đã có — chỉ khác chữ hoa/thường, khoảng trắng hoặc ký tự; không ghi để tránh nhân đôi"; return; }
@@ -266,6 +274,8 @@
       p.items.forEach(function (it) {
         if (it.action !== "add" && it.action !== "update") return;
         if (!okT) { it.action = "locked"; it.reason = "Vai trò của bạn không có quyền ghi bảng này (" + PERM.PERMS[perm] + ")"; return; }
+        var carriedMsg = RP.carryLock(db, p.table, it.target || null, Object.assign({}, it.target || {}, it.row)); // v2.1.54: kỳ đã chuyển sản lượng → không ghi
+        if (carriedMsg) { it.action = "locked"; it.reason = carriedMsg.replace(/^⛔ /, ""); return; }
         if (p.table === "chamcong") {
           var leaveError = C.leaveReconciliation.attendanceMutation(db, it.target || null, Object.assign({}, it.target || {}, it.row));
           if (leaveError) { it.action = "locked"; it.reason = leaveError; return; }
@@ -536,6 +546,26 @@
     });
     setTimeout(function () { inp.focus(); }, 30);
     return closeFn;
+  }
+  // v2.1.54: Thông báo / xác nhận TRONG app thay cho alert()/confirm() của trình duyệt (không chặn luồng, cùng giao diện sáng/tối).
+  // uiNotice: nếu đang mở một hộp (form đang nhập) thì chèn thông báo ngay đầu hộp — KHÔNG đóng, không mất dữ liệu đang nhập; nếu không thì mở hộp "Thông báo".
+  function uiNotice(message, title) {
+    var text = String(message == null ? "" : message), m = $("#modal"), body = m && !/\bhide\b/.test(m.className) && m.querySelector(".dlg .bd");
+    if (body) {
+      var old = body.querySelector("[data-ui-notice-inline]");
+      if (old) old.remove();
+      body.insertBefore(h("div", { class: "warn", role: "alert", "data-ui-notice-inline": "1", style: "white-space:pre-line", text: text }), body.firstChild);
+      toast(text.split("\n")[0]);
+      return;
+    }
+    modal(title || "Thông báo", h("div", { "data-ui-notice": "1", role: "alert", style: "white-space:pre-line", text: text }), function (close) { return [btn("Đóng", "", close)]; });
+  }
+  // uiConfirm: hỏi Có/Không trong app; chỉ gọi onYes khi người dùng bấm nút đồng ý. opts: okText, cancelText, danger, title, onNo.
+  function uiConfirm(message, onYes, opts) {
+    opts = opts || {};
+    modal(opts.title || "Xác nhận", h("div", { "data-ui-confirm": "1", style: "white-space:pre-line", text: String(message == null ? "" : message) }), function (close) {
+      return [btn(opts.cancelText || "Hủy", "", function () { close(); if (opts.onNo) opts.onNo(); }), btn(opts.okText || "Đồng ý", opts.danger ? "red" : "pri", function () { close(); onYes(); })];
+    });
   }
   // Hộp nhập MẬT KHẨU (che ký tự, KHÔNG cắt khoảng trắng, không ghi vào dữ liệu/nhật ký). opts: confirm (nhập 2 lần), optional (cho phép bỏ trống), okText
   function askPassword(title, message, opts, cb) {

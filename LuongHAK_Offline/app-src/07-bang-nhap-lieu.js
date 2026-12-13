@@ -301,7 +301,7 @@
           var isDay = /^\d\d$/.test(c), cls = isDay ? "day" : "";
           if (isDay) { var dt = new Date(st.nam, st.thang - 1, +c); if (dt.getMonth() === st.thang - 1 && dt.getDay() === 0) cls += " we"; }
           var nameTd;
-          var setWarn = function (msg) { inp.classList.toggle("warn-cell", !!msg); inp.style.borderColor = msg ? "#d97706" : ""; if (msg) inp.title = msg; };
+          var setWarn = function (msg) { inp.classList.toggle("warn-cell", !!msg); inp.style.borderColor = msg ? "var(--warn)" : ""; if (msg) inp.title = msg; };
           var inp = makeInput(c, r[c], function (v) {
             if (isCat) { // danh mục: chỉ cập nhật bản nháp, KHÔNG ghi dữ liệu
               if (!editing) { inp.value = r[c] == null ? "" : r[c]; return; }
@@ -330,7 +330,7 @@
               }
             }
             if (pE.retro) toast("⚠ Hồi tố: dòng này có hiệu lực trong kỳ đã chốt " + pE.impact.periods.map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi");
-            if (!commit(pE, { audit: theoKy ? false : "retro", action: "Sửa danh mục" })) { inp.value = r[c] == null ? "" : r[c]; return; }
+            if (!commit(pE, { audit: theoKy ? false : "retro", action: theoKy ? "Sửa dữ liệu nhập" : "Sửa danh mục" })) { inp.value = r[c] == null ? "" : r[c]; return; }
             if (inp.value !== n.value && !isDay) inp.value = n.value;
             save(key); refreshInputReview(); if (c === "Mã NV" && nameTd) nameTd.textContent = tenNV(n.value) || (n.value ? "⚠ chưa có trong Nhân sự" : ""); if (isDay) updTot();
           }, null, key);
@@ -349,7 +349,7 @@
             if (overwriteCount >= 1) {
               if (!confirm("Sẽ ghi đè " + overwriteCount + " dòng hiện có, thêm " + addCount + " dòng mới. Tiếp tục?")) return;
             }
-            var bad = 0, warnCnt = 0, skip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
+            var bad = 0, warnCnt = 0, skip = 0, carriedSkip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
             var okTxn = txn([key], function () {
               lines.forEach(function (ln, li) {
                 var tgt = idx[n + li], cand = tgt == null ? newRow() : Object.assign({}, db[key][tgt]);
@@ -369,7 +369,7 @@
                 var cur0 = tgt == null ? null : db[key][tgt]; if (ID.checkWrite(db, key, cur0, cand)) { skip++; return; } // CCCD đã thuộc người khác: không ghi dòng này
                 var pP = tgt == null ? REPO.plan("insert", key, null, cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] }) : REPO.plan("update", key, db[key][tgt], cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] });
                 var rP = pP.ok ? REPO.apply(pP, { audit: theoKy ? false : "retro", action: "Dán dữ liệu" }) : pP;
-                if (!rP.ok) { skip++; return; }
+                if (!rP.ok) { if (rP.code === "carried") carriedSkip++; else skip++; return; } // v2.1.54: kỳ đã chuyển sản lượng — repository chặn từng dòng
                 if (tgt == null) { addApplied++; idx.push(db[key].length - 1); } else ovApplied++;
                 // Danh mục chồng lên kỳ đã chốt: repository đã ghi nhật ký [HỒI TỐ] từng dòng — đếm lại để cảnh báo (không chặn)
                 if (rP.retro) { retro++; rP.impact.periods.forEach(function (p) { retroKy[p] = 1; }); }
@@ -377,14 +377,14 @@
               return true;
             });
             if (!okTxn) { alert("Chưa dán được: " + lastTxnError); return; }
-            draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
+            draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (carriedSkip ? " · ⛔ bỏ qua " + carriedSkip + " dòng thuộc kỳ đã chuyển sản lượng (đã khóa)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
               (retro ? " · ⚠ " + retro + " dòng hồi tố kỳ đã chốt " + Object.keys(retroKy).sort().map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi" : ""));
           });
           if (isDay && key === "chamcong") {
             var paint = function () {
               var dc0 = VAL.dayCell(c, inp.value, r["Kỳ"], knownPcLabels);
               inp.className = dayCls(inp.value, r["Hình thức công"]) + (dc0 && dc0.warn ? " c-warn" : "");
-              if (dc0 && dc0.warn) { inp.style.outline = "2px solid #d97706"; if (!lkc) inp.title = dc0.warn; }
+              if (dc0 && dc0.warn) { inp.style.outline = "2px solid var(--warn)"; if (!lkc) inp.title = dc0.warn; }
               else { inp.style.outline = ""; if (!lkc) inp.title = ""; }
             };
             paint(); inp.addEventListener("input", paint); inp.addEventListener("change", function () { setTimeout(paint, 0); });
@@ -396,7 +396,7 @@
             var paintKl = function () {
               var qs1 = String(inp.value == null ? "" : inp.value).trim(), qn1 = Number(qs1.replace(",", "."));
               var badKl = !/^\d+(?:[.,]\d+)?$/.test(qs1) || !(qn1 > 0) || !isFinite(qn1);
-              inp.style.outline = badKl ? "2px solid #dc2626" : "";
+              inp.style.outline = badKl ? "2px solid var(--red)" : "";
               if (badKl) inp.title = "Nhập số lớn hơn 0";
             };
             paintKl(); inp.addEventListener("input", paintKl); inp.addEventListener("change", function () { setTimeout(paintKl, 0); });

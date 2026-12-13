@@ -34,7 +34,9 @@ const original=normalize(cp.execFileSync('git',['-c','safe.directory=*','show',b
 // Pin approved alpha.57 payroll and HR files. Keep the historical engine comparison below.
 const hashFile = file => require('node:crypto').createHash('sha256').update(normalize(fs.readFileSync(path.join(root, 'LuongHAK_Offline', file), 'utf8'))).digest('hex');
 // V10.4 (chủ sở hữu duyệt): công thức Đại Hiệp / Tổ tính bù ngày lễ (CL) và ngày không phát sinh sản lượng (0 tấn); SP chỉ tính công phép PN trừ khi có TG_LE_TANGCA.
-assert.equal(hashFile('engine.js'), 'f54dcc1720c0b53749be7fb1eff26e4f7b178d09a10486facdd72f24c0e769a5', 'Unapproved engine changes after v2.0.0');
+// v2.1.54 (chủ sở hữu đồng ý mở khóa 13/12/2026): phụ cấp có "Loại công thức" ALLOWANCE không dùng CONG_CHUAN vẫn tính khi Công chuẩn = 0
+// (trước: 0đ). Mã băm trước: f54dcc1720c0b53749be7fb1eff26e4f7b178d09a10486facdd72f24c0e769a5.
+assert.equal(hashFile('engine.js'), '664ecadb0440e0cb53699c89b754d1d7cadb735deecce46c51a9228ecf6a9d9f', 'Unapproved engine changes after v2.1.54');
 // v2.0.7 (chủ sở hữu duyệt): đối chiếu chấm công báo cả ô công TRỐNG như ô ghi 0 (kể cả không có dòng chấm công hoặc chỉ có PN/CL/CC).
 assert.equal(hashFile('hr.js'), '04e2c48954c4cb457759135414c0652087cb0b2acfc63c154dbbc3404c960201', 'Unapproved HR changes after v2.0.7');
 // alpha.58 (chủ sở hữu duyệt): chỉ đổi cách lấy 'hôm nay' của kiểm tra người phụ thuộc sang giờ máy (trước là UTC).

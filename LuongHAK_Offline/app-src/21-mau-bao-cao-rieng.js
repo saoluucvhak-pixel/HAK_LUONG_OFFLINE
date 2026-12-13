@@ -165,11 +165,11 @@
   var PP_THUE = { VL: "Khấu trừ vãng lai (10% tổng thu nhập, hoặc mức riêng trong danh mục)", LT: "Lũy tiến theo biểu thuế hiệu lực", MIEN: "Miễn / tạm không trừ thuế" };
   function ctRow(tc, congThuc, giaTri, ketQua, bold) {
     return h("tr", { style: bold ? "font-weight:700" : "" }, [
-      h("td", { text: tc }), h("td", { style: "color:#6c7a74;font-size:12px", text: congThuc || "" }),
-      h("td", { style: "color:#6c7a74", text: giaTri == null ? "" : String(giaTri) }), h("td", { class: "r", text: ketQua == null ? "" : fmt(ketQua) })
+      h("td", { text: tc }), h("td", { style: "color:var(--mut);font-size:12px", text: congThuc || "" }),
+      h("td", { style: "color:var(--mut)", text: giaTri == null ? "" : String(giaTri) }), h("td", { class: "r", text: ketQua == null ? "" : fmt(ketQua) })
     ]);
   }
-  function ctSection(ten) { return h("tr", {}, [h("td", { colspan: 4, text: ten, style: "font-weight:700;padding-top:10px;border-bottom:1px solid #d3dcc7" })]); }
+  function ctSection(ten) { return h("tr", {}, [h("td", { colspan: 4, text: ten, style: "font-weight:700;padding-top:10px;border-bottom:1px solid var(--line)" })]); }
   function cachTinhEl(b) {
     var c = b["_ct"] || {}, box = h("div", { class: "slip" }), t = h("table");
     t.appendChild(h("tr", {}, [h("th", { text: "Chỉ tiêu" }), h("th", { text: "Công thức" }), h("th", { text: "Giá trị đã thế" }), h("th", { class: "r", text: "Kết quả" })]));
@@ -232,7 +232,7 @@
   function taxDetailEl(b, snapshot) {
     var c = b._ct || {}, box = h("div", { "data-tax-detail": "1" }), t = h("table");
     var row = function (k, v, note) { t.appendChild(h("tr", {}, [h("td", { class: "t", text: k }), h("td", { class: "r", text: v }), h("td", { class: "t hint", text: note || "" })])); };
-    var sec = function (x) { t.appendChild(h("tr", {}, [h("td", { colspan: 3, text: x, style: "font-weight:700;padding-top:8px;border-bottom:1px solid #d3dcc7" })])); };
+    var sec = function (x) { t.appendChild(h("tr", {}, [h("td", { colspan: 3, text: x, style: "font-weight:700;padding-top:8px;border-bottom:1px solid var(--line)" })])); };
     var nv = snapshot ? {} : (db.nhanvien || []).filter(function (n) { return n["Mã NV"] === b["Mã NV"]; })[0] || {};
     sec("1. Hồ sơ & cấu hình");
     row("Nhân viên", b["Mã NV"] + " — " + b["Họ và tên"], "kỳ " + ("0" + st.thang).slice(-2) + "/" + st.nam);

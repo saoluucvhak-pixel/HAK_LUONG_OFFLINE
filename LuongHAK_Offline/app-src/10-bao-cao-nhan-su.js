@@ -5,7 +5,7 @@
     var cols = columns || Object.keys(rows[0]), t = h("table"), tr = h("tr");
     cols.forEach(function (c) { tr.appendChild(h("th", { text: c })); }); t.appendChild(h("thead", {}, [tr]));
     var tb = h("tbody");
-    var simpleRow = function (r) { var x = h("tr"); cols.forEach(function (c) { var v = r[c]; var cell = h("td", { class: typeof v === "number" ? "r" : "t", text: v instanceof HTMLElement ? "" : (typeof v === "number" ? qtyText(v) : (v == null ? "" : v)), style: v === "ĐÃ QUÁ HẠN" ? "color:#c0362c;font-weight:700" : "" }); if (v instanceof HTMLElement) cell.appendChild(v); x.appendChild(cell); }); return x; };
+    var simpleRow = function (r) { var x = h("tr"); cols.forEach(function (c) { var v = r[c]; var cell = h("td", { class: typeof v === "number" ? "r" : "t", text: v instanceof HTMLElement ? "" : (typeof v === "number" ? qtyText(v) : (v == null ? "" : v)), style: v === "ĐÃ QUÁ HẠN" ? "color:var(--red);font-weight:700" : "" }); if (v instanceof HTMLElement) cell.appendChild(v); x.appendChild(cell); }); return x; };
     t.appendChild(tb); // v2.1.2: bảng nhiều dòng chỉ dựng phần đang nhìn thấy (ui/virtual-table.js); ≤ 150 dòng và khi In vẫn dựng đủ như cũ
     var twS = h("div", { class: "tw" }, [t]), VTs = window.HAKUI && window.HAKUI.virtualTable;
     if (VTs) VTs.attach({ scroller: twS, tbody: tb, rows: rows, renderRow: simpleRow, cols: cols.length });
