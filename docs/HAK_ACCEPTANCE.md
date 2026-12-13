@@ -97,3 +97,34 @@ Kiểm cục bộ trước PR: `npm test` 1839 PASS / 0 FAIL; lint, build:app, l
 - Ma trận giữ nguyên **205 tiêu chí**, `TC-50`/`LC-26` `DEFERRED`, bảy `N/A` và quyết định `LU-D01..D08`. Không lấy dependency audit/build làm bằng chứng cho tiêu chí nghiệp vụ.
 
 **Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN, chỉ dùng khóa QA trong CI); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
+
+---
+
+# Bản ứng viên 2.1.53 (chưa phát hành)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.53 (`main`, PR [#255](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/255); gồm thay đổi dependency của PR [#251](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/251), Electron 45.3.2 → 45.7.0) |
+| Commit | `1321bba236d03babb0912b1d97d969936d63e4b7` |
+| CI PR #255 (head `7ab0854`) | [#1009 — 49057362379](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49057362379): success (lint/unit, inherited-quality, consolidation, E2E Electron, electron-e2e, workspace-visual, build Windows) |
+| CI push `luong-hak-v10-4-setup.yml` | [#1010 — 49059558697](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49059558697): success; `publish-release` bỏ qua đúng thiết kế |
+| Artifact | 16653822283 / `HAK-LUONG-V10.4-Windows-Setup-1010` (digest `sha256:0c5d0f900801beda3b0825e7214497884e47c11b8ff52c7efc5aab341606dba6`) |
+| Bộ cài (artifact CI) SHA-256 | `c7d84e8d34620cc2ec5bc246869d6a963b727b1b70b3ebead97beaf8a4b5430b` (theo log build "Tested installer SHA-256") |
+| Phát hành | CHƯA — chờ chủ sở hữu cho phép (`workflow_dispatch release_mode=publish`) |
+
+| QA (khóa QA chỉ trong CI) | Run | Kết quả |
+|---|---|---|
+| `qa-2147-p0.yml` (Standard User, P0 Desktop junction + symlink, trên EXE của run #1010, đối chiếu SHA-256 trên) | [49061590239](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49061590239) | success |
+| `qa-packaged-tc47.yml` (TC-47/LU-D07) | [49061591977](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49061591977) | success |
+| `qa-tc68-restore.yml` (Windows + Ubuntu) | [49061593451](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49061593451) | success |
+| `luong-hak-setup-gui-probe.yml` (Setup có giao diện trên Windows) | [49061635782](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49061635782) | success |
+| `qa-legacy-setup-probe.yml` trên `main` | [49061637219](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49061637219) | probe a success; probe b FAIL do probe còn chờ `alert()` cũ: từ 2.1.53 thông báo "Đã nâng cấp dữ liệu" là hộp của app và chặn cú nhấp của probe |
+| `qa-legacy-setup-probe.yml` sau khi sửa probe (nhánh `qa/luong-2.1.53-acceptance`, chỉ sửa tệp test) | [49062557916](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49062557916) | probe a + probe b success (12 vòng mỗi probe) |
+
+Kiểm cục bộ trước PR: `npm test` 1867 PASS / 0 FAIL; lint, build:app (`--check`), license-policy, kiểm hợp nhất OK; security_audit high = 0. Năm tệp chốt SHA-256 (`engine.js`, `hr.js`, `core/integrity.js`, `core/production-alloc.js`, `core/importer.js`) không đổi so với `bbe272a`. Test mới `tests/unit/v40-logic-ui-sync.test.js` (11 ca V2153-01..11).
+
+- Ngoại lệ CI do chủ sở hữu duyệt ngày 13/12/2026: thêm `core/tax-config.js` vào danh sách loại trừ của bước `inherited-quality` (sửa điều kiện chồng lấn hiệu lực cấu hình thuế, mục 1.4 đặc tả; test V2153-05). Công thức tính lương không đổi.
+- Ma trận giữ nguyên **205 tiêu chí**, `TC-50`/`LC-26` `DEFERRED`, bảy `N/A` và quyết định `LU-D01..D08`. Product ID `com.hakgroup.luongoffline`, App ID `vn.hak.luong`, khóa công khai HAK V4 không đổi; `HAKR1/HAKRA1` production vẫn `OFF`.
+- `node scripts/post-merge-check.cjs 2.1.53 --stable` (13/12/2026): FAIL mục 1, 3, 4, 5, 6, 7 vì chưa có tag/bản phát hành `v2.1.53`. Đúng trạng thái "chưa phát hành"; cần chạy lại sau khi chủ sở hữu phát hành.
+
+**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN, chỉ dùng khóa QA trong CI); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo); không tự băm lại EXE ngoài CI (SHA-256 lấy từ log build).

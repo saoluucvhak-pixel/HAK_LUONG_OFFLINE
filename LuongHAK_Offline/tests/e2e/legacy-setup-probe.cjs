@@ -39,6 +39,11 @@ async function round(k) {
     w.on('pageerror', (e) => events.push('pageerror: ' + mask(e.message).slice(0, 400)));
     w.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') events.push('console.' + m.type() + ': ' + mask(m.text()).slice(0, 300)); });
     await w.waitForSelector('#main > *');
+    // v2.1.53: thông báo "Đã nâng cấp dữ liệu" là hộp của app (không còn alert()); ghi lại rồi đóng như hộp alert trước đây.
+    if (await w.waitForSelector('#modal [data-cp-notice]', { timeout: 1500 }).then(() => true, () => false)) {
+      events.push('notice: ' + mask(await w.locator('#modal [data-cp-notice]').innerText()).slice(0, 300));
+      await w.click('#modal .dlg button:has-text("Đóng")');
+    }
     const sig0 = await w.evaluate(() => window.hakStore.sig());
     for (const [f, v] of [['cty', 'Test'], ['ma', 'TEST'], ['u', 'admin'], ['n', 'Admin'], ['p', 'Admin2026test'], ['p2', 'Admin2026test']]) await w.fill('#main input[data-f=' + f + ']', v);
     await w.click('#main button.big');
