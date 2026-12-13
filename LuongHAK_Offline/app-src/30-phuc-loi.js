@@ -3,13 +3,15 @@
     var user = session && session.tenDangNhap.toLowerCase();
     var next = Object.assign({}, db, { [table]: rows });
     var error = C.benefits.validateChanges(table, db, next, { user: user, perms: Object.keys(PERM.PERMS).filter(can) }, C.workflowApproval.mode(db));
-    if (error) { alert(error); return; }
+    if (error) { cpNotice(error); return; }
     var res = REPO.saveWorkflowRows(table, rows, action, detail);
-    if (!res || !res.ok) { alert(lastTxnError || (res && res.error) || lastSaveError || "Lưu thất bại"); return; }
+    if (!res || !res.ok) { cpNotice(lastTxnError || (res && res.error) || lastSaveError || "Lưu thất bại"); return; }
     if (done) done();
   }
   function benefitField(label, type, value) {
     var input = h("input", { class: "i", type: type, value: value || "", "aria-label": label });
+    // Ô số cho phép số thập phân (ví dụ 0,5 hộp/công); không có step="any" trình duyệt coi 0.5 là giá trị không hợp lệ.
+    if (type === "number") input.step = "any";
     return { input: input, field: h("label", { class: "fld" }, [label, input]) };
   }
   function benefitLineEditor(headers) {
@@ -85,9 +87,9 @@
       code.addEventListener("change", showPreview); from.input.addEventListener("input", showPreview); from.input.addEventListener("change", showPreview);
       body.appendChild(h("div", { class: "bar" }, [code, from.field, btn("Gắn tiêu chuẩn", "pri", function () {
         var row = { employee: ma, contract: contract, code: code.value, from: from.input.value };
-        if (!row.code || !row.from) { alert("Chọn mã tiêu chuẩn và ngày bắt đầu áp dụng."); return; }
+        if (!row.code || !row.from) { cpNotice("Chọn mã tiêu chuẩn và ngày bắt đầu áp dụng."); return; }
         var problem = C.benefits.standardProblem(db, row.code, row.from);
-        if (problem) { showPreview(); alert(problem); return; }
+        if (problem) { showPreview(); cpNotice(problem); return; }
         var rule = C.benefits.standardAt(db, row.code, row.from).rule;
         modal("Xác nhận gắn tiêu chuẩn", h("div", {}, [
           h("p", { text: ma + " · hợp đồng " + contract + " · tiêu chuẩn " + row.code + " áp dụng từ " + row.from + "." }),
@@ -106,5 +108,5 @@
 
   if (window.HAKIcons) { window.HAKIcons.watch($("#app")); window.HAKIcons.watch($("#modal")); }
   render();
-  if (migMsg.length) setTimeout(function () { alert("Đã nâng cấp dữ liệu:\n- " + migMsg.join("\n- ")); }, 300);
+  if (migMsg.length) setTimeout(function () { cpNotice("Đã nâng cấp dữ liệu:\n- " + migMsg.join("\n- ")); }, 300);
 })();

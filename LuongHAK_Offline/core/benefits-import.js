@@ -12,7 +12,7 @@
   };
   const cellText = value => value == null ? "" : String(value).trim();
   /**
-   * rows: [{ row: số dòng Excel, values: { "Mã phiếu": ..., ... } }]. Trả { vouchers: [{ id, action, doc, rows, issues }], errors }.
+   * rows: [{ row: số dòng Excel, values: { "Mã phiếu": ..., ... } }]. Trả { vouchers: [{ id, action, doc, rows, issues, warnings }], errors }.
    * action: new (phiếu nháp mới) · same (đã có phiếu y hệt: bỏ qua, không cộng lần hai) · replace (cập nhật phiếu nháp cùng mã) · error.
    * Mọi lỗi nêu số dòng Excel: thiếu mã, sai ngày, sai cỡ, vượt định mức, trùng dòng, đầu phiếu không nhất quán.
    */
@@ -43,20 +43,22 @@
     groups.forEach(group => {
       const existing = (db.benefitIssues || []).find(doc => doc.id === group.id), issues = group.issues.slice();
       const lines = group.lines.map(({ row, ...line }) => line);
-      let doc = null;
+      let doc = null, warnings = [];
       const valid = group.head && group.head.date;
       if (valid) {
         doc = buildVoucher(db, { type, id: group.id, date: group.head.date, place: group.head.place, purpose: group.head.purpose, lines: lines.map(line => ({ employee: line.employee, item: line.item, size: line.size, quantity: line.quantity, note: line.note })), maker: who }, deptOf);
         if (type === "milk") doc.lines.forEach(line => { delete line.size; });
         const probe = { ...projected, benefitIssues: projected.benefitIssues.filter(row => row.id !== group.id) };
         const reported = new Set(group.issues.map(message => (/^Dòng Excel (\d+)/.exec(message) || [])[1]));
-        reviewIssue(probe, doc).issues.forEach(message => {
+        const review = reviewIssue(probe, doc);
+        warnings = (review.warnings || []).map(message => group.id + " · " + message);
+        review.issues.forEach(message => {
           const at = /^Dòng (\d+)/.exec(message), source = at ? group.lines[Number(at[1]) - 1] : null;
           if (source && reported.has(String(source.row))) return; // dòng này đã có lỗi riêng: không báo trùng
           issues.push(source ? message.replace(/^Dòng \d+/, "Dòng Excel " + source.row) : group.id + " · " + message);
         });
       }
-      if (issues.length) doc = null;
+      if (issues.length) { doc = null; warnings = []; }
       let action = "new";
       if (existing) {
         const sig = voucher => JSON.stringify([docType(voucher), voucher.date, voucher.place || "", (voucher.lines || []).map(line => [line.employee, line.item, sizeOf(line), line.quantity]).sort()]);
@@ -69,7 +71,8 @@
       if (issues.length) action = "error";
       if (doc && existing && action === "replace") { doc.maker = existing.maker; }
       if (doc && action !== "error" && action !== "same") projected.benefitIssues = projected.benefitIssues.filter(row => row.id !== group.id).concat(Object.assign({}, doc, { status: "issued" }));
-      vouchers.push({ id: group.id, action, doc: action === "error" ? null : doc, rows: group.rows, issues, lines: group.lines });
+      // warnings: cảnh báo vượt định mức bảo hộ theo chức vụ/chu kỳ — chỉ để người dùng biết, không chặn lưu nháp.
+      vouchers.push({ id: group.id, action, doc: action === "error" ? null : doc, rows: group.rows, issues, warnings: action === "error" ? [] : warnings, lines: group.lines });
     });
     return { vouchers, errors, columns: TEMPLATE_COLUMNS[type] };
   }

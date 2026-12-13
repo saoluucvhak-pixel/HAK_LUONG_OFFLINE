@@ -90,4 +90,10 @@ Nguồn thật: `HAK_MASTER_V4.0.md` (30 tiêu chí TC01–TC30) và `docs/HAK_A
 
 Kiểm cục bộ trước PR: `npm test` 1839 PASS / 0 FAIL; lint, build:app, license-policy OK; security_audit high = 0. Test mới `tests/unit/v40-security-stability.test.js` (8 ca).
 
+## Bổ sung rà soát dependency và Apps Script — 12/12/2026
+
+- Ứng viên rà soát dependency nằm trên nhánh `fix/bao-mat-webapp-luong-2026-12-12`, chưa merge/phát hành; cập nhật Electron và dependency build không thay đổi công thức lương, bản phát hành, test scope hoặc trạng thái tiêu chí. Xem [báo cáo bảo mật](./SECURITY_REVIEW_2026-12-12.md) để biết kết quả kiểm chứng và giới hạn.
+- Báo cáo xác định rủi ro source Apps Script công khai nếu deployment đang hoạt động, nhưng deployment thực tế chưa được xác định. Không có kết luận nghiệm thu bảo mật deployment nào; đang chờ chủ sở hữu chọn archive deployment đã xác nhận không còn dùng, hoặc tiếp tục dùng và duyệt hardening trước khi phát hành phiên bản mới.
+- Ma trận giữ nguyên **205 tiêu chí**, `TC-50`/`LC-26` `DEFERRED`, bảy `N/A` và quyết định `LU-D01..D08`. Không lấy dependency audit/build làm bằng chứng cho tiêu chí nghiệp vụ.
+
 **Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN, chỉ dùng khóa QA trong CI); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).

@@ -1723,7 +1723,7 @@
       if (pcMode) {
         var T = LF.tongPhieuCan(idx.map(function (i2) { return db[key][i2]; })), unit = key === "bandam" ? " xe" : " tấn";
         pcTot.innerHTML = "";
-        pcTot.appendChild(h("div", { html: "<b>Tổng theo bộ lọc (" + esc(pcScopeText(key)) + "):</b> " + T.soPhieu + " phiếu · <b>" + fmt(T.tongKL) + unit + "</b> · đã phân bổ " + fmt(T.daPhanBo) + " · chờ phân bổ " + fmt(T.choPhanBo) + (T.trung.length ? " · <span style='color:#b00'>⚠ " + T.trung.length + " phiếu trùng khóa (chỉ tính 1 lần): " + esc(T.trung.slice(0, 5).join(", ")) + "</span>" : "") }));
+        pcTot.appendChild(h("div", { html: "<b>Tổng theo bộ lọc (" + esc(pcScopeText(key)) + "):</b> " + T.soPhieu + " phiếu · <b>" + fmt(T.tongKL) + unit + "</b> · đã phân bổ " + fmt(T.daPhanBo) + " · chờ phân bổ " + fmt(T.choPhanBo) + (T.trung.length ? " · <span style='color:var(--red)'>⚠ " + T.trung.length + " phiếu trùng khóa (chỉ tính 1 lần): " + esc(T.trung.slice(0, 5).join(", ")) + "</span>" : "") }));
         var fl = function (o) { return Object.keys(o).sort().map(function (k2) { return k2 + ": " + fmt(o[k2]); }).join(" · "); };
         pcTot.appendChild(h("details", { class: "hak-fold" }, [h("summary", { text: "Chi tiết theo ngày / phòng ban" }), h("div", { class: "hint", text: "Theo ngày — " + (fl(T.theoNgay) || "—") }), h("div", { class: "hint", text: "Theo phòng ban — " + (fl(T.theoPhongBan) || "—") })])); // 005B-UI002: gấp để bảng có chỗ
       }
@@ -4489,7 +4489,7 @@
     ck.items.forEach(function (x) {
       var tr = h("tr");
       tr.appendChild(h("td", { text: ICON[x.trangThai] + " " + x.id }));
-      tr.appendChild(h("td", { class: "t", html: "<b>" + esc(x.ten) + "</b>" + (x.chiTiet.length ? "<br><span style='color:#6c7a74;font-size:12px'>" + x.chiTiet.slice(0, 5).map(esc).join("<br>") + (x.chiTiet.length > 5 ? "<br>…(" + (x.chiTiet.length - 5) + " dòng nữa)" : "") + "</span>" : "") }));
+      tr.appendChild(h("td", { class: "t", html: "<b>" + esc(x.ten) + "</b>" + (x.chiTiet.length ? "<br><span style='color:var(--mut);font-size:12px'>" + x.chiTiet.slice(0, 5).map(esc).join("<br>") + (x.chiTiet.length > 5 ? "<br>…(" + (x.chiTiet.length - 5) + " dòng nữa)" : "") + "</span>" : "") }));
       t.appendChild(tr);
     });
     body.appendChild(h("div", { class: "tw" }, [t]));
@@ -6105,7 +6105,7 @@
     var s = h("div", { class: "slip" });
     if (congTy()["Tên công ty"]) s.appendChild(h("div", { text: congTy()["Tên công ty"], style: "font-weight:700;text-transform:uppercase;font-size:13px" }));
     s.appendChild(h("h3", { text: "PHIẾU LƯƠNG THÁNG " + ("0" + st.thang).slice(-2) + "/" + st.nam, style: "text-align:center;margin:4px 0 10px" }));
-    s.appendChild(h("div", { class: "head", html: "<b>" + esc(b["Họ và tên"]) + "</b> · Mã NV: " + esc(b["Mã NV"]) + (b["Phòng ban"] ? " · " + esc(b["Phòng ban"]) : "") + "<br><span style='color:#6c7a74'>Tổng công: " + b["Tổng công"] + " / Công chuẩn: " + b["Công chuẩn"] + (b["Sản lượng (tấn)"] ? " · Sản lượng: " + b["Sản lượng (tấn)"] + " tấn" : "") + "</span>" }));
+    s.appendChild(h("div", { class: "head", html: "<b>" + esc(b["Họ và tên"]) + "</b> · Mã NV: " + esc(b["Mã NV"]) + (b["Phòng ban"] ? " · " + esc(b["Phòng ban"]) : "") + "<br><span style='color:var(--mut)'>Tổng công: " + b["Tổng công"] + " / Công chuẩn: " + b["Công chuẩn"] + (b["Sản lượng (tấn)"] ? " · Sản lượng: " + b["Sản lượng (tấn)"] + " tấn" : "") + "</span>" }));
     var t = h("table");
     slipLines(b).forEach(function (l) {
       if (l.sec) t.appendChild(h("tr", { class: "sec" }, [h("td", { colspan: 2, text: l.sec })]));
@@ -8470,6 +8470,22 @@
   // Một nơi lập và nhập phiếu (Nghiệp vụ nhân sự → Cấp phát). Số liệu và quy tắc nằm ở C.benefits (dùng chung với tiến trình chính).
   var CP_TYPES = [["all", "Tất cả"], ["milk", "Sữa phúc lợi"], ["ppe", "Bảo hộ lao động"]];
   var CP_STATUS = [{ value: "draft", label: "Nháp" }, { value: "issued", label: "Đã cấp" }, { value: "recalled", label: "Đã thu hồi" }];
+  /**
+   * Thông báo trong app thay cho cpNotice(): cpNotice() của Electron trên Windows có thể làm kẹt focus bàn phím sau khi đóng.
+   * Không có hộp thoại nào đang mở → mở hộp "Thông báo" có nút Đóng. Đang mở hộp thoại → ghi dòng cảnh báo ngay trong hộp đó
+   * (không đóng hộp, giữ nguyên nội dung đang nhập) và hiện toast.
+   */
+  function cpNotice(message) {
+    var text = String(message == null ? "" : message), m = $("#modal"), body = m && !/\bhide\b/.test(m.className) && m.querySelector(".dlg .bd");
+    if (body) {
+      var old = body.querySelector("[data-cp-notice-inline]");
+      if (old) old.remove();
+      body.insertBefore(h("div", { class: "warn", role: "alert", "data-cp-notice-inline": "1", style: "white-space:pre-line", text: text }), body.firstChild);
+      toast(text.split("\n")[0]);
+      return;
+    }
+    modal("Thông báo", h("div", { "data-cp-notice": "1", style: "white-space:pre-line", text: text }), function (close) { return [btn("Đóng", "", close)]; });
+  }
   /** Trạng thái giao diện: bộ lọc, trang, màn hình đang mở và nơi quay lại được giữ trong phiên (st.cp, st.pg.capphat). */
   function cpState() { return (st.cp = st.cp || { type: "all", view: "list", returnView: "list", mode: "summary", bySize: false, f: SFC.empty(), draft: null, open: null, back: null }); }
   function cpDeptOf() {
@@ -8693,7 +8709,7 @@
       tools.appendChild(qty);
       tools.appendChild(btn("Điền cho cả tổ", "", function () {
         var info0 = itemInfo(item.value), n = Number(qty.value);
-        if (!dept.value || !item.value || !Number.isSafeInteger(n) || n <= 0 || (type === "ppe" && info0 && info0.sizes.length && !size.value)) { alert("Chọn tổ, mặt hàng" + (type === "ppe" ? ", kích cỡ (nếu có)" : "") + " và số lượng nguyên dương."); return; }
+        if (!dept.value || !item.value || !Number.isSafeInteger(n) || n <= 0 || (type === "ppe" && info0 && info0.sizes.length && !size.value)) { cpNotice("Chọn tổ, mặt hàng" + (type === "ppe" ? ", kích cỡ (nếu có)" : "") + " và số lượng nguyên dương."); return; }
         var have = {}; d.lines.forEach(function (l) { have[l.employee + "|" + l.item + "|" + (l.size || "")] = 1; });
         var added = 0;
         (db.nhanvien || []).forEach(function (r) {
@@ -8702,7 +8718,7 @@
           if (type === "milk" && !C.benefits.entitlement(db, ma, d.date.slice(0, 7)).some(function (e) { return e.code === item.value && e.allowance > 0; })) return;
           d.lines.push({ employee: ma, item: item.value, size: type === "ppe" ? size.value : "", quantity: n, note: "" }); added++;
         });
-        if (!added) alert("Không có thêm người phù hợp trong tổ."); else toast("Đã thêm " + added + " người — sửa từng dòng nếu cần.");
+        if (!added) cpNotice("Không có thêm người phù hợp trong tổ."); else toast("Đã thêm " + added + " người — sửa từng dòng nếu cần.");
         redrawLines();
       }));
       recv.appendChild(tools);
@@ -8725,7 +8741,8 @@
           function (close) { return [btn("Hủy", "", close), btn("Vẫn xác nhận cấp phát", "pri", function () { close(); go(); })]; });
       }));
       else bar.appendChild(h("span", { class: "hint", "data-cp-confirm-hint": "1", style: "margin:0", text: mode === "roles" ? "Cần người có quyền xác nhận khác người lập." : "Cần quyền Quản trị để xác nhận." }));
-      if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
+      // Khớp core/benefits-rules.validateChanges: người lập hủy nháp của chính mình, hoặc người có quyền xác nhận.
+      if ((can("hr.edit") && doc.maker === me) || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
         askText("Hủy phiếu nháp " + doc.id, "Ghi rõ lý do hủy.", { label: "Lý do", required: true }, function (reason) { cpTransition(doc, { status: "recalled", recalledBy: me, reason: reason }, "Hủy phiếu nháp"); });
       }));
     }
@@ -8749,12 +8766,12 @@
   }
   function cpSaveDraft(d) {
     var id = String(d.id || "").trim();
-    if (!id) { alert("Nhập mã phiếu."); return; }
-    if (!VAL.normDate(d.date)) { alert("Ngày giao không hợp lệ."); return; }
+    if (!id) { cpNotice("Nhập mã phiếu."); return; }
+    if (!VAL.normDate(d.date)) { cpNotice("Ngày giao không hợp lệ."); return; }
     var lines = d.lines.filter(function (l) { return l.employee || l.item || l.quantity || l.note; }).map(function (l) { return { employee: l.employee, item: l.item, size: l.size || "", quantity: Number(l.quantity), note: l.note || "" }; });
-    if (!lines.length) { alert("Phiếu chưa có người nhận."); return; }
+    if (!lines.length) { cpNotice("Phiếu chưa có người nhận."); return; }
     var others = (db.benefitIssues || []).filter(function (row) { return row.id !== id; });
-    if (d.isNew && others.length !== (db.benefitIssues || []).length) { alert("Mã phiếu đã tồn tại."); return; }
+    if (d.isNew && others.length !== (db.benefitIssues || []).length) { cpNotice("Mã phiếu đã tồn tại."); return; }
     var doc = C.benefits.buildVoucher(db, { type: d.type, id: id, date: d.date, place: d.place, purpose: d.purpose, note: d.note, lines: lines, maker: d.maker }, cpDeptOf());
     if (d.type === "milk") doc.lines.forEach(function (l) { delete l.size; });
     var check = C.benefits.reviewIssue(Object.assign({}, db, { benefitIssues: others }), doc);
@@ -8766,7 +8783,7 @@
   // ---------- Thu hồi một phần / đổi cỡ ----------
   function cpAdjustDialog(doc) {
     var type = C.benefits.docType(doc), rows = C.benefits.recallable(db, doc.id).filter(function (r) { return r.remaining > 0; }), me = session.tenDangNhap.toLowerCase();
-    if (!rows.length) { alert("Phiếu này đã thu hồi hết."); return; }
+    if (!rows.length) { cpNotice("Phiếu này đã thu hồi hết."); return; }
     var table = h("table", { "data-cp-adjust": "1" }), tr = h("tr");
     ["Mã NV", "Họ và tên", "Mặt hàng", "Kích cỡ", "Đã cấp", "Đã thu hồi", "Còn lại", "Thu hồi", type === "ppe" ? "Đổi sang cỡ" : ""].filter(Boolean).forEach(function (c) { tr.appendChild(h("th", { text: c })); });
     table.appendChild(h("thead", {}, [tr]));
@@ -8795,15 +8812,15 @@
           var line = { employee: c.r.employee, item: c.r.item, size: c.r.size, quantity: n };
           if (c.newSize && c.newSize.value) { resizeOut.push(line); resizeIn.push({ employee: c.r.employee, item: c.r.item, size: c.newSize.value, quantity: n }); } else recall.push(line);
         });
-        if (recall.some(function (l) { return l.bad; })) { alert("Số thu hồi phải là số nguyên dương."); return; }
-        if (!why) { alert("Ghi lý do thu hồi hoặc điều chỉnh."); return; }
-        if (!recall.length && !resizeOut.length) { alert("Chưa nhập số thu hồi nào."); return; }
+        if (recall.some(function (l) { return l.bad; })) { cpNotice("Số thu hồi phải là số nguyên dương."); return; }
+        if (!why) { cpNotice("Ghi lý do thu hồi hoặc điều chỉnh."); return; }
+        if (!recall.length && !resizeOut.length) { cpNotice("Chưa nhập số thu hồi nào."); return; }
         var seq = (db.benefitAdjustments || []).filter(function (a) { return a.ref === doc.id; }).length, at = new Date().toISOString(), made = [];
         var make = function (kind, lines, to) { seq++; var a = { id: "DC-" + doc.id + "-" + ("0" + seq).slice(-2), ref: doc.id, kind: kind, reason: why, by: me, at: at, date: transactionDate.value, lines: lines }; if (to) a.to = to; made.push(a); };
         if (recall.length) make("recall", recall);
         if (resizeOut.length) make("resize", resizeOut, resizeIn);
         var problem = made.map(function (a) { return C.benefits.adjustmentProblem(db, a); }).filter(Boolean)[0];
-        if (problem) { alert(problem); return; }
+        if (problem) { cpNotice(problem); return; }
         benefitSave("benefitAdjustments", (db.benefitAdjustments || []).concat(made), "Thu hồi / điều chỉnh phiếu phúc lợi", doc.id + " · " + why, function () { close(); render(); });
       })];
     }, { wide: true });
@@ -8856,11 +8873,11 @@
     }
     var addNorm = btn("＋ Thêm định mức", "", function () {
       var n = { title: titleSel.value, quantity: Number(nQty.input.value), months: Number(nMonths.input.value), from: nFrom.input.value };
-      if (!n.title) { alert("Chọn chức vụ."); return; }
-      if (nQty.input.value === "" || !Number.isSafeInteger(n.quantity) || n.quantity < 0) { alert("Số lượng phải là số nguyên không âm (0 = chức vụ này không được cấp)."); return; }
-      if (!Number.isSafeInteger(n.months) || n.months < 1 || n.months > 120) { alert("Chu kỳ phải từ 1 đến 120 tháng."); return; }
-      if (!VAL.normDate(n.from)) { alert("Ngày hiệu lực không hợp lệ."); return; }
-      if (saved.concat(pending).some(function (o) { return o.title === n.title && o.from === n.from; })) { alert("Chức vụ " + n.title + " đã có định mức hiệu lực từ ngày này."); return; }
+      if (!n.title) { cpNotice("Chọn chức vụ."); return; }
+      if (nQty.input.value === "" || !Number.isSafeInteger(n.quantity) || n.quantity < 0) { cpNotice("Số lượng phải là số nguyên không âm (0 = chức vụ này không được cấp)."); return; }
+      if (!Number.isSafeInteger(n.months) || n.months < 1 || n.months > 120) { cpNotice("Chu kỳ phải từ 1 đến 120 tháng."); return; }
+      if (!VAL.normDate(n.from)) { cpNotice("Ngày hiệu lực không hợp lệ."); return; }
+      if (saved.concat(pending).some(function (o) { return o.title === n.title && o.from === n.from; })) { cpNotice("Chức vụ " + n.title + " đã có định mức hiệu lực từ ngày này."); return; }
       pending.push(n); drawNorms();
     });
     drawNorms();
@@ -8916,12 +8933,12 @@
     readWorkbook(function (wb, fileName) {
       var cols = C.benefits.TEMPLATE_COLUMNS[type], optional = { "Ghi chú": 1, "Lý do": 1, "Kích cỡ": 1 };
       var name = wb.SheetNames.filter(function (n) { return n === CP_SHEET[type]; })[0] || wb.SheetNames.filter(function (n) { return n !== "Hướng dẫn"; })[0];
-      if (!name) { alert("File không có sheet dữ liệu."); return; }
+      if (!name) { cpNotice("File không có sheet dữ liệu."); return; }
       var ws = wb.Sheets[name], aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }), first = XLSX.utils.decode_range(ws["!ref"] || "A1").s.r, hi = -1;
       for (var i = 0; i < Math.min(aoa.length, 30) && hi < 0; i++) if ((aoa[i] || []).indexOf("Mã phiếu") >= 0) hi = i;
-      if (hi < 0) { alert("Không thấy dòng tiêu đề có cột 'Mã phiếu' trong sheet '" + name + "'. Hãy dùng file mẫu của app."); return; }
+      if (hi < 0) { cpNotice("Không thấy dòng tiêu đề có cột 'Mã phiếu' trong sheet '" + name + "'. Hãy dùng file mẫu của app."); return; }
       var head = aoa[hi].map(function (c) { return String(c == null ? "" : c).trim(); }), missing = cols.filter(function (c) { return !optional[c] && head.indexOf(c) < 0; });
-      if (missing.length) { alert("File thiếu cột bắt buộc: " + missing.join(", ") + ". Hãy dùng đúng mẫu " + (type === "ppe" ? "bảo hộ lao động" : "sữa phúc lợi") + "."); return; }
+      if (missing.length) { cpNotice("File thiếu cột bắt buộc: " + missing.join(", ") + ". Hãy dùng đúng mẫu " + (type === "ppe" ? "bảo hộ lao động" : "sữa phúc lợi") + "."); return; }
       var skipped = 0, rows = [], markAt = head.indexOf("Dòng ví dụ");
       aoa.slice(hi + 1).forEach(function (cells, k) {
         if (!(cells || []).some(function (c) { return String(c == null ? "" : c).trim() !== ""; })) return;
@@ -8929,7 +8946,7 @@
         var values = {}; head.forEach(function (c, ci) { if (c) values[c] = cells[ci]; });
         rows.push({ row: first + hi + k + 2, values: values });
       });
-      if (!rows.length) { alert(skipped ? "File chỉ có " + skipped + " dòng ví dụ. Nhập dữ liệu thật ở dòng mới bên dưới." : "File chưa có dòng cấp phát."); return; }
+      if (!rows.length) { cpNotice(skipped ? "File chỉ có " + skipped + " dòng ví dụ. Nhập dữ liệu thật ở dòng mới bên dưới." : "File chưa có dòng cấp phát."); return; }
       cpImportPreview(type, rows, fileName, skipped);
     });
   }
@@ -8944,6 +8961,13 @@
       return { "Mã phiếu": v.id, "Xử lý": ACTION[v.action], "Số dòng": v.rows.length, "Dòng Excel": v.rows.length > 6 ? v.rows[0] + "–" + v.rows[v.rows.length - 1] : v.rows.join(", "), "Ngày cấp": v.doc ? fmtDate(v.doc.date) : "", "Số người nhận": v.doc ? new Set(v.doc.lines.map(function (l) { return l.employee; })).size : "" };
     })));
     if (errors.length) { body.appendChild(h("div", { class: "fh", text: "Lỗi cần sửa trong file (" + errors.length + ")" })); body.appendChild(h("ul", { "data-cp-errors": "1" }, errors.slice(0, 80).map(function (m) { return h("li", { text: m }); }))); if (errors.length > 80) body.appendChild(h("div", { class: "hint", text: "… và " + (errors.length - 80) + " lỗi nữa (tải chi tiết lỗi)." })); }
+    // Cảnh báo vượt định mức bảo hộ theo chức vụ/chu kỳ: chỉ để biết, vẫn cho lưu nháp (người xác nhận sẽ thấy lại khi xác nhận).
+    var warnings = []; plan.vouchers.forEach(function (v) { (v.warnings || []).forEach(function (m) { warnings.push(m); }); });
+    if (warnings.length) {
+      body.appendChild(h("div", { class: "fh", text: "Cảnh báo vượt định mức bảo hộ (" + warnings.length + ") — không chặn lưu nháp" }));
+      body.appendChild(h("ul", { class: "warn", "data-cp-import-warnings": String(warnings.length) }, warnings.slice(0, 80).map(function (m) { return h("li", { text: m }); })));
+      if (warnings.length > 80) body.appendChild(h("div", { class: "hint", text: "… và " + (warnings.length - 80) + " cảnh báo nữa." }));
+    }
     var writable = plan.vouchers.filter(function (v) { return v.action === "new" || v.action === "replace"; });
     modal("Xem trước nhập Excel cấp phát", body, function (close) {
       return [
@@ -8970,11 +8994,11 @@
   }
   function cpExportXlsx(rep) {
     if (!need("export", "xuất dữ liệu ra Excel")) return;
-    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx || !window.HAKUi.dispenseReport) { alert("Thiếu thư viện định dạng Excel."); return; }
+    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx || !window.HAKUi.dispenseReport) { cpNotice("Thiếu thư viện định dạng Excel."); return; }
     var DR = window.HAKUi.dispenseReport, meta = DR.meta(rep, cpReportCtx(rep)), vm = DR.excelVm(rep, meta, { congTy: congTy()["Tên công ty"] || "", user: currentUser() });
     window.HAKUi.reportXlsx.build(window.ExcelJS, vm, { chuKy: DR.SIGN, nguoiLap: currentUser() }).xlsx.writeBuffer().then(function (buf) {
       download(meta.file + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf); audit("Xuất Excel báo cáo cấp phát", meta.title + " · " + meta.scope);
-    }, function (e) { alert("Không tạo được file: " + e.message); });
+    }, function (e) { cpNotice("Không tạo được file: " + e.message); });
   }
   function cpExportPdf(rep) {
     var DR = window.HAKUi.dispenseReport, meta = DR.meta(rep, cpReportCtx(rep));
@@ -9007,8 +9031,11 @@
         saveXlsx("DinhMucBaoHo_" + n.date + ".xlsx", [{ name: "Định mức bảo hộ", cols: rep.columns, rows: rows }], "pro"); audit("Xuất Excel báo cáo định mức bảo hộ", cpNormScope(n));
       }));
       bar.appendChild(btn("⬇ Xuất PDF", "", function () {
-        var rep = C.benefits.ppeNormReport(db, n.date);
-        exportSheetsPdf({ title: "BÁO CÁO ĐỊNH MỨC BẢO HỘ LAO ĐỘNG", ky: cpNormScope(n), congTy: congTy()["Tên công ty"] || "", sheets: [{ name: "Định mức bảo hộ", cols: rep.columns, rows: cpNormRows(rep) }] }, "DinhMucBaoHo_" + n.date + ".pdf");
+        var rep = C.benefits.ppeNormReport(db, n.date), rows = cpNormRows(rep);
+        if (!rows.length) { toast("Không có dữ liệu để xuất PDF"); return; }
+        var DR = window.HAKUi && window.HAKUi.dispenseReport;
+        exportSheetsPdf({ title: "BÁO CÁO ĐỊNH MỨC BẢO HỘ LAO ĐỘNG", ky: cpNormScope(n), congTy: congTy()["Tên công ty"] || "", sheets: [{ name: "Định mức bảo hộ", cols: rep.columns, rows: rows }] }, "DinhMucBaoHo_" + n.date + ".pdf", { chuKy: DR && DR.SIGN });
+        audit("Xuất PDF báo cáo định mức bảo hộ", cpNormScope(n));
       }));
     }
     box.appendChild(bar); box.appendChild(tw);
@@ -9016,7 +9043,13 @@
       tw.innerHTML = "";
       var rep = C.benefits.ppeNormReport(db, n.date), rows = cpNormRows(rep);
       if (rep.unknown.length) tw.appendChild(h("div", { class: "warn", "data-cp-norm-unknown": String(rep.unknown.length), text: rep.unknown.length + " người đang có hợp đồng chưa xác định được chức vụ nên chưa tính định mức: " + rep.unknown.slice(0, 10).map(function (r) { return r["Mã NV"]; }).join(", ") + (rep.unknown.length > 10 ? "…" : "") + ". Bổ sung chức vụ trong hồ sơ hợp đồng hoặc quá trình công tác." }));
-      if (!rep.rows.length) { tw.appendChild(h("div", { class: "empty", text: "Chưa có vật tư bảo hộ nào khai báo định mức theo chức vụ. Thêm định mức trong Danh mục bảo hộ lao động." })); return; }
+      if (!rep.rows.length) {
+        var hasNorms = (db.benefitPpeItems || []).some(function (item) { return Array.isArray(item.norms) && item.norms.length; });
+        tw.appendChild(h("div", { class: "empty", "data-cp-norm-empty": hasNorms ? "no-match" : "no-norms", text: hasNorms
+          ? "Đã có định mức bảo hộ nhưng tại ngày " + fmtDate(n.date) + " không có nhân viên nào đang có hợp đồng hiệu lực với chức vụ được khai báo định mức."
+          : "Chưa có vật tư bảo hộ nào khai báo định mức theo chức vụ. Thêm định mức trong Danh mục bảo hộ lao động." }));
+        return;
+      }
       if (!rows.length) { tw.appendChild(h("div", { class: "empty", text: "Không có dòng nào khớp bộ lọc." })); return; }
       var pg = pager("capphat", rows.length, draw); if (pg.el) tw.appendChild(pg.el);
       var t = h("table", { "data-cp-table": "norm" }), tr = h("tr"); rep.columns.forEach(function (c) { tr.appendChild(h("th", { text: c })); }); t.appendChild(h("thead", {}, [tr]));
@@ -9087,13 +9120,15 @@
     var user = session && session.tenDangNhap.toLowerCase();
     var next = Object.assign({}, db, { [table]: rows });
     var error = C.benefits.validateChanges(table, db, next, { user: user, perms: Object.keys(PERM.PERMS).filter(can) }, C.workflowApproval.mode(db));
-    if (error) { alert(error); return; }
+    if (error) { cpNotice(error); return; }
     var res = REPO.saveWorkflowRows(table, rows, action, detail);
-    if (!res || !res.ok) { alert(lastTxnError || (res && res.error) || lastSaveError || "Lưu thất bại"); return; }
+    if (!res || !res.ok) { cpNotice(lastTxnError || (res && res.error) || lastSaveError || "Lưu thất bại"); return; }
     if (done) done();
   }
   function benefitField(label, type, value) {
     var input = h("input", { class: "i", type: type, value: value || "", "aria-label": label });
+    // Ô số cho phép số thập phân (ví dụ 0,5 hộp/công); không có step="any" trình duyệt coi 0.5 là giá trị không hợp lệ.
+    if (type === "number") input.step = "any";
     return { input: input, field: h("label", { class: "fld" }, [label, input]) };
   }
   function benefitLineEditor(headers) {
@@ -9169,9 +9204,9 @@
       code.addEventListener("change", showPreview); from.input.addEventListener("input", showPreview); from.input.addEventListener("change", showPreview);
       body.appendChild(h("div", { class: "bar" }, [code, from.field, btn("Gắn tiêu chuẩn", "pri", function () {
         var row = { employee: ma, contract: contract, code: code.value, from: from.input.value };
-        if (!row.code || !row.from) { alert("Chọn mã tiêu chuẩn và ngày bắt đầu áp dụng."); return; }
+        if (!row.code || !row.from) { cpNotice("Chọn mã tiêu chuẩn và ngày bắt đầu áp dụng."); return; }
         var problem = C.benefits.standardProblem(db, row.code, row.from);
-        if (problem) { showPreview(); alert(problem); return; }
+        if (problem) { showPreview(); cpNotice(problem); return; }
         var rule = C.benefits.standardAt(db, row.code, row.from).rule;
         modal("Xác nhận gắn tiêu chuẩn", h("div", {}, [
           h("p", { text: ma + " · hợp đồng " + contract + " · tiêu chuẩn " + row.code + " áp dụng từ " + row.from + "." }),
@@ -9190,5 +9225,5 @@
 
   if (window.HAKIcons) { window.HAKIcons.watch($("#app")); window.HAKIcons.watch($("#modal")); }
   render();
-  if (migMsg.length) setTimeout(function () { alert("Đã nâng cấp dữ liệu:\n- " + migMsg.join("\n- ")); }, 300);
+  if (migMsg.length) setTimeout(function () { cpNotice("Đã nâng cấp dữ liệu:\n- " + migMsg.join("\n- ")); }, 300);
 })();

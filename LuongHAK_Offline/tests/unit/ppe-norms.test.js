@@ -30,13 +30,14 @@ test("U-PPE-NORM-01 chu kỳ tính lùi từ ngày cấp: 2 đôi/12 tháng, đ�
   assert.deepEqual(warn(db, doc("BH5", "2027-01-10", 1)), [], "cấp 10/01/2027: chu kỳ từ 11/01/2026");
 });
 
+// v2.1.53: chỉ trừ điều chỉnh có ngày giao dịch không muộn hơn ngày kiểm (xem V2153-03) nên điều chỉnh ở đây ghi ngày 01/06/2026.
 test("U-PPE-NORM-02 thu hồi trừ vào số đã cấp; đổi cỡ không đổi tổng; phiếu nháp và phiếu đã thu hồi không tính", () => {
   const first = issued("BH1", "2026-03-01", 2);
   let db = base([norm("CN", 2, 12, "2025-01-01")], { benefitIssues: [first, doc("NHAP", "2026-04-01", 5), { ...issued("HUY", "2026-04-02", 5), status: "recalled" }] });
   assert.equal(B.ppeIssuedBetween(db, "A", "GIAY", "2025-11-11", "2026-11-10"), 2);
-  db = { ...db, benefitAdjustments: [{ id: "DC1", ref: "BH1", kind: "resize", reason: "Đổi cỡ", by: "boss", at: when, lines: [{ employee: "A", item: "GIAY", size: "40", quantity: 1 }], to: [{ employee: "A", item: "GIAY", size: "39", quantity: 1 }] }] };
+  db = { ...db, benefitAdjustments: [{ id: "DC1", ref: "BH1", kind: "resize", reason: "Đổi cỡ", by: "boss", at: when, date: "2026-06-01", lines: [{ employee: "A", item: "GIAY", size: "40", quantity: 1 }], to: [{ employee: "A", item: "GIAY", size: "39", quantity: 1 }] }] };
   assert.equal(B.ppeIssuedBetween(db, "A", "GIAY", "2025-11-11", "2026-11-10"), 2, "đổi cỡ giữ nguyên tổng");
-  db = { ...db, benefitAdjustments: db.benefitAdjustments.concat([{ id: "DC2", ref: "BH1", kind: "recall", reason: "Nghỉ việc trả lại", by: "boss", at: when, lines: [{ employee: "A", item: "GIAY", size: "39", quantity: 1 }] }]) };
+  db = { ...db, benefitAdjustments: db.benefitAdjustments.concat([{ id: "DC2", ref: "BH1", kind: "recall", reason: "Nghỉ việc trả lại", by: "boss", at: when, date: "2026-06-01", lines: [{ employee: "A", item: "GIAY", size: "39", quantity: 1 }] }]) };
   assert.equal(B.ppeIssuedBetween(db, "A", "GIAY", "2025-11-11", "2026-11-10"), 1);
   assert.deepEqual(warn(db, doc("BH2", "2026-11-10", 1)), [], "1 + 1 = 2, đúng định mức");
 });

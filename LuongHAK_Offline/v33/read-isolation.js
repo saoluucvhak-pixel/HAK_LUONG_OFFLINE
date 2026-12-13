@@ -7,13 +7,16 @@
 
 // Tên bảng THỰC TẾ của kho dữ liệu (app-src/00-mo-dau-dinh-nghia-bang.js, main/write-policy.js).
 // canhan = CCCD/thông tin cá nhân (chỉ hr.view); nhansu = tên bảng cũ của dữ liệu đời trước (giữ tương thích ngược).
-const HR_TABLES = ["nhanvien", "nhanthan", "nghiepvu_nhansu", "hopdong", "canhan", "nhansu"];
+// quyenloiphep (quỹ phép năm) và các bảng phúc lợi/cấp phát theo nhân viên (benefitAssignments, benefitIssues, benefitAdjustments) cũng là dữ liệu nhân sự.
+const HR_TABLES = ["nhanvien", "nhanthan", "nghiepvu_nhansu", "hopdong", "canhan", "nhansu", "quyenloiphep", "benefitAssignments", "benefitIssues", "benefitAdjustments"];
 // chitiethd (phụ lục/chi tiết lương hợp đồng) và thanhtoan (tài khoản ngân hàng): hr.view HOẶC payroll.view/payroll.calc đọc được; thiếu cả hai thì ẩn.
-const HR_OR_PAYROLL_TABLES = ["chitiethd", "thanhtoan"];
+// congtac / nghiphep / nghiom: kế toán lương cần để tính công, nhưng tài khoản không có hr.view lẫn quyền lương thì không đọc được.
+const HR_OR_PAYROLL_TABLES = ["chitiethd", "thanhtoan", "congtac", "nghiphep", "nghiom"];
 const PAYROLL_TABLES = ["ttluong", "kyluong", "kyluong_lichsu"];
-const INPUT_TABLES = ["chamcong", "sanluong", "bandam", "psluong", "ungluong", "tiencom", "_inputReviews"];
+const INPUT_TABLES = ["chamcong", "sanluong", "bandam", "psluong", "ungluong", "tiencom", "_inputReviews", "productionAttendance", "sl_chuyenky"];
 // Thưởng/trừ, tạm ứng, suất cơm: người xem được bảng lương (payroll.view/payroll.calc) cũng cần đọc để đối chiếu → chỉ ẩn khi thiếu CẢ input.view lẫn quyền lương.
-const INPUT_OR_PAYROLL_TABLES = ["psluong", "ungluong", "tiencom"];
+// productionAttendance (công theo sản lượng) và sl_chuyenky (sản lượng chuyển kỳ) cũng cần cho tính lương.
+const INPUT_OR_PAYROLL_TABLES = ["psluong", "ungluong", "tiencom", "productionAttendance", "sl_chuyenky"];
 const BOOTSTRAP_SCALARS = ["schemaVersion", "migVersion", "caiDatTruyCap", "namLuuTru"];
 
 function stripUserSecrets(u) {
@@ -136,6 +139,7 @@ module.exports = {
   HR_OR_PAYROLL_TABLES,
   PAYROLL_TABLES,
   INPUT_TABLES,
+  INPUT_OR_PAYROLL_TABLES,
   sanitizePreAuthDoc,
   hiddenTablesForPerms,
   filterDocForSession,
