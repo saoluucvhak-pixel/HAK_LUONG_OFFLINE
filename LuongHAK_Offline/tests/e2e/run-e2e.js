@@ -541,7 +541,8 @@ async function checkOwnerApprovedRoles(seed, crypto) {
     await w.click('button:has-text("Thu hồi / điều chỉnh")'); await w.waitForSelector("[data-cp-adjust]");
     await w.fill('[data-cp-adjust] input[aria-label^="Số thu hồi NV001 GIAY"]', "11"); await w.fill('.dlg input[aria-label="Lý do thu hồi hoặc điều chỉnh"]', "Trả lại 2 đôi sai cỡ");
     dialogs.length = 0; await w.click('.dlg button:has-text("Ghi thu hồi / điều chỉnh")'); await w.waitForTimeout(300);
-    const overMsg = dialogs.join(" | ");
+    // v2.1.53: màn Cấp phát không dùng alert() nữa; thông báo hiện ngay trong hộp đang mở.
+    const overMsg = [dialogs.join(" | "), await w.locator(".dlg [data-cp-notice-inline]").allInnerTexts().then((a) => a.join(" | ")).catch(() => "")].join(" | ");
     ok("Cấp phát: thu hồi vượt số lượng còn lại bị chặn (không ghi)", /vượt số lượng còn lại/.test(overMsg) && await w.locator("[data-cp-adjust]").count() > 0, overMsg.slice(0, 160));
     await w.fill('[data-cp-adjust] input[aria-label^="Số thu hồi NV001 GIAY"]', "2"); await w.click('.dlg button:has-text("Ghi thu hồi / điều chỉnh")'); await w.waitForTimeout(400);
     ok("Cấp phát: thu hồi 2 đôi, phiếu giữ lịch sử điều chỉnh (người, lý do, thời điểm)", /Lịch sử thu hồi/.test(await cpText()) && /Trả lại 2 đôi sai cỡ/.test(await cpText()) && /NV001 · GIAY cỡ 40 × 2/.test(await cpText()), (await cpText()).slice(-300));

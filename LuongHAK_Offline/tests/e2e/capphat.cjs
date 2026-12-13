@@ -139,7 +139,9 @@ async function guarded(name, fn) { try { await fn(); } catch (e) { ok(name + " �
     await shot(w, "cp-win-07-ngay-giao-dich");
     const rec = w.locator('[data-cp-adjust] input[aria-label^="Số thu hồi A GIAY"]'); await rec.fill("11"); await w.fill('.dlg input[aria-label="Lý do thu hồi hoặc điều chỉnh"]', "Trả lại 2 đôi sai cỡ");
     dialogs.length = 0; await w.click('.dlg button:has-text("Ghi thu hồi / điều chỉnh")'); await w.waitForTimeout(300);
-    ok("Thu hồi vượt số lượng còn lại bị chặn", dialogs.some((m) => /vượt số lượng còn lại/.test(m)) && readData(D1).benefitAdjustments.length === 0, dialogs.join("|"));
+    // v2.1.53: màn Cấp phát không dùng alert() nữa; thông báo hiện ngay trong hộp đang mở.
+    const overMsg = dialogs.concat(await w.locator(".dlg [data-cp-notice-inline]").allInnerTexts().catch(() => [])).join("|");
+    ok("Thu hồi vượt số lượng còn lại bị chặn", /vượt số lượng còn lại/.test(overMsg) && readData(D1).benefitAdjustments.length === 0, overMsg);
     await rec.fill("2"); await w.click('.dlg button:has-text("Ghi thu hồi / điều chỉnh")'); await w.waitForTimeout(450);
     const adj = readData(D1).benefitAdjustments[0];
     ok("Thu hồi 2 đôi: ghi tham chiếu phiếu gốc, lý do, người thao tác, thời điểm", adj && adj.ref === "BH1" && adj.by === "boss" && adj.reason === "Trả lại 2 đôi sai cỡ" && /^\d{4}-\d{2}-\d{2}T/.test(adj.at) && adj.lines[0].quantity === 2);
