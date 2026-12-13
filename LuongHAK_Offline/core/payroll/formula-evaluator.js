@@ -64,8 +64,8 @@
       }
     }
     function evBinary(n) {
-      // AND/OR: không lazy (không có hiệu ứng phụ nào để tiết kiệm bằng short-circuit), nhưng vẫn
-      // tính cả 2 phía — đơn giản, dễ kiểm chứng hành vi.
+      // AND/OR có NGẮN MẠCH (theo && / || của JavaScript): AND dừng khi vế trái sai, OR dừng khi vế trái đúng,
+      // nên vế phải không được tính — ví dụ "0 > 1 AND 1/0 > 0" = 0, không báo chia cho 0 (test V41-F2).
       if (n.op === "AND") return b(toBool(ev(n.left)) && toBool(ev(n.right)));
       if (n.op === "OR") return b(toBool(ev(n.left)) || toBool(ev(n.right)));
       var l = ev(n.left), r = ev(n.right);
