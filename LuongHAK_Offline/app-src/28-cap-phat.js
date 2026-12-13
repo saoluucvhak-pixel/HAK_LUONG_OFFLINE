@@ -2,6 +2,22 @@
   // Một nơi lập và nhập phiếu (Nghiệp vụ nhân sự → Cấp phát). Số liệu và quy tắc nằm ở C.benefits (dùng chung với tiến trình chính).
   var CP_TYPES = [["all", "Tất cả"], ["milk", "Sữa phúc lợi"], ["ppe", "Bảo hộ lao động"]];
   var CP_STATUS = [{ value: "draft", label: "Nháp" }, { value: "issued", label: "Đã cấp" }, { value: "recalled", label: "Đã thu hồi" }];
+  /**
+   * Thông báo trong app thay cho cpNotice(): cpNotice() của Electron trên Windows có thể làm kẹt focus bàn phím sau khi đóng.
+   * Không có hộp thoại nào đang mở → mở hộp "Thông báo" có nút Đóng. Đang mở hộp thoại → ghi dòng cảnh báo ngay trong hộp đó
+   * (không đóng hộp, giữ nguyên nội dung đang nhập) và hiện toast.
+   */
+  function cpNotice(message) {
+    var text = String(message == null ? "" : message), m = $("#modal"), body = m && !/\bhide\b/.test(m.className) && m.querySelector(".dlg .bd");
+    if (body) {
+      var old = body.querySelector("[data-cp-notice-inline]");
+      if (old) old.remove();
+      body.insertBefore(h("div", { class: "warn", role: "alert", "data-cp-notice-inline": "1", style: "white-space:pre-line", text: text }), body.firstChild);
+      toast(text.split("\n")[0]);
+      return;
+    }
+    modal("Thông báo", h("div", { "data-cp-notice": "1", style: "white-space:pre-line", text: text }), function (close) { return [btn("Đóng", "", close)]; });
+  }
   /** Trạng thái giao diện: bộ lọc, trang, màn hình đang mở và nơi quay lại được giữ trong phiên (st.cp, st.pg.capphat). */
   function cpState() { return (st.cp = st.cp || { type: "all", view: "list", returnView: "list", mode: "summary", bySize: false, f: SFC.empty(), draft: null, open: null, back: null }); }
   function cpDeptOf() {
@@ -225,7 +241,7 @@
       tools.appendChild(qty);
       tools.appendChild(btn("Điền cho cả tổ", "", function () {
         var info0 = itemInfo(item.value), n = Number(qty.value);
-        if (!dept.value || !item.value || !Number.isSafeInteger(n) || n <= 0 || (type === "ppe" && info0 && info0.sizes.length && !size.value)) { alert("Chọn tổ, mặt hàng" + (type === "ppe" ? ", kích cỡ (nếu có)" : "") + " và số lượng nguyên dương."); return; }
+        if (!dept.value || !item.value || !Number.isSafeInteger(n) || n <= 0 || (type === "ppe" && info0 && info0.sizes.length && !size.value)) { cpNotice("Chọn tổ, mặt hàng" + (type === "ppe" ? ", kích cỡ (nếu có)" : "") + " và số lượng nguyên dương."); return; }
         var have = {}; d.lines.forEach(function (l) { have[l.employee + "|" + l.item + "|" + (l.size || "")] = 1; });
         var added = 0;
         (db.nhanvien || []).forEach(function (r) {
@@ -234,7 +250,7 @@
           if (type === "milk" && !C.benefits.entitlement(db, ma, d.date.slice(0, 7)).some(function (e) { return e.code === item.value && e.allowance > 0; })) return;
           d.lines.push({ employee: ma, item: item.value, size: type === "ppe" ? size.value : "", quantity: n, note: "" }); added++;
         });
-        if (!added) alert("Không có thêm người phù hợp trong tổ."); else toast("Đã thêm " + added + " người — sửa từng dòng nếu cần.");
+        if (!added) cpNotice("Không có thêm người phù hợp trong tổ."); else toast("Đã thêm " + added + " người — sửa từng dòng nếu cần.");
         redrawLines();
       }));
       recv.appendChild(tools);
@@ -257,7 +273,8 @@
           function (close) { return [btn("Hủy", "", close), btn("Vẫn xác nhận cấp phát", "pri", function () { close(); go(); })]; });
       }));
       else bar.appendChild(h("span", { class: "hint", "data-cp-confirm-hint": "1", style: "margin:0", text: mode === "roles" ? "Cần người có quyền xác nhận khác người lập." : "Cần quyền Quản trị để xác nhận." }));
-      if (can("hr.edit") || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
+      // Khớp core/benefits-rules.validateChanges: người lập hủy nháp của chính mình, hoặc người có quyền xác nhận.
+      if ((can("hr.edit") && doc.maker === me) || canConfirm) bar.appendChild(btn("Hủy phiếu nháp", "red ghost", function () {
         askText("Hủy phiếu nháp " + doc.id, "Ghi rõ lý do hủy.", { label: "Lý do", required: true }, function (reason) { cpTransition(doc, { status: "recalled", recalledBy: me, reason: reason }, "Hủy phiếu nháp"); });
       }));
     }
@@ -281,12 +298,12 @@
   }
   function cpSaveDraft(d) {
     var id = String(d.id || "").trim();
-    if (!id) { alert("Nhập mã phiếu."); return; }
-    if (!VAL.normDate(d.date)) { alert("Ngày giao không hợp lệ."); return; }
+    if (!id) { cpNotice("Nhập mã phiếu."); return; }
+    if (!VAL.normDate(d.date)) { cpNotice("Ngày giao không hợp lệ."); return; }
     var lines = d.lines.filter(function (l) { return l.employee || l.item || l.quantity || l.note; }).map(function (l) { return { employee: l.employee, item: l.item, size: l.size || "", quantity: Number(l.quantity), note: l.note || "" }; });
-    if (!lines.length) { alert("Phiếu chưa có người nhận."); return; }
+    if (!lines.length) { cpNotice("Phiếu chưa có người nhận."); return; }
     var others = (db.benefitIssues || []).filter(function (row) { return row.id !== id; });
-    if (d.isNew && others.length !== (db.benefitIssues || []).length) { alert("Mã phiếu đã tồn tại."); return; }
+    if (d.isNew && others.length !== (db.benefitIssues || []).length) { cpNotice("Mã phiếu đã tồn tại."); return; }
     var doc = C.benefits.buildVoucher(db, { type: d.type, id: id, date: d.date, place: d.place, purpose: d.purpose, note: d.note, lines: lines, maker: d.maker }, cpDeptOf());
     if (d.type === "milk") doc.lines.forEach(function (l) { delete l.size; });
     var check = C.benefits.reviewIssue(Object.assign({}, db, { benefitIssues: others }), doc);
@@ -298,7 +315,7 @@
   // ---------- Thu hồi một phần / đổi cỡ ----------
   function cpAdjustDialog(doc) {
     var type = C.benefits.docType(doc), rows = C.benefits.recallable(db, doc.id).filter(function (r) { return r.remaining > 0; }), me = session.tenDangNhap.toLowerCase();
-    if (!rows.length) { alert("Phiếu này đã thu hồi hết."); return; }
+    if (!rows.length) { cpNotice("Phiếu này đã thu hồi hết."); return; }
     var table = h("table", { "data-cp-adjust": "1" }), tr = h("tr");
     ["Mã NV", "Họ và tên", "Mặt hàng", "Kích cỡ", "Đã cấp", "Đã thu hồi", "Còn lại", "Thu hồi", type === "ppe" ? "Đổi sang cỡ" : ""].filter(Boolean).forEach(function (c) { tr.appendChild(h("th", { text: c })); });
     table.appendChild(h("thead", {}, [tr]));
@@ -327,15 +344,15 @@
           var line = { employee: c.r.employee, item: c.r.item, size: c.r.size, quantity: n };
           if (c.newSize && c.newSize.value) { resizeOut.push(line); resizeIn.push({ employee: c.r.employee, item: c.r.item, size: c.newSize.value, quantity: n }); } else recall.push(line);
         });
-        if (recall.some(function (l) { return l.bad; })) { alert("Số thu hồi phải là số nguyên dương."); return; }
-        if (!why) { alert("Ghi lý do thu hồi hoặc điều chỉnh."); return; }
-        if (!recall.length && !resizeOut.length) { alert("Chưa nhập số thu hồi nào."); return; }
+        if (recall.some(function (l) { return l.bad; })) { cpNotice("Số thu hồi phải là số nguyên dương."); return; }
+        if (!why) { cpNotice("Ghi lý do thu hồi hoặc điều chỉnh."); return; }
+        if (!recall.length && !resizeOut.length) { cpNotice("Chưa nhập số thu hồi nào."); return; }
         var seq = (db.benefitAdjustments || []).filter(function (a) { return a.ref === doc.id; }).length, at = new Date().toISOString(), made = [];
         var make = function (kind, lines, to) { seq++; var a = { id: "DC-" + doc.id + "-" + ("0" + seq).slice(-2), ref: doc.id, kind: kind, reason: why, by: me, at: at, date: transactionDate.value, lines: lines }; if (to) a.to = to; made.push(a); };
         if (recall.length) make("recall", recall);
         if (resizeOut.length) make("resize", resizeOut, resizeIn);
         var problem = made.map(function (a) { return C.benefits.adjustmentProblem(db, a); }).filter(Boolean)[0];
-        if (problem) { alert(problem); return; }
+        if (problem) { cpNotice(problem); return; }
         benefitSave("benefitAdjustments", (db.benefitAdjustments || []).concat(made), "Thu hồi / điều chỉnh phiếu phúc lợi", doc.id + " · " + why, function () { close(); render(); });
       })];
     }, { wide: true });
@@ -388,11 +405,11 @@
     }
     var addNorm = btn("＋ Thêm định mức", "", function () {
       var n = { title: titleSel.value, quantity: Number(nQty.input.value), months: Number(nMonths.input.value), from: nFrom.input.value };
-      if (!n.title) { alert("Chọn chức vụ."); return; }
-      if (nQty.input.value === "" || !Number.isSafeInteger(n.quantity) || n.quantity < 0) { alert("Số lượng phải là số nguyên không âm (0 = chức vụ này không được cấp)."); return; }
-      if (!Number.isSafeInteger(n.months) || n.months < 1 || n.months > 120) { alert("Chu kỳ phải từ 1 đến 120 tháng."); return; }
-      if (!VAL.normDate(n.from)) { alert("Ngày hiệu lực không hợp lệ."); return; }
-      if (saved.concat(pending).some(function (o) { return o.title === n.title && o.from === n.from; })) { alert("Chức vụ " + n.title + " đã có định mức hiệu lực từ ngày này."); return; }
+      if (!n.title) { cpNotice("Chọn chức vụ."); return; }
+      if (nQty.input.value === "" || !Number.isSafeInteger(n.quantity) || n.quantity < 0) { cpNotice("Số lượng phải là số nguyên không âm (0 = chức vụ này không được cấp)."); return; }
+      if (!Number.isSafeInteger(n.months) || n.months < 1 || n.months > 120) { cpNotice("Chu kỳ phải từ 1 đến 120 tháng."); return; }
+      if (!VAL.normDate(n.from)) { cpNotice("Ngày hiệu lực không hợp lệ."); return; }
+      if (saved.concat(pending).some(function (o) { return o.title === n.title && o.from === n.from; })) { cpNotice("Chức vụ " + n.title + " đã có định mức hiệu lực từ ngày này."); return; }
       pending.push(n); drawNorms();
     });
     drawNorms();

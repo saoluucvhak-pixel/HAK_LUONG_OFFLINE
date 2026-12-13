@@ -31,7 +31,8 @@
       for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) {
         var a = L[i], b = L[j], aT = s(a["Hiệu lực từ"]), aD = s(a["Hiệu lực đến"]), bT = s(b["Hiệu lực từ"]), bD = s(b["Hiệu lực đến"]);
         if (aT === bT) add("High", "Mã thuế " + ma + ": 2 phiên bản cùng Hiệu lực từ " + aT);
-        else if ((!aD || !bT || aD >= bT) && (!bD || !aT || bD >= aT) && aD && bD) add("Medium", "Mã thuế " + ma + ": 2 phiên bản chồng khoảng hiệu lực");
+        // Khoảng [Hiệu lực từ, Hiệu lực đến]; ô trống = mở (không giới hạn). Bản cũ kết thúc trước ngày bản mới bắt đầu thì không chồng.
+        else if ((!aD || !bT || aD >= bT) && (!bD || !aT || bD >= aT)) add("Medium", "Mã thuế " + ma + ": 2 phiên bản chồng khoảng hiệu lực");
       }
     });
     // bảng con

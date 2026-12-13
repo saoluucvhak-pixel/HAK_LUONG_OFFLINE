@@ -34,6 +34,17 @@ test("U-UI-BTN-03 nút xóa dòng / hủy phiếu nháp có màu cảnh báo", (
 });
 
 test("U-UI-BTN-04 nút thêm có dấu ＋ ở đầu để hiện icon", () => {
-  const bad = calls.filter((c) => /^Thêm (dòng|vật tư|phiên bản)/.test(c.label));
+  const bad = calls.filter((c) => /^Thêm (dòng|vật tư|phiên bản|định mức)/.test(c.label));
   assert.deepStrictEqual(bad, [], where(bad));
+  // Danh mục bảo hộ lao động: nút thêm định mức theo chức vụ giữ nhãn có ＋.
+  assert.ok(calls.some((c) => c.file === "28-cap-phat.js" && c.label === "＋ Thêm định mức"), "thiếu nút ＋ Thêm định mức ở 28-cap-phat.js");
+});
+
+// alert() của Electron trên Windows có thể làm kẹt focus bàn phím sau khi đóng: màn Cấp phát & Phúc lợi dùng hộp thoại của app (cpNotice/modal/toast).
+test("U-UI-BTN-05 màn Cấp phát & Phúc lợi không gọi alert()", () => {
+  const bad = ["28-cap-phat.js", "29-cap-phat-bao-cao.js", "30-phuc-loi.js"].flatMap((name) => {
+    const lines = fs.readFileSync(path.join(srcDir, name), "utf8").split("\n");
+    return lines.map((line, i) => (/(^|[^\w.$])alert\s*\(/.test(line) ? name + ":" + (i + 1) : null)).filter(Boolean);
+  });
+  assert.deepStrictEqual(bad, [], bad.join("\n"));
 });

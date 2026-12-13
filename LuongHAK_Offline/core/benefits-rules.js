@@ -125,7 +125,8 @@
     });
     (db.benefitAdjustments || []).forEach(adj => {
       const doc = docs.get(adj.ref);
-      if (!doc || docType(doc) !== "milk" || doc.period !== period || doc.status !== "issued") return;
+      // Bỏ qua điều chỉnh của chính phiếu đang loại trừ (ignoreId) như vòng phiếu ở trên, để số đã cấp không bị trừ thành âm.
+      if (!doc || docType(doc) !== "milk" || doc.period !== period || doc.id === ignoreId || doc.status !== "issued") return;
       (adj.lines || []).forEach(line => {
         const key = JSON.stringify([line.employee, line.item]);
         totals.set(key, (totals.get(key) || 0) - line.quantity);
@@ -212,10 +213,19 @@
   const showDate = date => date.split("-").reverse().join("/");
   const ppeNormAt = (item, title, date) => governing(((item && item.norms) || []).filter(norm => norm.title === title), date);
   /** Mã chức vụ của nhân viên tại ngày (chi tiết hợp đồng / phụ lục, nếu không có thì quá trình công tác), như hồ sơ nhân sự. */
-  function titleOf(db, employee, date) {
+  function titleOf(db, employee, date, ix) {
     const H = hrm();
     if (!H || typeof H.hienHanh !== "function") return "";
-    try { return String(H.hienHanh(db, employee, date).cv || "").trim(); } catch (e) { return ""; }
+    try { return String(H.hienHanh(db, employee, date, ix).cv || "").trim(); } catch (e) { return ""; }
+  }
+  /**
+   * Ngày giao dịch của một điều chỉnh: ngày ghi trên phiếu điều chỉnh; hồ sơ cũ không có thì lấy ngày của thời điểm thao tác quy về giờ
+   * Việt Nam — cùng cách tính với benefits-ledger.adjustmentDate (không nạp được ledger ở đây vì ledger phụ thuộc file này).
+   */
+  function adjustmentDate(adj) {
+    if (adj && adj.date) return adj.date;
+    const time = Date.parse(adj && adj.at);
+    return Number.isFinite(time) ? new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10) : "";
   }
   /** Số thực cấp một vật tư cho một nhân viên trong [from, to]: phiếu bảo hộ đã xác nhận, trừ thu hồi; đổi cỡ trả lại đúng số đã thu nên tổng không đổi. */
   function ppeIssuedBetween(db, employee, item, from, to, ignoreId) {
@@ -226,7 +236,11 @@
     let total = 0;
     const add = (lines, sign) => (lines || []).forEach(line => { if (line && line.employee === employee && line.item === item) total += sign * (Number(line.quantity) || 0); });
     docs.forEach(doc => add(doc.lines, 1));
-    (db.benefitAdjustments || []).forEach(adj => { if (!docs.has(adj.ref)) return; add(adj.lines, -1); if (adj.kind === "resize") add(adj.to, 1); });
+    // Chỉ trừ thu hồi / đổi cỡ đã xảy ra đến ngày `to`: báo cáo tại ngày quá khứ không bị lượt thu hồi về sau làm sai số đã cấp.
+    (db.benefitAdjustments || []).forEach(adj => {
+      if (!docs.has(adj.ref) || !(adjustmentDate(adj) <= to)) return;
+      add(adj.lines, -1); if (adj.kind === "resize") add(adj.to, 1);
+    });
     return total;
   }
   /** Cảnh báo định mức bảo hộ cho một phiếu: [chuỗi]. Chỉ xét vật tư đã khai báo định mức; không chặn lưu hay xác nhận. */
@@ -271,7 +285,7 @@
     people.forEach(nv => {
       const employee = nv["Mã NV"];
       if (H && typeof H.activeHD === "function" && !H.activeHD(db, employee, date, date, ix)) return;
-      const title = titleOf(db, employee, date);
+      const title = titleOf(db, employee, date, ix);
       if (!title) { unknown.push({ "Mã NV": employee, "Họ và tên": nv["Họ và tên"] || "" }); return; }
       items.forEach(item => {
         const norm = ppeNormAt(item, title, date);
@@ -437,7 +451,7 @@
         if (table === "benefitStandards") {
           if (row.basis !== undefined && row.basis !== "cong") return "Cách tính định mức không hợp lệ.";
           // Theo công cho phép số lẻ đến 2 chữ số (ví dụ 0,5 hộp/công); theo tháng giữ số nguyên như cũ.
-          const okQty = q => perWork(row) ? Number.isFinite(q) && q >= 0 && Math.round(q * 100) === q * 100 : Number.isSafeInteger(q) && q >= 0;
+          const okQty = q => perWork(row) ? Number.isFinite(q) && q >= 0 && Math.abs(Math.round(q * 100) - q * 100) < 1e-9 : Number.isSafeInteger(q) && q >= 0;
           if (!Array.isArray(row.items) || !row.items.length || row.items.some(item => !item || !text(item.code) ||
               !text(item.name) || !text(item.unit) || !okQty(item.quantity)) ||
               new Set(row.items.map(item => item.code)).size !== row.items.length) return "Mặt hàng, đơn vị hoặc định mức không hợp lệ.";
@@ -470,6 +484,11 @@
         if (!grants.includes("hr.edit") || doc.maker !== account || doc.status !== "draft") return "Chỉ Nhân sự được lập phiếu nháp bằng tài khoản của mình.";
         const check = reviewIssue(next, doc);
         if (check.issues.length) return check.issues.join("; ");
+        continue;
+      }
+      if (old.status === "draft" && doc.status === "recalled" && grants.includes("hr.edit") && old.maker === account) {
+        // Người lập được hủy chính phiếu nháp của mình (nút "Hủy phiếu nháp"), vẫn phải ghi lý do và không đổi nội dung.
+        if (!text(doc.reason) || !same(doc, Object.assign({}, old, { status: "recalled", recalledBy: account, reason: doc.reason }))) return "Thu hồi phiếu cần lý do.";
         continue;
       }
       if (mode === "roles" ? !grants.includes("hr.approve") || old.maker === account : !grants.includes("system.admin")) {
