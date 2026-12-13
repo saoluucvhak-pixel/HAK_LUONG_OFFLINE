@@ -48,3 +48,12 @@ test("U-UI-BTN-05 màn Cấp phát & Phúc lợi không gọi alert()", () => {
   });
   assert.deepStrictEqual(bad, [], bad.join("\n"));
 });
+
+test("U-UI-BTN-06 màn Công thức tiền lương không gọi alert()/confirm() — dùng uiNotice/uiConfirm trong app (v2.1.54)", () => {
+  const lines = fs.readFileSync(path.join(srcDir, "15-cong-thuc-luong.js"), "utf8").split("\n");
+  const bad = lines.map((line, i) => (/(^|[^\w.$])(alert|confirm)\s*\(/.test(line) ? "15-cong-thuc-luong.js:" + (i + 1) : null)).filter(Boolean);
+  assert.deepStrictEqual(bad, [], bad.join("\n"));
+  const helpers = fs.readFileSync(path.join(srcDir, "04-excel-nhap-lieu.js"), "utf8");
+  assert.match(helpers, /function uiNotice\(message, title\)/);
+  assert.match(helpers, /function uiConfirm\(message, onYes, opts\)/);
+});

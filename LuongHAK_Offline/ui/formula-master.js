@@ -734,7 +734,7 @@
       var t = h("table", { "data-ot-trial": "1" });
       t.appendChild(h("tr", {}, ["Chỉ tiêu", "Công thức hiện tại", "Phiên bản thử"].map(function (x) { return h("th", { text: x }); })));
       out.rows.forEach(function (r) {
-        var nd = function (x) { return x === "Chưa có dữ liệu" ? h("td", { class: "t", style: "color:#a15c00;font-style:italic", text: x }) : h("td", { class: "t num" + (r.laKq ? " b" : ""), style: r.laChenh && typeof r.moi === "number" && r.moi ? "color:#c0362c;font-weight:700" : "", text: typeof x === "number" ? fmt(x) : String(x) }); };
+        var nd = function (x) { return x === "Chưa có dữ liệu" ? h("td", { class: "t", style: "color:var(--warn);font-style:italic", text: x }) : h("td", { class: "t num" + (r.laKq ? " b" : ""), style: r.laChenh && typeof r.moi === "number" && r.moi ? "color:var(--red);font-weight:700" : "", text: typeof x === "number" ? fmt(x) : String(x) }); };
         if (r.laGhiChu) { t.appendChild(h("tr", { "data-ot-trownote": "1" }, [h("td", { colspan: 3, class: "t ot-note", style: "font-style:italic", text: r.chiTieu })])); return; }
         t.appendChild(h("tr", { "data-ot-trow": r.chiTieu }, [h("td", { class: "t", text: r.chiTieu }), nd(r.cu), nd(r.moi)]));
       });

@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.54] — 13/12/2026
+- **Khóa ghi kỳ đã chuyển sản lượng, thống nhất chống trùng Phiếu cân, làm sạch tầng công thức (mở khóa engine.js có duyệt), màu giao diện theo biến:** kỳ nguồn của chuyển sản lượng khóa ghi Chấm công / Sản lượng / Ban dăm ở mọi đường; một quy tắc chống trùng Phiếu cân toàn dữ liệu; phụ cấp công thức không dùng CONG_CHUAN vẫn tính khi Công chuẩn = 0; màn Công thức dùng hộp thông báo trong app. Chi tiết: `docs/releases/v2.1.54.md`.
+
 ## [2.1.53] — 13/12/2026
 - **Sửa 5 lỗi logic phúc lợi/thuế, đồng bộ quyền hủy phiếu nháp, cô lập đọc thêm bảng, đồng bộ giao diện; gộp PR #251 (Electron 45.7.0 + vá dependency):** định mức sữa theo công nhận đủ số 2 chữ số thập phân (0,07; 1,13…); số đã cấp không âm khi loại trừ phiếu đang sửa; báo cáo định mức bảo hộ tại ngày quá khứ không bị lượt thu hồi về sau trừ ngược; kiểm cấu hình thuế TNCN báo chồng khoảng cả khi để trống "Hiệu lực đến"; nhập Excel cấp phát hiện cảnh báo vượt định mức bảo hộ. Người lập được hủy chính phiếu nháp của mình (giao diện và tiến trình chính khớp nhau). Không đổi công thức lương và 5 tệp khóa SHA-256. Chi tiết: `docs/releases/v2.1.53.md`.
 

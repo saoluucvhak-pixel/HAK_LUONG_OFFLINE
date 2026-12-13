@@ -711,6 +711,18 @@
             tienPC = nguongPC >= du ? soPC : Math.round(soPC / cChuan * cPC);
           }
         }
+        // v2.1.54 (chủ sở hữu đồng ý mở khóa 13/12/2026): Công chuẩn = 0 nhưng "Loại công thức" trỏ tới công thức ALLOWANCE trong
+        // Danh mục công thức mà biểu thức KHÔNG dùng CONG_CHUAN → vẫn tính theo công thức (trước đây luôn = 0đ). Công thức có dùng
+        // CONG_CHUAN, 3 kiểu TYLE_* có sẵn và mọi trường hợp không có công thức cấu hình: giữ nguyên hành vi cũ (CONG_CHUAN_0 = 0đ).
+        else if (loaiPC && !{ TYLE_TRU_LE_PHEP: 1, TYLE_TRU_PHEP_TANGCA: 1, TYLE_KHONG_TRU: 1 }[loaiPC] && fmlCtx.records && fmlCtx.records.length) {
+          var tp0 = traCongThuc(fmlCtx, loaiPC, "ALLOWANCE");
+          if (tp0 && tp0.rec && FML.variablesIn(tp0.rec["Biểu thức"]).indexOf("CONG_CHUAN") < 0) {
+            pcVars = { MUC_PHU_CAP: soPC, CONG_CHUAN: 0, CONG_HUONG_PHU_CAP: c.tongCong, NGUONG_PHU_CAP: num(pc["Tham chiếu"]), CONG_TINH_LUONG: c.tongCong, CONG_LE: c.congLe, CONG_PHEP: c.congPhep, CONG_TC: c.congTangCa };
+            pcNhanh = "CONG_THUC";
+            var ep0 = tinhCongThuc(fmlCtx, tp0.rec, "ALLOWANCE", pcVars);
+            tienPC = ep0.ok ? Math.round(ep0.v) : 0;
+          }
+        }
       }
       // Hỗ trợ lương (Mã hỗ trợ 2) & tiền cơm (Mã hỗ trợ) — "Loại công thức" cho phép 1 mã dùng công
       // thức khác với vị trí (Mã hỗ trợ / Mã hỗ trợ 2) gán nó; để trống = đúng công thức cũ theo vị trí.

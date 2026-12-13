@@ -46,8 +46,10 @@
     if(['sanluong','bandam'].indexOf(table)<0||!after)return '';
     if(!V.normDate(after['Ngày cân']))return 'Ngày cân không được trống hoặc sai; dòng chưa bị thay đổi';
     if(before&&!!before['Mã NV']!==!!after['Mã NV'])return 'Không đổi cách phân bổ bằng cách xóa/thêm Mã NV. Xóa phiếu rồi tạo lại ở đúng tab.';
-    var id=String(after['Phiếu cân']||'').trim(),ma=String(after['Mã NV']||'').trim(),p=V.rowPeriod(table,after);
-    if(id&&(db[table]||[]).some(function(r){return r!==before&&V.rowPeriod(table,r)===p&&V.nearKey(r['Phiếu cân'])===V.nearKey(id)&&(V.nearKey(r['Mã NV'])===V.nearKey(ma)||(!r['Mã NV']||!ma));}))return 'Phiếu trùng người nhận hoặc trộn hai cách phân bổ; sửa phiếu cũ thay vì nhập thêm';
+    // v2.1.54: cùng quy tắc với bandam-entry/repository/nhập Excel — V.ticketConflict (toàn dữ liệu, so bằng nearKey).
+    // Như repository bước 3b: chỉ kiểm khi thêm mới hoặc đổi Phiếu cân / Mã NV — dòng cũ đã lỡ trùng vẫn sửa được ô khác (cổng tính lương vẫn báo).
+    var keyChanged=!before||V.nearKey(before['Phiếu cân'])!==V.nearKey(after['Phiếu cân'])||V.nearKey(before['Mã NV'])!==V.nearKey(after['Mã NV']);
+    if(keyChanged&&V.ticketConflict(db[table],after,before))return 'Phiếu trùng người nhận hoặc trộn hai cách phân bổ; sửa phiếu cũ thay vì nhập thêm';
     return '';
   }
   var api={issues:issues,problems:problems,assertPeriod:assertPeriod,mutation:mutation};if(node)module.exports=api;else root.HAKCore.inputSafety=api;

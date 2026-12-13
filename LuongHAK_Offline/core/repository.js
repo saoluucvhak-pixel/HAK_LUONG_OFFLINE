@@ -19,6 +19,20 @@
   // Bảng con của hợp đồng (đổi Số HĐLĐ / xóa hợp đồng thì đổi / xóa theo) — giữ khớp hr.js HD_TABS
   var HD_CHILD_DEFAULT = ["chitiethd", "quyenloiphep", "nghiphep", "nghiom", "khamsk", "khenthuong", "noiquy", "tailieu", "hdld_tailieu"];
 
+  // v2.1.54: kỳ NGUỒN đã chuyển kỳ chi trả sản lượng (db.sl_chuyenky) → khóa ghi Chấm công / Sản lượng / Ban dăm của kỳ đó
+  // (nhập tay, dán nhiều dòng, form, nhập Excel), khớp nhãn "Đã khóa" trên bảng nhập liệu. Cả dòng CŨ và dòng MỚI đều xét kỳ:
+  // không sửa dòng thuộc kỳ đã chuyển, cũng không đổi ngày để đưa dòng vào kỳ đó. Muốn sửa: Hủy chuyển trước.
+  var CARRY_LOCKED = { chamcong: 1, sanluong: 1, bandam: 1 };
+  function carryLock(db, table, before, after) {
+    if (!CARRY_LOCKED[table] || !db || !(db.sl_chuyenky || []).length) return "";
+    var hit = null;
+    [before, after].some(function (r) {
+      var p = r ? V.rowPeriod(table, r) : null; if (!p) return false;
+      hit = (db.sl_chuyenky || []).filter(function (c) { return c && V.normKy(c.source) === p; })[0] || null;
+      return !!hit;
+    });
+    return hit ? "⛔ Kỳ " + GRD.label(V.normKy(hit.source)) + " đã chuyển sản lượng sang kỳ chi trả " + GRD.label(V.normKy(hit.target)) + " — chấm công, sản lượng và ban dăm của kỳ này đã khóa. Muốn sửa: Sản lượng → nút “Chỉ đổi kỳ chi trả SL…” → Hủy chuyển, rồi nhập lại." : "";
+  }
   function permFor(table) { return /^dm_/.test(table) ? "dm.edit" : MONTHLY[table] ? "input.edit" : table === "congty" ? "system.admin" : "hr.edit"; }
   function labels(ps) { return ps.map(GRD.label).join(", "); }
   function retroText(imp) {
@@ -66,6 +80,9 @@
       var perm = permFor(table);
       // Công thức tiền lương: người có quyền duyệt cũng được ghi (việc được phép làm cụ thể do formula-approval.check quyết định)
       if (!ctx.can(perm) && !(table === "dm_congthuc" && ctx.can("formula.approve"))) return deny("perm", "Bạn không có quyền " + what + " (" + tname(table) + ")");
+      // 1b. kỳ đã chuyển sản lượng (sl_chuyenky) — khóa như kỳ đã chốt, kể cả Admin
+      var carried = carryLock(db, table, before, after);
+      if (carried) return deny("carried", carried);
       var inputSafety = isNode ? require('./input-safety.js') : root.HAKCore.inputSafety;
       if (inputSafety) { var unsafe = inputSafety.mutation(db, table, target, after); if (unsafe) return deny('input', unsafe); }
       // 2. ô ngày chấm công
@@ -599,7 +616,7 @@
     return counts;
   }
 
-  var api = { createRepo: createRepo, permFor: permFor, retroText: retroText, identOf: identOf, HD_CHILD_DEFAULT: HD_CHILD_DEFAULT, period: period, renameEmployeeRefs: renameEmployeeRefs };
+  var api = { createRepo: createRepo, carryLock: carryLock, permFor: permFor, retroText: retroText, identOf: identOf, HD_CHILD_DEFAULT: HD_CHILD_DEFAULT, period: period, renameEmployeeRefs: renameEmployeeRefs };
   if (isNode) module.exports = api;
   else { root.HAKCore = root.HAKCore || {}; root.HAKCore.repo = api; }
 })(typeof window !== "undefined" ? window : this);

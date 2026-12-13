@@ -13,7 +13,8 @@
     row['NV vắng']=mode==='team'?String(input['NV vắng']||'').trim():'';
     if(mode==='direct'&&!(db.nhanvien||[]).some(function(n){return n['Mã NV']===row['Mã NV'];}))throw Error('Chọn đúng Mã NV nhận phiếu');
     if(mode==='team'&&!(db.dm_phongban||[]).some(function(p){return p['Mã phòng ban']===row['Mã phòng ban'];}))throw Error('Chọn đúng tổ/phòng ban');
-    if((db.bandam||[]).some(function(r){return r!==target&&String(r['Phiếu cân']||'').trim()===row['Phiếu cân']&&(!r['Mã NV']||!row['Mã NV']||r['Mã NV']===row['Mã NV']);}))throw Error('Phiếu trùng người nhận hoặc đang chia theo tổ; hãy sửa phiếu cũ thay vì nhập thêm');
+    // v2.1.54: dùng chung V.ticketConflict với input-safety/repository (so bằng nearKey: khác hoa/thường, khoảng trắng, gạch nối vẫn là trùng).
+    if(V.ticketConflict(db.bandam,row,target))throw Error('Phiếu trùng người nhận hoặc đang chia theo tổ; hãy sửa phiếu cũ thay vì nhập thêm');
     return row;
   }
   var api={build:build};if(node)module.exports=api;else root.HAKCore.bandamEntry=api;

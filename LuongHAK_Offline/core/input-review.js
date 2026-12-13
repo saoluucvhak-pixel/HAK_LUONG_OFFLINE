@@ -5,15 +5,20 @@
   function mode(r){return r['Mã NV']?'direct':'team';}
   function rows(db,table,period,kind){return (db[table]||[]).filter(function(r){return V.rowPeriod(table,r)===period&&(table!=='bandam'||mode(r)===kind);});}
   function entry(db,table,period,kind){return (db._inputReviews||[]).find(function(r){return r.table===table&&r.period===period&&r.kind===(kind||'');});}
-  function changed(db,table,period,kind){if(!db._inputReviews)return false;var e=entry(db,table,period,kind);return JSON.stringify(rows(db,table,period,kind))!==JSON.stringify(e?e.rows:[]);}
+  // v2.1.54: so theo KHÓA ỔN ĐỊNH — mỗi dòng → JSON với key sắp xếp (bỏ ô undefined/null/""), so như TẬP dòng (không phụ thuộc thứ tự).
+  // Đổi thứ tự cột/key hoặc sắp xếp lại dòng không làm hiện "Nháp" giả; đổi giá trị, thêm/xóa dòng (kể cả dòng lặp) vẫn là Nháp.
+  function canon(r){if(r===null||typeof r!=='object')return JSON.stringify(r===undefined?null:r);if(Array.isArray(r))return '['+r.map(canon).join(',')+']';return '{'+Object.keys(r).filter(function(k){var v=r[k];return v!==undefined&&v!==null&&v!=='';}).sort().map(function(k){return JSON.stringify(k)+':'+canon(r[k]);}).join(',')+'}';}
+  function bag(list){var m=new Map();(list||[]).forEach(function(r){var k=canon(r);m.set(k,(m.get(k)||0)+1);});return m;}
+  function sameRows(a,b){if((a||[]).length!==(b||[]).length)return false;var m=bag(a),n=bag(b);if(m.size!==n.size)return false;var ok=true;m.forEach(function(c,k){if(n.get(k)!==c)ok=false;});return ok;}
+  function changed(db,table,period,kind){if(!db._inputReviews)return false;var e=entry(db,table,period,kind);return !sameRows(rows(db,table,period,kind),e?e.rows:[]);}
   function summary(db, table, period) {
     if (!tables.includes(table)) return [];
     return (table === 'bandam' ? ['team', 'direct'] : ['']).map(function(kind) {
       var current = rows(db, table, period, kind), saved = entry(db, table, period, kind);
       var approved = db._inputReviews ? (saved ? saved.rows : []) : current, counts = new Map();
-      approved.forEach(function(r) { var k = JSON.stringify(r); counts.set(k, (counts.get(k) || 0) + 1); });
+      approved.forEach(function(r) { var k = canon(r); counts.set(k, (counts.get(k) || 0) + 1); });
       var unchanged = current.reduce(function(n, r) {
-        var k = JSON.stringify(r), left = counts.get(k) || 0;
+        var k = canon(r), left = counts.get(k) || 0;
         if (left) counts.set(k, left - 1);
         return n + (left ? 1 : 0);
       }, 0);
@@ -45,5 +50,5 @@
       return prefix + item.approved + ' dòng đã lưu giữ nguyên, ' + pendingRowCount(item) + ' dòng chưa lưu để tính lương (đã sửa/thêm/xóa)';
     }).join(' · ');
   }
-  var api={initialize:initialize,approve:approve,changed:changed,pending:pending,message:message,assertReady:assertReady,assertValid:assertValid,validate:validate,summary:summary,statusLabel:statusLabel,rows:rows,mode:mode};if(node)module.exports=api;else root.HAKCore.inputReview=api;
+  var api={initialize:initialize,approve:approve,changed:changed,pending:pending,message:message,assertReady:assertReady,assertValid:assertValid,validate:validate,summary:summary,statusLabel:statusLabel,rows:rows,mode:mode,canon:canon,sameRows:sameRows};if(node)module.exports=api;else root.HAKCore.inputReview=api;
 })(typeof window!=='undefined'?window:this);
