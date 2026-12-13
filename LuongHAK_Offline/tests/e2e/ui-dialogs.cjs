@@ -24,7 +24,9 @@ function installInPage() {
     });
   };
   window.__hakE2eUiAskObs = new MutationObserver(scan);
-  window.__hakE2eUiAskObs.observe(document.documentElement, { childList: true, subtree: true });
+  // Kịch bản khởi tạo có thể chạy khi trang chưa có <html> (document.documentElement = null, gặp trên Windows CI):
+  // theo dõi chính document — luôn là một Node — để không ném lỗi và vẫn bắt được #uiask thêm về sau.
+  window.__hakE2eUiAskObs.observe(document, { childList: true, subtree: true });
   scan();
 }
 
