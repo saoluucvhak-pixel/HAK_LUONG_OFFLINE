@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10.2 — Duyệt thật trên Electron: Danh mục tăng ca Master–Detail + Form Modal, ở 1366×768 và 1920×1080.
 // Chụp ảnh sản phẩm thật (không phải hình minh họa), kiểm tra modal không tràn màn hình, không lỗi JS, cảnh báo chưa lưu, lọc/tìm kiếm,
 // kiểm thử công thức trên dữ liệu chấm công thật (công Chủ nhật tự động), quy trình Gửi duyệt → Duyệt → Kích hoạt (đóng ngày bản cũ), liên kết dữ liệu cũ.

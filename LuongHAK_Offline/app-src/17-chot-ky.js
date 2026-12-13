@@ -139,12 +139,12 @@
 
   function exportAll(r, ky) {
     if (!need("export", "xuất bộ báo cáo kỳ")) return;
-    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { alert("Thiếu thư viện định dạng Excel."); return; }
+    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { uiNotice("Thiếu thư viện định dạng Excel."); return; }
     var bundle = payrollBundle(r, ky);
     var tam = /chưa chốt|tính tạm/i.test(bundle.info.trangThai || "") ? "_TAM" : "";
     window.HAKUi.reportXlsx.buildPayrollBundle(window.ExcelJS, bundle.sheets, bundle.info).xlsx.writeBuffer().then(function (buf) {
       download("KyLuong_" + ky + tam + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
-    }, function (e) { alert("Không tạo được bộ báo cáo kỳ: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được bộ báo cáo kỳ: " + e.message); });
   }
   /**
    * Checklist trước khi chốt kỳ (Master Prompt mục XIV/XVIII). Chỉ hiện khi có điểm cần xem (lỗi
@@ -191,7 +191,7 @@
     var production = result.bangluong.some(function (row) { return row._ct && row._ct.laSanLuong; });
     if (official !== "daihiep" && official !== "to") {
       if (production) {
-        alert("⛔ KHÔNG THỂ CHỐT — kỳ " + kyLabel(ky) + " có sản lượng cần bù nhưng chưa có Phương pháp bù sản lượng chính thức hợp lệ. Vào Cài đặt → Phương pháp bù sản lượng, áp dụng phương pháp cho kỳ rồi bấm Tính lương lại.");
+        uiNotice("⛔ KHÔNG THỂ CHỐT — kỳ " + kyLabel(ky) + " có sản lượng cần bù nhưng chưa có Phương pháp bù sản lượng chính thức hợp lệ. Vào Cài đặt → Phương pháp bù sản lượng, áp dụng phương pháp cho kỳ rồi bấm Tính lương lại.");
         return false;
       }
     } else if (used !== official) {
@@ -213,7 +213,7 @@
       return false;
     }
     if (used !== String(st.bu)) {
-      alert("⛔ KHÔNG THỂ CHỐT — phương pháp bù vừa chọn khác phương pháp đã dùng để tính bảng lương. Bấm Tính lương lại rồi chốt.");
+      uiNotice("⛔ KHÔNG THỂ CHỐT — phương pháp bù vừa chọn khác phương pháp đã dùng để tính bảng lương. Bấm Tính lương lại rồi chốt.");
       return false;
     }
     return true;
@@ -232,17 +232,17 @@
     var ky = kyStr(), prior = C.workflowApproval.ticket(db, ky), user = C.workflowApproval.account(session.tenDangNhap);
     if (!st.kq || st.kq.ky !== ky || kyChot(ky) || !checkCloseTopup(st.kq, ky)) return;
     var fresh = tinhLuong(st.nam, st.thang, undefined, st.bu);
-    if (GATE.blockers(fresh).length || !fresh.bangluong.length) { alert("Cần xử lý lỗi đầu vào và có bảng lương trước khi gửi hoặc duyệt."); return; }
+    if (GATE.blockers(fresh).length || !fresh.bangluong.length) { uiNotice("Cần xử lý lỗi đầu vào và có bảng lương trước khi gửi hoặc duyệt."); return; }
     var digest = approvalDigest(ky, fresh);
-    if (digest !== approvalDigest(ky, st.kq)) { st.kq = fresh; render(); alert("Bảng lương đã thay đổi. Kiểm tra bảng mới rồi thao tác lại."); return; }
+    if (digest !== approvalDigest(ky, st.kq)) { st.kq = fresh; render(); uiNotice("Bảng lương đã thay đổi. Kiểm tra bảng mới rồi thao tác lại."); return; }
     if (approve && (!prior || prior.approver || prior.preparer === user || (prior.digest !== digest && prior.digest !== approvalDigest(ky, fresh, true)))) {
-      alert("Cần yêu cầu còn hiệu lực từ người lập khác. Kiểm tra phương pháp bù, quy chế và dữ liệu của kỳ."); return;
+      uiNotice("Cần yêu cầu còn hiệu lực từ người lập khác. Kiểm tra phương pháp bù, quy chế và dữ liệu của kỳ."); return;
     }
     var row = approve ? Object.assign({}, prior, { approver: user, approvedAt: new Date().toISOString() }) : { ky: ky, digest: digest, preparer: user, approver: "" };
     if (!txn(["payrollApprovals"], function () {
       db.payrollApprovals = (db.payrollApprovals || []).filter(function (item) { return item.ky !== ky; }).concat(row);
       audit(approve ? "Duyệt bảng lương" : "Gửi duyệt bảng lương", ky);
-    })) { alert(lastTxnError); return; }
+    })) { uiNotice(lastTxnError); return; }
     st.kqStale = false;
     render();
   }
@@ -250,7 +250,7 @@
   function chotKy() {
     if (!st.kq || !need("payroll.close")) return;
     var ky = kyStr();
-    if (kyChot(ky)) { alert(kyLabel(ky) + " đã chốt."); return; }
+    if (kyChot(ky)) { uiNotice(kyLabel(ky) + " đã chốt."); return; }
     if (st.kq.ky !== ky || !checkCloseTopup(st.kq, ky)) return;
     var method = st.bu;
     // P0 (BLOCKER — mục IV.2): lỗi dữ liệu NGHIÊM TRỌNG phải CHẶN CỨNG, không cho chốt bằng 1 hộp
@@ -267,7 +267,7 @@
     // v2.1.11 (A2-03): Thưởng/Trừ, Tạm ứng, Suất cơm có Mã NV sai hoa/thường hoặc không tồn tại bị engine bỏ qua im lặng → chặn chốt (không tự sửa dữ liệu)
     if (window.HAKUI && window.HAKUI.inputOrphans) window.HAKUI.inputOrphans.audit(db, kyKey(st.nam, st.thang), { rowPeriod: VAL.rowPeriod }).forEach(function (x) { critIssues.push({ level: "Critical", msg: x.msg }); });
     if (critIssues.length) {
-      alert("⛔ KHÔNG THỂ CHỐT — có " + critIssues.length + " lỗi dữ liệu NGHIÊM TRỌNG cần sửa trước:\n" +
+      uiNotice("⛔ KHÔNG THỂ CHỐT — có " + critIssues.length + " lỗi dữ liệu NGHIÊM TRỌNG cần sửa trước:\n" +
         critIssues.slice(0, 10).map(function (i) { return "• " + i.msg; }).join("\n") + (critIssues.length > 10 ? "\n…" : "") +
         "\n\nVào Công ty & Sao lưu → Kiểm tra dữ liệu để xem đầy đủ và sửa, rồi tính lại.");
       return;
@@ -288,31 +288,31 @@
     // Chạy TRƯỚC checklist mềm (preChotChecklist) để không hiện "tiếp tục được" rồi mới chặn cứng ngay sau.
     var badDay = 0;
     db.chamcong.forEach(function (r) { if (VAL.normKy(r["Kỳ"]) === ky) DAYS.forEach(function (d) { if (VAL.dayCell(d, r[d], ky).error) badDay++; }); });
-    if (badDay) { alert("⛔ KHÔNG THỂ CHỐT — có " + badDay + " ô chấm công không hợp lệ (số âm, chữ lạ, ngày không có trong tháng) trong kỳ " + kyLabel(ky) + ".\nSửa ở Chấm công (hoặc xem Công ty & Sao lưu → Kiểm tra dữ liệu) rồi tính lại."); return; }
+    if (badDay) { uiNotice("⛔ KHÔNG THỂ CHỐT — có " + badDay + " ô chấm công không hợp lệ (số âm, chữ lạ, ngày không có trong tháng) trong kỳ " + kyLabel(ky) + ".\nSửa ở Chấm công (hoặc xem Công ty & Sao lưu → Kiểm tra dữ liệu) rồi tính lại."); return; }
     // P0 (BLOCKER — mục IV.2 "thiếu mã lương/tham số thiết yếu"): mã BHXH không có trong Danh mục
     // bảo hiểm → cả khối BH (NLĐ + công ty) bị BỎ QUA HOÀN TOÀN cho người đó (engine.js), không chỉ
     // tính sai — công ty có thể thiếu nghĩa vụ đóng BHXH thật. Chặn cứng, không cho bấm qua.
     var gateBl = GATE.blockers(fresh);
     if (gateBl.length) {
-      alert("⛔ KHÔNG THỂ CHỐT " + kyLabel(ky) + " — có lỗi chặn:\n" + gateBl.map(function (b) { return "• " + b.code + " — " + b.ten + " (" + b.count + "): " + b.items.slice(0, 2).join(" | "); }).join("\n") + "\n\nSửa cấu hình/dữ liệu rồi tính lại. Không có cách bỏ qua.");
+      uiNotice("⛔ KHÔNG THỂ CHỐT " + kyLabel(ky) + " — có lỗi chặn:\n" + gateBl.map(function (b) { return "• " + b.code + " — " + b.ten + " (" + b.count + "): " + b.items.slice(0, 2).join(" | "); }).join("\n") + "\n\nSửa cấu hình/dữ liệu rồi tính lại. Không có cách bỏ qua.");
       return;
     }
     var missingBH = fresh.canhbao.filter(function (w2) { return /chưa có trong Danh mục bảo hiểm/.test(w2); });
     if (missingBH.length) {
-      alert("⛔ KHÔNG THỂ CHỐT — " + missingBH.length + " người có mã BHXH không có trong Danh mục bảo hiểm (toàn bộ BHXH/BHYT/BHTN của người đó đang bị BỎ QUA, không chỉ tính sai):\n" +
+      uiNotice("⛔ KHÔNG THỂ CHỐT — " + missingBH.length + " người có mã BHXH không có trong Danh mục bảo hiểm (toàn bộ BHXH/BHYT/BHTN của người đó đang bị BỎ QUA, không chỉ tính sai):\n" +
         missingBH.slice(0, 10).map(function (m) { return "• " + m; }).join("\n") + (missingBH.length > 10 ? "\n…" : "") +
         "\n\nSửa Mã BHXH hoặc bổ sung mã vào Danh mục bảo hiểm rồi tính lại.");
       return;
     }
     var leaveReview = C.leaveReconciliation.reconcile(db, ky);
     if (leaveReview.quotaBlockers.length) {
-      alert("Không thể chốt: " + leaveReview.quotaBlockers.map(function (x) {
+      uiNotice("Không thể chốt: " + leaveReview.quotaBlockers.map(function (x) {
         return x.ma + (x.contract ? " · HĐ " + x.contract : "") + " vượt " + fmt(x.excess) + " ngày phép";
       }).join("; ") + ". Vào Chấm công → Đối chiếu đơn nghỉ và xử lý phần vượt theo loại nghỉ phù hợp.");
       return;
     }
     if (leaveReview.blockers.length) {
-      alert("Không thể chốt: " + leaveReview.blockers.length + " ngày nghỉ có chênh lệch ảnh hưởng công tính lương. Vào Chấm công → Đối chiếu đơn nghỉ, sửa rồi tính lại.");
+      uiNotice("Không thể chốt: " + leaveReview.blockers.length + " ngày nghỉ có chênh lệch ảnh hưởng công tính lương. Vào Chấm công → Đối chiếu đơn nghỉ, sửa rồi tính lại.");
       return;
     }
     var revision = dbRev;
@@ -336,27 +336,30 @@
     askText("Chốt " + kyLabel(ky), now2.soNV + " nhân viên · Tổng thực lĩnh " + fmt(now2.thucLinh) + " đ" +
       (w ? "\n⚠ Còn " + w + " cảnh báo dữ liệu chưa xử lý (xem trên màn hình Tính lương)." : "") +
       "\nSau khi chốt: lưu bảng lương + dữ liệu đầu vào của kỳ, khóa chấm công/sản lượng/thưởng/tạm ứng của kỳ.", { label: "Ghi chú (không bắt buộc)", okText: "🔒 Chốt kỳ lương" }, function (note) {
-    if (w && !confirm("Xác nhận CHỐT dù còn " + w + " cảnh báo?")) return;
-    if (kyChot(ky)) { alert(kyLabel(ky) + " đã được chốt (có thể do bấm 2 lần) — không chốt lại."); return; } // V9: chống chốt 2 lần
-    if (kyStr() !== ky || !checkCloseTopup(fresh, ky)) return;
-    if (revision !== dbRev) { alert("Dữ liệu đã thay đổi. Bấm Tính lương lại trước khi chốt."); return; }
-    var snap = CLS.buildSnapshot(db, ky, fresh, fresh._staff, { note: note, leaveReview: leaveReview, payrollReports: payrollReportDetails(st.nam, st.thang, fresh.bangluong), buTheoNgay: method, quyChe: fresh.quyChe || quyChe(), engineVersion: E.ENGINE_VERSION, user: currentUser() });
-    if (C.workflowApproval.mode(db) === "roles") {
-      var approved = C.workflowApproval.ticket(db, ky);
-      var approval = C.workflowApproval.approvalRecord(approved, snap.version);
-      if (!approval || !C.workflowApproval.matchesFingerprint(db, snap, approval.digest)) {
-        alert("Kỳ lương cần được người khác duyệt trên đúng dữ liệu hiện tại trước khi chốt."); return;
+    var doClose = function () {
+      if (kyChot(ky)) { uiNotice(kyLabel(ky) + " đã được chốt (có thể do bấm 2 lần) — không chốt lại."); return; } // V9: chống chốt 2 lần
+      if (kyStr() !== ky || !checkCloseTopup(fresh, ky)) return;
+      if (revision !== dbRev) { uiNotice("Dữ liệu đã thay đổi. Bấm Tính lương lại trước khi chốt."); return; }
+      var snap = CLS.buildSnapshot(db, ky, fresh, fresh._staff, { note: note, leaveReview: leaveReview, payrollReports: payrollReportDetails(st.nam, st.thang, fresh.bangluong), buTheoNgay: method, quyChe: fresh.quyChe || quyChe(), engineVersion: E.ENGINE_VERSION, user: currentUser() });
+      if (C.workflowApproval.mode(db) === "roles") {
+        var approved = C.workflowApproval.ticket(db, ky);
+        var approval = C.workflowApproval.approvalRecord(approved, snap.version);
+        if (!approval || !C.workflowApproval.matchesFingerprint(db, snap, approval.digest)) {
+          uiNotice("Kỳ lương cần được người khác duyệt trên đúng dữ liệu hiện tại trước khi chốt."); return;
+        }
+        snap.input.approval = approval;
+        snap.inputChecksum = CLS.checksum(snap.input);
       }
-      snap.input.approval = approval;
-      snap.inputChecksum = CLS.checksum(snap.input);
-    }
-    CLS.close(db, snap); audit("Chốt kỳ lương", ky + " v" + snap.version + " — " + now2.soNV + " NV, thực lĩnh " + now2.thucLinh);
-    if (!saveNow()) { CLS.rollbackClose(db, snap); db.auditlog.pop(); alert("CHỐT KHÔNG THÀNH CÔNG: chưa lưu được dữ liệu xuống đĩa. Kỳ lương vẫn ở trạng thái chưa chốt."); render(); return; }
-    // Bản sao lưu SAU CHỐT KỲ: giữ vĩnh viễn, tự chép sang thư mục sao lưu thứ hai nếu đã chọn (main/storage.js)
-    var bkChot = null; try { bkChot = store && store.backup ? store.backup("sau-chot-" + ky) : null; } catch (e) { bkChot = null; }
-    var bs = bkChot && store.backupStatus ? store.backupStatus() : null;
-    st.kq = null; render(); toast("Đã chốt và lưu " + kyLabel(ky) + " (phiên bản " + snap.version + ")" + (bkChot ? " · đã tạo bản sao lưu sau chốt" + (bs && bs.mirrorDir && !bs.lastMirrorError ? " và chép sang thư mục thứ hai" : "") : ""));
-    if (bs && bs.mirrorDir && bs.lastMirrorError) alert("⚠ Đã chốt và sao lưu trên máy, nhưng KHÔNG chép được sang thư mục sao lưu thứ hai:\n" + bs.lastMirrorError + "\n\nCắm USB / kết nối ổ mạng rồi vào Công ty & Sao lưu → 'Chép sang thư mục thứ hai ngay'.");
+      CLS.close(db, snap); audit("Chốt kỳ lương", ky + " v" + snap.version + " — " + now2.soNV + " NV, thực lĩnh " + now2.thucLinh);
+      if (!saveNow()) { CLS.rollbackClose(db, snap); db.auditlog.pop(); uiNotice("CHỐT KHÔNG THÀNH CÔNG: chưa lưu được dữ liệu xuống đĩa. Kỳ lương vẫn ở trạng thái chưa chốt."); render(); return; }
+      // Bản sao lưu SAU CHỐT KỲ: giữ vĩnh viễn, tự chép sang thư mục sao lưu thứ hai nếu đã chọn (main/storage.js)
+      var bkChot = null; try { bkChot = store && store.backup ? store.backup("sau-chot-" + ky) : null; } catch (e) { bkChot = null; }
+      var bs = bkChot && store.backupStatus ? store.backupStatus() : null;
+      st.kq = null; render(); toast("Đã chốt và lưu " + kyLabel(ky) + " (phiên bản " + snap.version + ")" + (bkChot ? " · đã tạo bản sao lưu sau chốt" + (bs && bs.mirrorDir && !bs.lastMirrorError ? " và chép sang thư mục thứ hai" : "") : ""));
+      if (bs && bs.mirrorDir && bs.lastMirrorError) uiNotice("⚠ Đã chốt và sao lưu trên máy, nhưng KHÔNG chép được sang thư mục sao lưu thứ hai:\n" + bs.lastMirrorError + "\n\nCắm USB / kết nối ổ mạng rồi vào Công ty & Sao lưu → 'Chép sang thư mục thứ hai ngay'.");
+    };
+    if (w) { uiConfirm("Xác nhận CHỐT dù còn " + w + " cảnh báo?", doClose, { title: "Chốt kỳ lương", okText: "🔒 Vẫn chốt" }); return; }
+    doClose();
     });
   }
   function viewPaidReconciliation(snap) {
@@ -393,13 +396,13 @@
     askText("Lập khoản trừ nháp", "Kỳ xử lý " + target + " · giới hạn " + fmt(maximum) + " đ.\nKiểm tra tại Thưởng / Trừ rồi tính lại.", { label: "Số tiền (đồng)", required: true }, function (value) {
       var amount = VAL.parseMoney(value), latest = PLG.deficitRegister(db).rows.find(function (r) { return r.ky === debt.ky && r.ma === debt.ma; });
       if (!latest || kyStr() !== target || kyChot(target) || !Number.isInteger(amount) || amount <= 0 || amount > latest.amount - latest.recovered - latest.pending) {
-        alert("Số tiền hoặc kỳ xử lý không còn hợp lệ."); return;
+        uiNotice("Số tiền hoặc kỳ xử lý không còn hợp lệ."); return;
       }
       var row = { "Ngày hạch toán": target + "-01", "Mã NV": debt.ma, "Số chứng từ": no,
         "Diễn giải": "Xử lý khoản khấu trừ còn thiếu kỳ " + debt.ky, "Trừ khác": amount };
       var plan = REPO.plan("insert", "psluong", null, row);
-      if (!plan.ok) { alert(plan.msg); return; }
-      if (!txn(["psluong"], function () { return !!commit(plan); })) { alert(lastTxnError); return; }
+      if (!plan.ok) { uiNotice(plan.msg); return; }
+      if (!txn(["psluong"], function () { return !!commit(plan); })) { uiNotice(lastTxnError); return; }
       st.tab = "psluong"; saveUi(); render();
       toast("Đã lập khoản trừ. Kiểm tra chứng từ rồi tính lại kỳ " + target + ".");
     });
@@ -412,7 +415,7 @@
     // không tạo được bản sao lưu phòng hộ thêm này.
     var bkOk = !!backupNow("truoc-mo-chot");
     var hrec = CLS.reopen(db, ky, reason, { user: currentUser() }); audit("Mở chốt kỳ lương", ky + " v" + hrec.version + " — " + reason);
-    if (!saveNow()) { CLS.rollbackReopen(db, hrec); db.auditlog.pop(); alert("Không mở chốt được vì chưa lưu được dữ liệu xuống đĩa."); render(); return; }
+    if (!saveNow()) { CLS.rollbackReopen(db, hrec); db.auditlog.pop(); uiNotice("Không mở chốt được vì chưa lưu được dữ liệu xuống đĩa."); render(); return; }
     st.kq = null; render(); toast("Đã mở chốt " + kyLabel(ky) + " — bản cũ lưu trong lịch sử" + (bkOk ? "" : " · ⚠ KHÔNG tạo được bản sao lưu phòng hộ trước khi mở chốt — kiểm tra dung lượng đĩa"));
     });
   }
@@ -421,7 +424,7 @@
     var hienTai = tinhLuong(Number(ky[0]), Number(ky[1]), chot.quyChe || "1.7", chot.buTheoNgay || false);
     var blockers = (hienTai.inputErrors || []).concat(hienTai.nhapLieuChuaLuu || []);
     if (blockers.length) {
-      alert("Chưa thể đối chiếu kỳ " + kyLabel(chot.ky) + ":\n" + blockers.join("\n"));
+      uiNotice("Chưa thể đối chiếu kỳ " + kyLabel(chot.ky) + ":\n" + blockers.join("\n"));
       return;
     }
     var rows = CLS.diffDetailed(chot.kq, hienTai).map(function (r) {

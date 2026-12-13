@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10.3 — Duyệt thật trên Electron: HAK Smart Filter (Nhân sự · Chấm công · Sản lượng · Bảng tính lương) + Modal Master–Detail Phụ cấp / Hỗ trợ,
 // ở 1366×768, 1600×900, 1920×1080. Ảnh chụp sản phẩm thật vào docs/v10_3_screens/<WxH>/ ; báo cáo docs/V10_3_UI_CHECK.json. Dữ liệu 100% GIẢ LẬP.
 // Chạy: xvfb-run -a node tests/e2e/v103-ui-check.js

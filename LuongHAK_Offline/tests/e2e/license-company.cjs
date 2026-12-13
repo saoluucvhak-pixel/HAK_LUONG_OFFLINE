@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Thông tin công ty lấy từ giấy phép HAK trên Electron THẬT: thiết lập ban đầu, đồng bộ mỗi lần mở, khóa sửa trong app, cập nhật giấy phép khi HAK đổi, giấy phép cũ {} vẫn dùng được.
 // Khóa người cấp THỬ tạo mới mỗi lần chạy. Chạy: xvfb-run -a node tests/e2e/license-company.cjs
 const assert = require("node:assert/strict");

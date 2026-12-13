@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Real Electron screenshots and layout checks. Only isolated synthetic data is used.
 require("./harness-env.cjs");
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');

@@ -523,7 +523,7 @@
       var parts = reportKy ? reportKy.split("-").map(Number) : [st.nam, st.thang];
       var src = kqKy(parts[0], parts[1]); if (src.chot) return false;
       var bl = GATE.blockers(src.kq); if (!bl.length) return false;
-      alert("⛔ Không xuất được: bảng lương kỳ " + st.thang + "/" + st.nam + " đang có lỗi chặn nên số liệu CHƯA đáng tin cậy:\n\n" +
+      uiNotice("⛔ Không xuất được: bảng lương kỳ " + st.thang + "/" + st.nam + " đang có lỗi chặn nên số liệu CHƯA đáng tin cậy:\n\n" +
         bl.map(function (b) { return "• " + b.code + " — " + b.ten + " (" + b.count + "): " + b.items.slice(0, 2).join(" | "); }).join("\n") + "\n\nSửa cấu hình/dữ liệu rồi tính lại. Kỳ đã chốt xuất theo bản chốt.");
       return true;
     } catch (e) { return false; }
@@ -533,7 +533,7 @@
     if (kind !== "template" && formulaErrorsBlock(filename)) return;
     if (kind === "pro" && proXlsx(filename, sheets)) return;
     if (kind === "template" && styledTemplate(filename, sheets)) return;
-    if (!window.XLSX) { alert("Thiếu thư viện Excel"); return; }
+    if (!window.XLSX) { uiNotice("Thiếu thư viện Excel"); return; }
     var wb = XLSX.utils.book_new();
     sheets.forEach(function (sh) {
       var aoa = [sh.cols].concat(sh.rows.map(function (r) { return sh.cols.map(function (c) { return excelCell(c, r[c]); }); }));
@@ -549,7 +549,7 @@
     var prepared = sheets.map(function (sh) { return { name: sheetName(sh.name), cols: sh.cols, sampleMark: true, rows: sh.rows.map(function (r) { var o = {}; sh.cols.forEach(function (c) { o[c] = excelCell(c, r[c]); }); return o; }) }; });
     window.HAKUi.templateXlsx.build(window.ExcelJS, prepared, { creator: currentUser() }).xlsx.writeBuffer().then(function (buf) {
       download(filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
-    }, function (e) { alert("Không tạo được file mẫu: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được file mẫu: " + e.message); });
     return true;
   }
   /** V10: xuất 1 hoặc nhiều bảng bằng mẫu Excel chuyên nghiệp (tiêu đề công ty, tên báo cáo, ngày lập, dòng tổng, chữ ký, A4, lặp tiêu đề). Trả true nếu đã xử lý. */
@@ -580,7 +580,7 @@
       : window.HAKUi.reportXlsx.build(window.ExcelJS, vms[0], opt);
     wb.xlsx.writeBuffer().then(function (buf) {
       download(filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
-    }, function (e) { alert("Không tạo được file: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được file: " + e.message); });
     return true;
   }
   function templateSheet(key) { var d = ALL[key]; return { name: d.ten, cols: d.cols, rows: SAMPLES[key] || [] }; }
@@ -602,9 +602,9 @@
     f.addEventListener("change", function () {
       var file = f.files[0]; if (!file) return;
       // Giảm rủi ro thư viện đọc Excel (SheetJS 0.20.3; vẫn giới hạn dung lượng để tránh hết bộ nhớ)
-      if (file.size > 20 * 1024 * 1024) { alert("File quá lớn (" + Math.round(file.size / 1048576) + " MB). Giới hạn 20 MB — hãy tách file."); return; }
+      if (file.size > 20 * 1024 * 1024) { uiNotice("File quá lớn (" + Math.round(file.size / 1048576) + " MB). Giới hạn 20 MB — hãy tách file."); return; }
       var fr = new FileReader();
-      fr.onload = function () { try { cb(XLSX.read(fr.result, { type: "array", cellDates: true }), file.name); } catch (e) { alert("Không đọc được file: " + e.message); } };
+      fr.onload = function () { try { cb(XLSX.read(fr.result, { type: "array", cellDates: true }), file.name); } catch (e) { uiNotice("Không đọc được file: " + e.message); } };
       fr.readAsArrayBuffer(file);
     });
     f.click();
@@ -753,7 +753,7 @@
   function importPreview(replan, fileName, done, mode, workbook) {
     impBusy = false;
     mode = mode || "merge";
-    var plans; try { plans = replan(mode); } catch (e) { alert(e.message); return; }
+    var plans; try { plans = replan(mode); } catch (e) { uiNotice(e.message); return; }
     plans.forEach(function (p) { p.items.forEach(function (it) { if (it.action !== "add" && it.action !== "update") return; var w = importExtraWarn(db, p.table, it.row); if (w) it.warn = (it.warn ? it.warn + "; " : "") + w; }); });
     // 1 người 1 Mã NV: dòng gán CCCD của người khác (đã có, hoặc dòng khác trong file) → Xung đột (không ghi) — core/identity.js
     plans.forEach(function (p) { ID.blockImportItems(db, p.table, p.items); });
@@ -778,7 +778,7 @@
       });
       Object.keys(p.summary).forEach(function (k) { p.summary[k] = 0; }); p.items.forEach(function (it) { p.summary[it.action] = (p.summary[it.action] || 0) + 1; });
     });
-    if (!plans.length && !workbook) { alert("Không thấy sheet nào đúng tên (Nhân viên, Chấm công, Mã lương...). Hãy dùng file mẫu của app."); return; }
+    if (!plans.length && !workbook) { uiNotice("Không thấy sheet nào đúng tên (Nhân viên, Chấm công, Mã lương...). Hãy dùng file mẫu của app."); return; }
     var body = h("div"), tot = {};
     Object.keys(IMP.LABEL).forEach(function (k) { tot[k] = 0; });
     plans.forEach(function (p) { Object.keys(tot).forEach(function (k) { tot[k] += p.summary[k] || 0; }); });
@@ -877,7 +877,7 @@
       var write = invalidMapping ? h("span", { class: "warn", text: "Sửa hoặc bỏ ghép sheet có lỗi cột trước khi ghi." }) : btn(nWrite ? "✔ Ghi " + nWrite + " dòng" : "Không có dòng nào để ghi", "pri", function () {
         if (!nWrite) { close(); return; }
         if (impBusy || (skipAck && !skipAck.checked)) return;
-        if (previewRev !== dbRev) { alert("Dữ liệu đã đổi. Kiểm tra lại bản xem trước trước khi ghi."); importPreview(replan, fileName, done, mode, workbook); return; }
+        if (previewRev !== dbRev) { uiNotice("Dữ liệu đã đổi. Kiểm tra lại bản xem trước trước khi ghi."); importPreview(replan, fileName, done, mode, workbook); return; }
         impBusy = true; // V9: chống bấm 2 lần → không nhân đôi dòng
         // P1: thao tác này đã có "before" + hoàn tác riêng khi saveNow() thất bại (an toàn dù sao lưu
         // dưới đây có thất bại hay không) — nên chỉ CẢNH BÁO, không chặn, nếu không tạo được bản sao lưu.
@@ -887,7 +887,7 @@
         finally { impBusy = false; }
         if (!result.ok) {
           close(); (done || render)();
-          alert("⚠ Chưa nhập Excel. Dữ liệu trước khi nhập vẫn được giữ: " + (result.msg || lastTxnError));
+          uiNotice("⚠ Chưa nhập Excel. Dữ liệu trước khi nhập vẫn được giữ: " + (result.msg || lastTxnError));
           return;
         }
         var n = result.value;
@@ -1038,24 +1038,38 @@
     return closeFn;
   }
   // v2.1.54: Thông báo / xác nhận TRONG app thay cho alert()/confirm() của trình duyệt (không chặn luồng, cùng giao diện sáng/tối).
-  // uiNotice: nếu đang mở một hộp (form đang nhập) thì chèn thông báo ngay đầu hộp — KHÔNG đóng, không mất dữ liệu đang nhập; nếu không thì mở hộp "Thông báo".
-  function uiNotice(message, title) {
-    var text = String(message == null ? "" : message), m = $("#modal"), body = m && !/\bhide\b/.test(m.className) && m.querySelector(".dlg .bd");
-    if (body) {
-      var old = body.querySelector("[data-ui-notice-inline]");
-      if (old) old.remove();
-      body.insertBefore(h("div", { class: "warn", role: "alert", "data-ui-notice-inline": "1", style: "white-space:pre-line", text: text }), body.firstChild);
-      toast(text.split("\n")[0]);
-      return;
-    }
-    modal(title || "Thông báo", h("div", { "data-ui-notice": "1", role: "alert", style: "white-space:pre-line", text: text }), function (close) { return [btn("Đóng", "", close)]; });
+  // v2.1.55: hiện ở LỚP HỎI (#uiask) chồng lên trên — KHÔNG thay hộp đang mở (form/drawer đang nhập giữ nguyên dữ liệu),
+  // không bị mất khi code phía sau mở/đóng hộp khác; nhiều hộp hỏi thì xếp chồng, đóng hộp trên cùng trước.
+  function uiAskLayer(kind, title, bodyEl, footer, focusIdx) {
+    var L = document.getElementById("uiask");
+    if (!L) { L = h("div", { id: "uiask", class: "hide" }); document.body.appendChild(L); }
+    var item = h("div", { class: "uiask-item", "data-ui-ask": kind });
+    var close = function () { if (item.parentNode) item.parentNode.removeChild(item); if (!L.children.length) L.className = "hide"; };
+    var btns = footer(close);
+    item.appendChild(h("div", { class: "dlg", role: kind === "confirm" ? "alertdialog" : "dialog", "aria-modal": "true", "aria-label": title }, [h("header", {}, [h("h3", { text: title })]), h("div", { class: "bd" }, [bodyEl]), h("footer", {}, btns)]));
+    item.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); btns[0].click(); } });
+    L.appendChild(item); L.className = "";
+    setTimeout(function () { try { (btns[focusIdx == null ? btns.length - 1 : focusIdx] || btns[0]).focus(); } catch (e) { /* không lấy được tiêu điểm */ } }, 20);
+    return close;
   }
+  // uiNotice: thông báo có nút Đóng (giống alert nhưng trong app). opts.onClose: gọi sau khi người dùng đóng.
+  function uiNotice(message, title, opts) {
+    var text = String(message == null ? "" : message);
+    opts = opts || {};
+    return uiAskLayer("notice", title || "Thông báo", h("div", { "data-ui-notice": "1", role: "alert", style: "white-space:pre-line", text: text }), function (close) {
+      var b = btn("Đóng", "", function () { close(); if (opts.onClose) opts.onClose(); }); b.setAttribute("data-ui-ask-ok", "1"); return [b];
+    });
+  }
+  // Thông báo xong rồi tải lại app (sau khôi phục / đặt lại mật khẩu): chỉ tải lại khi người dùng đã đọc và bấm Đóng — như alert() cũ.
+  function uiNoticeReload(message) { return uiNotice(message, null, { onClose: function () { window.location.reload(); } }); }
   // uiConfirm: hỏi Có/Không trong app; chỉ gọi onYes khi người dùng bấm nút đồng ý. opts: okText, cancelText, danger, title, onNo.
+  // Phím Esc = Hủy. Câu hỏi nguy hiểm (danger) để tiêu điểm ở Hủy.
   function uiConfirm(message, onYes, opts) {
     opts = opts || {};
-    modal(opts.title || "Xác nhận", h("div", { "data-ui-confirm": "1", style: "white-space:pre-line", text: String(message == null ? "" : message) }), function (close) {
-      return [btn(opts.cancelText || "Hủy", "", function () { close(); if (opts.onNo) opts.onNo(); }), btn(opts.okText || "Đồng ý", opts.danger ? "red" : "pri", function () { close(); onYes(); })];
-    });
+    return uiAskLayer("confirm", opts.title || "Xác nhận", h("div", { "data-ui-confirm": "1", style: "white-space:pre-line", text: String(message == null ? "" : message) }), function (close) {
+      var no = btn(opts.cancelText || "Hủy", "", function () { close(); if (opts.onNo) opts.onNo(); }), yes = btn(opts.okText || "Đồng ý", opts.danger ? "red" : "pri", function () { close(); onYes(); });
+      no.setAttribute("data-ui-ask-cancel", "1"); yes.setAttribute("data-ui-ask-ok", "1"); return [no, yes];
+    }, opts.danger ? 0 : 1);
   }
   // Hộp nhập MẬT KHẨU (che ký tự, KHÔNG cắt khoảng trắng, không ghi vào dữ liệu/nhật ký). opts: confirm (nhập 2 lần), optional (cho phép bỏ trống), okText
   function askPassword(title, message, opts, cb) {
@@ -1228,11 +1242,12 @@
   /** Trạng thái sửa từng bảng danh mục: { mode:"edit"|"new", ri, draft, dirty, state:"EDITING"|"VALIDATING"|"SAVING" , err } */
   function cedit(key) { st.cedit = st.cedit || {}; return st.cedit[key] || null; }
   function catDirtyKeys() { return Object.keys(st.cedit || {}).filter(function (k) { return st.cedit[k] && st.cedit[k].dirty; }); }
-  /** Hỏi trước khi bỏ thay đổi chưa lưu (chuyển menu). Trả true nếu được phép đi tiếp. */
-  function leaveOk() {
+  /** Hỏi trước khi bỏ thay đổi chưa lưu (chuyển menu). Trả true nếu được đi tiếp NGAY.
+   *  Có thay đổi chưa lưu: hiện hộp xác nhận trong app và trả false; người dùng bấm "Bỏ thay đổi" thì xóa nháp rồi gọi again() để đi tiếp. */
+  function leaveOk(again) {
     var d = catDirtyKeys(); if (!d.length) { st.cedit = {}; return true; }
-    if (!confirm("Có thay đổi CHƯA LƯU ở danh mục " + d.map(function (k) { return (ALL[k] && ALL[k].ten) || k; }).join(", ") + ".\nBỏ thay đổi và chuyển đi?")) return false;
-    st.cedit = {}; return true;
+    uiConfirm("Có thay đổi CHƯA LƯU ở danh mục " + d.map(function (k) { return (ALL[k] && ALL[k].ten) || k; }).join(", ") + ".\nBỏ thay đổi và chuyển đi?", function () { st.cedit = {}; if (again) again(); }, { okText: "Bỏ thay đổi", danger: true });
+    return false;
   }
   /** Mã đã được dùng ở đâu (để quyết định Xóa hay Ngừng hiệu lực). Quét các bảng nghiệp vụ + bảng lương đã chốt. */
   function catUsage(key, row, def) {
@@ -1266,7 +1281,7 @@
       try {
         plan = C.productionCarry.reperiod(db, source, target.value);
         preview = C.productionCarry.previewReperiod(db, plan);
-      } catch (e) { alert(e.message); return; }
+      } catch (e) { uiNotice(e.message); return; }
       var revision = dbRev;
       var detail = h("div");
       detail.appendChild(h("p", { text: "Chuyển " + plan.rows.length + " phiếu: " + source + " → " + plan.target + ". Kiểm tra ngày phân bổ và cột NV vắng trước khi xác nhận. Phiếu chờ phân bổ vẫn được chuyển ở trạng thái Nháp." }));
@@ -1284,14 +1299,14 @@
       detail.appendChild(simpleTable(preview.employees.map(function (r) { return { "Mã NV": r.code, "Họ tên": r.name, "Tấn": r.quantity }; })));
       modal("Xem trước chuyển hẳn sản lượng", detail, function (finish) { return [btn("Hủy", "", finish), btn("Xác nhận chuyển hẳn", "pri", function () {
         if (!need("input.edit")) return;
-        if (dbRev !== revision || JSON.stringify(db.sanluong || []) !== plan.token) { alert("Dữ liệu đã đổi; hãy xem trước lại."); return; }
+        if (dbRev !== revision || JSON.stringify(db.sanluong || []) !== plan.token) { uiNotice("Dữ liệu đã đổi; hãy xem trước lại."); return; }
         if (!backupOrBlock("truoc-chuyen-han-sl-" + source, "chuyển hẳn sản lượng")) return;
         if (!txn(["sanluong", "_inputReviews", "schemaVersion"], function () {
           var fresh = C.productionCarry.reperiod(db, source, plan.target);
           C.inputReview.initialize(db);
           db.sanluong = db.sanluong.filter(function (r) { return fresh.moving.indexOf(r) < 0; }).concat(fresh.rows);
           audit("Chuyển hẳn sản lượng", source + " → " + plan.target + "; " + fresh.rows.length + " phiếu; phân bổ theo kỳ mới; Nháp");
-        })) { alert("Chưa chuyển: " + lastTxnError); return; }
+        })) { uiNotice("Chưa chuyển: " + lastTxnError); return; }
         finish(); close(); after(); render(); toast("Đã chuyển thành SL " + plan.target + ". Kiểm tra rồi Lưu để tính lương ở cả kỳ nguồn và kỳ mới.");
       })]; });
     })]; });
@@ -1303,14 +1318,16 @@
     body.appendChild(h("p", { text: "Kỳ phát sinh " + source + ": chia theo người, tổ và công thực tế kỳ này. Đơn giá và bù theo kỳ chi trả. Chuyển toàn bộ sản lượng của kỳ; không đổi ngày cân." }));
     body.appendChild(h("label", { text: "Kỳ tính vào lương: " })); body.appendChild(target);
     (db.sl_chuyenky || []).forEach(function (r) { body.appendChild(h("div", { class: "bar" }, [h("span", { text: r.source + " → " + r.target }), btn("Hủy chuyển", "red ghost", function () {
-      if (!need("payroll.calc") || !confirm("Hủy chuyển " + r.source + " → " + r.target + "?")) return;
-      if (!backupOrBlock("truoc-huy-chuyen-sl", "hủy chuyển SL")) return;
-      if (!txn(["sl_chuyenky"], function () { var ix = (db.sl_chuyenky || []).findIndex(function (x) { return x.id === r.id; }); if (ix < 0) return false; db.sl_chuyenky.splice(ix, 1); C.productionCarry.validate(db, { sl_chuyenky: [r], kyluong: db.kyluong }); audit("Hủy chuyển SL", r.source + " → " + r.target); })) { alert("Chưa hủy: " + lastTxnError); return; }
-      closeCarry(); after(); render(); toast("Đã hủy chuyển kỳ");
+      if (!need("payroll.calc")) return;
+      uiConfirm("Hủy chuyển " + r.source + " → " + r.target + "?", function () {
+        if (!backupOrBlock("truoc-huy-chuyen-sl", "hủy chuyển SL")) return;
+        if (!txn(["sl_chuyenky"], function () { var ix = (db.sl_chuyenky || []).findIndex(function (x) { return x.id === r.id; }); if (ix < 0) return false; db.sl_chuyenky.splice(ix, 1); C.productionCarry.validate(db, { sl_chuyenky: [r], kyluong: db.kyluong }); audit("Hủy chuyển SL", r.source + " → " + r.target); })) { uiNotice("Chưa hủy: " + lastTxnError); return; }
+        closeCarry(); after(); render(); toast("Đã hủy chuyển kỳ");
+      }, { okText: "Hủy chuyển", cancelText: "Giữ", danger: true });
     })])); });
     closeCarry = modal("Sản lượng phát sinh / kỳ chi trả", body, function (close) { return [btn("Đóng", "", close), btn("Xem trước chuyển kỳ", "pri", function () {
       var record, pays, temp, targetKy = target.value;
-      try { record = C.productionCarry.draft(db, source, targetKy); temp = Object.assign({}, db, { sl_chuyenky: (db.sl_chuyenky || []).concat([record]) }); pays = C.productionCarry.payments(temp, targetKy, st.bu, { quyChe: quyChe() }).filter(function (p) { return p.id === record.id; }); } catch (e) { alert(e.message); return; }
+      try { record = C.productionCarry.draft(db, source, targetKy); temp = Object.assign({}, db, { sl_chuyenky: (db.sl_chuyenky || []).concat([record]) }); pays = C.productionCarry.payments(temp, targetKy, st.bu, { quyChe: quyChe() }).filter(function (p) { return p.id === record.id; }); } catch (e) { uiNotice(e.message); return; }
       var detail = h("div", {}, [h("p", { text: "Phát sinh " + source + " → lương " + targetKy + ". Đơn giá và quy chế bù chính thức kỳ chi trả; công/người/ngày làm theo kỳ phát sinh. Khoản chuyển ghi vào Thu nhập khác và chịu xử lý thuế của kỳ chi trả. Kỳ nguồn không tính lại khoản SL/bù đã chuyển." })]);
       var warningAck = null;
       if ((record.warnings || []).length) {
@@ -1324,18 +1341,18 @@
       var revision = dbRev;
       modal("Xem trước: chia " + source + ", trả " + targetKy, detail, function (finish) { return [btn("Hủy", "", finish), btn("Xác nhận chuyển kỳ", "pri", function () {
         if (!need("payroll.calc")) return;
-        if (dbRev !== revision) { alert("Dữ liệu đã đổi; hãy xem trước lại."); return; }
-        var missingTax = Object.keys(taxInputs).filter(function (ma) { return !taxInputs[ma].value; }); if (missingTax.length) { alert("Chọn mã thuế chi trả cho " + missingTax.join(", ")); return; }
-        if (warningAck && !warningAck.checked) { alert("Hãy kiểm tra cảnh báo và xác nhận danh sách phân bổ trước khi chuyển kỳ."); return; }
+        if (dbRev !== revision) { uiNotice("Dữ liệu đã đổi; hãy xem trước lại."); return; }
+        var missingTax = Object.keys(taxInputs).filter(function (ma) { return !taxInputs[ma].value; }); if (missingTax.length) { uiNotice("Chọn mã thuế chi trả cho " + missingTax.join(", ")); return; }
+        if (warningAck && !warningAck.checked) { uiNotice("Hãy kiểm tra cảnh báo và xác nhận danh sách phân bổ trước khi chuyển kỳ."); return; }
         if (!backupOrBlock("truoc-chuyen-sl-" + source, "chuyển kỳ chi trả")) return;
-        if (!txn(["sl_chuyenky", "schemaVersion"], function () { var r = C.productionCarry.draft(db, source, targetKy); r.warningsAcknowledged = !!(warningAck && warningAck.checked); r.taxOverrides = Object.create(null); Object.keys(taxInputs).forEach(function (ma) { r.taxOverrides[ma] = taxInputs[ma].value; }); db.schemaVersion = Math.max(4, db.schemaVersion || 0); db.sl_chuyenky.push(r); C.productionCarry.validate(db, db); audit("Chuyển kỳ chi trả SL", source + " → " + targetKy + "; đơn giá/bù kỳ chi trả; người/công kỳ phát sinh"); })) { alert("Chưa chuyển: " + lastTxnError); return; }
+        if (!txn(["sl_chuyenky", "schemaVersion"], function () { var r = C.productionCarry.draft(db, source, targetKy); r.warningsAcknowledged = !!(warningAck && warningAck.checked); r.taxOverrides = Object.create(null); Object.keys(taxInputs).forEach(function (ma) { r.taxOverrides[ma] = taxInputs[ma].value; }); db.schemaVersion = Math.max(4, db.schemaVersion || 0); db.sl_chuyenky.push(r); C.productionCarry.validate(db, db); audit("Chuyển kỳ chi trả SL", source + " → " + targetKy + "; đơn giá/bù kỳ chi trả; người/công kỳ phát sinh"); })) { uiNotice("Chưa chuyển: " + lastTxnError); return; }
         finish(); close(); after(); render(); toast("Đã chuyển kỳ chi trả; kiểm tra lại lương " + targetKy);
       })]; });
     })]; });
   }
 
   function bandamDirectExcelTemplate() {
-    if (!window.ExcelJS) { alert("Thiếu thư viện Excel — chưa tạo mẫu."); return; }
+    if (!window.ExcelJS) { uiNotice("Thiếu thư viện Excel — chưa tạo mẫu."); return; }
     var book = new window.ExcelJS.Workbook(), sheet = book.addWorksheet("Ban dăm xuất hàng");
     sheet.columns = [{ header: "Phiếu cân", key: "phieu", width: 20 }, { header: "Ngày cân", key: "ngay", width: 16 }, { header: "Biển số", key: "xe", width: 18 }, { header: "Số xe", key: "soxe", width: 16 }, { header: "Mã NV", key: "ma", width: 24 }];
     [1, 3, 5].forEach(function (n) { sheet.getColumn(n).numFmt = "@"; });
@@ -1345,7 +1362,7 @@
     guide.addRow(["Điền số phiếu, ngày cân, số xe được giao và Mã NV có trong Nhân sự. Mỗi dòng là phần xe giao cho nhân viên đó; không ghi thêm dòng chia tổ cho cùng phiếu."]);
     guide.addRow(["Mã NV, số phiếu và biển số đã định dạng Chữ để giữ số 0 đầu. Không đổi tên cột. Nhập tại Ban dăm xuất hàng → Nhập Excel."]);
     guide.eachRow(function (r) { r.alignment = { wrapText: true }; r.height = 40; });
-    book.xlsx.writeBuffer().then(function (buf) { download("Mau_BomDam_GiaoTrucTiep.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf); }).catch(function (e) { alert("Không tạo được mẫu: " + e.message); });
+    book.xlsx.writeBuffer().then(function (buf) { download("Mau_BomDam_GiaoTrucTiep.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf); }).catch(function (e) { uiNotice("Không tạo được mẫu: " + e.message); });
   }
 
   function bandamEntryForm(ri, after, initialMode) {
@@ -1369,10 +1386,10 @@
     var drawMode = function () { direct.style.display = mode.value === "direct" ? "" : "none"; team.style.display = mode.value === "team" ? "" : "none"; }; mode.addEventListener("change", drawMode); drawMode();
     modal((row ? "Sửa" : "Thêm") + " phiếu Ban dăm xuất hàng", body, function (close) { return [btn("Hủy", "", close), btn("Lưu phiếu Ban dăm xuất hàng", "pri", function () {
       if (!need("input.edit")) return;
-      if (row && JSON.stringify(db.bandam[ri]) !== token) { alert("Phiếu đã thay đổi — mở lại để sửa."); return; }
+      if (row && JSON.stringify(db.bandam[ri]) !== token) { uiNotice("Phiếu đã thay đổi — mở lại để sửa."); return; }
       var input = { mode: mode.value }; Object.keys(f).forEach(function (k) { input[k] = f[k].value; }); var data;
-      try { data = C.bandamEntry.build(db, input, row ? db.bandam[ri] : null); } catch (e) { alert(e.message); return; }
-      if (!txn(["bandam"], function () { return !!commit(REPO.plan(row ? "update" : "insert", "bandam", row ? db.bandam[ri] : null, data), { action: "Lưu phiếu Ban dăm xuất hàng " + (mode.value === "direct" ? "trực tiếp" : "theo tổ") }); })) { alert("Chưa lưu phiếu: " + lastTxnError); return; }
+      try { data = C.bandamEntry.build(db, input, row ? db.bandam[ri] : null); } catch (e) { uiNotice(e.message); return; }
+      if (!txn(["bandam"], function () { return !!commit(REPO.plan(row ? "update" : "insert", "bandam", row ? db.bandam[ri] : null, data), { action: "Lưu phiếu Ban dăm xuất hàng " + (mode.value === "direct" ? "trực tiếp" : "theo tổ") }); })) { uiNotice("Chưa lưu phiếu: " + lastTxnError); return; }
       close(); after(); toast("Đã giữ phiếu ở Nháp — bấm Lưu để tính lương");
     })]; });
   }
@@ -1382,11 +1399,11 @@
     def.cols.forEach(function (col) { var input = h("input", { class: "i", value: db[key][ri][col] == null ? "" : db[key][ri][col], "aria-label": col }); fields[col] = input; body.appendChild(h("div", { class: "fld" }, [h("label", { text: col }), input])); });
     modal("Sửa " + def.ten, body, function (close) { return [btn("Hủy", "", close), btn("Lưu thay đổi", "pri", function () {
       if (!need("input.edit")) return;
-      if (JSON.stringify(db[key][ri]) !== original) { alert("Dữ liệu đã đổi; hãy mở lại dòng."); return; }
+      if (JSON.stringify(db[key][ri]) !== original) { uiNotice("Dữ liệu đã đổi; hãy mở lại dòng."); return; }
       var values = {}, bad = [];
       def.cols.forEach(function (col) { var n = VAL.normCell(col, fields[col].value); if (n.error) bad.push(col + ": " + n.error); values[col] = n.value; });
-      if (bad.length) { alert(bad.join("\n")); return; }
-      if (!txn([key], function () { var result = commit(REPO.plan("update", key, db[key][ri], values), { action: "Sửa dòng nhập liệu" }); return !!result; })) { alert("Chưa lưu: " + lastTxnError); return; }
+      if (bad.length) { uiNotice(bad.join("\n")); return; }
+      if (!txn([key], function () { var result = commit(REPO.plan("update", key, db[key][ri], values), { action: "Sửa dòng nhập liệu" }); return !!result; })) { uiNotice("Chưa lưu: " + lastTxnError); return; }
       close(); after(); toast("Đã giữ thay đổi — kiểm tra trạng thái Lưu để tính lương");
     })]; });
   }
@@ -1444,7 +1461,7 @@
         var live = current.entries.filter(function (x) {
           return x.apply && picked.has(x.ma + "|" + x.date) && !current.warnings.some(function (w) { return w.ma === x.ma && w.contract === x.contract; });
         });
-        if (live.length !== picked.size) { alert("Dữ liệu đã đổi. Mở lại đối chiếu trước khi áp dụng."); return; }
+        if (live.length !== picked.size) { uiNotice("Dữ liệu đã đổi. Mở lại đối chiếu trước khi áp dụng."); return; }
         if (!txn(["chamcong", "_inputReviews"], function () {
           var byEmployee = new Map();
           live.forEach(function (x) {
@@ -1457,13 +1474,13 @@
             });
             if (rows.length > 1 || (rows.length && Object.keys(values).some(function (d) {
               return String(rows[0][d] ?? "").trim() !== "" && String(rows[0][d]).trim() !== "0";
-            }))) { alert(ma + ": dòng PN đã có dữ liệu hoặc có nhiều dòng PN. Kiểm tra trên bảng công."); return false; }
+            }))) { uiNotice(ma + ": dòng PN đã có dữ liệu hoặc có nhiều dòng PN. Kiểm tra trên bảng công."); return false; }
             var plan = rows.length ? REPO.plan("update", "chamcong", rows[0], values) :
               REPO.plan("insert", "chamcong", null, Object.assign({ "Kỳ": ky, "Mã NV": ma, "Hình thức công": "PN" }, values));
             if (!commit(plan, { action: "Áp dụng phép đã duyệt" })) return false;
           }
           return true;
-        })) { alert(lastTxnError || "Chưa áp dụng công phép."); return; }
+        })) { uiNotice(lastTxnError || "Chưa áp dụng công phép."); return; }
         close(); after(); toast("Đã bổ sung " + live.length + " ngày theo lựa chọn. Kiểm tra và bấm Lưu để tính lương.");
       }));
       return actions;
@@ -1474,21 +1491,21 @@
     if (!need("input.edit")) return;
     var period = kyStr();
     var preview = function (raw, name) {
-      var plan; try { plan = C.inputBatch.plan(db, key, period, ALL[key].cols, raw); } catch (e) { alert(e.message); return; }
+      var plan; try { plan = C.inputBatch.plan(db, key, period, ALL[key].cols, raw); } catch (e) { uiNotice(e.message); return; }
       var body = h("div", {}, [h("p", { text: ALL[key].ten + " — " + kyLabel(period) }), h("p", { text: "Sẽ xóa " + plan.remove.length + " dòng; thêm " + plan.rows.length + " dòng. Các kỳ khác giữ nguyên." }), h("p", { text: name || "Xóa dữ liệu của kỳ đã chọn" })]);
       if (plan.totals.length) body.appendChild(h("p", { text: "Trong số dòng sẽ xóa có " + plan.totals.length + " dòng tổng không có ngày cân đang lưu: " + plan.totals.map(function (r) { return r["Phiếu cân"]; }).join(", ") }));
       if (plan.unresolved.length) body.appendChild(h("p", { class: "warn", text: plan.unresolved.length + " phiếu đang lưu thiếu ngày hợp lệ vẫn cần đối chiếu. Các phiếu này chưa được xóa vì chưa xác định được kỳ." }));
       if (plan.ignored.length) body.appendChild(h("p", { text: "Bỏ qua dòng tổng trong Excel — " + plan.ignored.map(function (r) { return "dòng " + r.line + " (" + r.label + ")"; }).join(", ") }));
       modal(replacing ? "Thay toàn bộ dữ liệu kỳ" : "Xóa dữ liệu kỳ", body, function (close) { return [btn("Hủy", "", close), btn("Xác nhận " + (replacing ? "thay dữ liệu" : "xóa kỳ"), "red", function () {
         if (!need("input.edit")) return;
-        if (period !== kyStr() || JSON.stringify(db[key] || []) !== plan.token) { alert("Dữ liệu hoặc kỳ đã đổi — mở lại xem trước."); return; }
+        if (period !== kyStr() || JSON.stringify(db[key] || []) !== plan.token) { uiNotice("Dữ liệu hoặc kỳ đã đổi — mở lại xem trước."); return; }
         if (!backupOrBlock("truoc-thay-" + key + "-" + period, "thay/xóa " + ALL[key].ten)) return;
         if (!txn([key], function () {
           var now = C.inputBatch.plan(db, key, period, ALL[key].cols, raw);
           for (var i = 0; i < now.remove.length; i++) if (!commit(REPO.plan("remove", key, now.remove[i], null), { audit: false })) return false;
           for (var j = 0; j < now.rows.length; j++) if (!commit(REPO.plan("insert", key, null, now.rows[j]), { audit: false })) return false;
           audit("Thay/xóa dữ liệu kỳ", key + " " + period + ": xóa " + now.remove.length + " (dòng tổng: " + now.totals.length + "), thêm " + now.rows.length);
-        })) { alert("Chưa thay dữ liệu: " + lastTxnError); return; }
+        })) { uiNotice("Chưa thay dữ liệu: " + lastTxnError); return; }
         close(); after(); toast("Đã lưu dữ liệu kỳ " + period);
       })]; });
     };
@@ -1521,8 +1538,8 @@
     // Phòng ban của dòng chấm công = tổ hiệu lực tại ngày cuối kỳ (từ hồ sơ/phụ lục), KHÔNG lấy từ bảng lương: lọc không phụ thuộc quyền xem lương hay việc tính lương thành công.
     if (shared) { var deptRes = window.HAKUi.inputDept.create(db, HRM), endDay = kyEndDay(); db.nhanvien.forEach(function (n) { deptOf[n["Mã NV"]] = deptRes.at(n["Mã NV"], endDay).pb; }); }
     if (st.ktReturn && ["chamcong", "sanluong", "bandam"].indexOf(key) >= 0) {
-      bar.appendChild(btn("Quay lại kiểm tra kỳ lương", "ghost", function () {
-        if (!leaveOk()) return;
+      bar.appendChild(btn("Quay lại kiểm tra kỳ lương", "ghost", function back() {
+        if (!leaveOk(back)) return;
         var period = st.ktReturn; st.ktReturn = null;
         st.nam = Number(period.slice(0, 4)); st.thang = Number(period.slice(5, 7));
         st.tab = "ktbl"; saveUi(); render();
@@ -1531,7 +1548,7 @@
     var q = h("span"); // ô tìm nằm trong HAK Smart Filter (sfm) — cùng một trạng thái st.qs[key]
     var sfm = null, lastScan = null;
     var newRow = function () { var r = Object.assign({}, def.def || {}); if (def.kyCol) r[def.kyCol] = kyStr(); if (def.dateCol) r[def.dateCol] = kyStr() + "-01"; return r; };
-    if (!locked && isCat) bar.appendChild(btn("＋ Thêm mới", "pri", function () { if (!need(editPerm)) return; var e0 = cedit(key); if (e0 && e0.dirty && !confirm("Đang có thay đổi chưa lưu — bỏ để thêm mới?")) return; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: newRow(), dirty: false, state: "EDITING" }; draw(); }, "Tạo dòng mới ở chế độ nháp — chỉ ghi khi bấm Lưu"));
+    if (!locked && isCat) bar.appendChild(btn("＋ Thêm mới", "pri", function () { if (!need(editPerm)) return; var e0 = cedit(key); var go = function () { st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: newRow(), dirty: false, state: "EDITING" }; draw(); }; if (e0 && e0.dirty) { uiConfirm("Đang có thay đổi chưa lưu — bỏ để thêm mới?", go, { okText: "Bỏ thay đổi", danger: true }); return; } go(); }, "Tạo dòng mới ở chế độ nháp — chỉ ghi khi bấm Lưu"));
     else if (!locked) bar.appendChild(btn(key === "bandam" && pumpMode === "direct" ? "Giao trực tiếp cho Mã NV…" : "＋ Thêm dòng", "pri", function () { if (!need(editPerm)) return; if (key === "bandam") { bandamEntryForm(null, draw, pumpMode); return; } if (!commit(REPO.plan("insert", key, null, newRow(), { what: "thêm dòng" }), { audit: theoKy ? false : "retro", action: "Thêm dòng danh mục" })) return; save(key); st.qs[key] = ""; q.value = ""; st.pg[key] = 1e9; draw(); var tw = body; tw.scrollTop = tw.scrollHeight; }));
     bar.appendChild(q); bar.appendChild(cnt); bar.appendChild(h("span", { class: "sp" }));
     if (key === "sanluong" || (key === "bandam" && pumpMode === "team")) bar.appendChild(btn(key === "bandam" ? "Mẫu Excel chia tổ" : "📄 Tải file mẫu", "", function () { downloadPBTemplate(key); }, "Mẫu phiếu cân như công cụ phân bổ khối lượng: Mã phòng ban (tổ) + NV vắng"));
@@ -1546,11 +1563,11 @@
     if (inputReview) {
       bar.appendChild(btn("Lưu để tính lương", "pri", function () {
         if (!need("input.edit")) return;
-        if (locked) { alert("Kỳ đang khóa — không thay đổi trạng thái lưu."); return; }
-        try { C.inputReview.assertValid(db, key, kyStr(), pumpMode); } catch (e) { alert(e.message); return; }
+        if (locked) { uiNotice("Kỳ đang khóa — không thay đổi trạng thái lưu."); return; }
+        try { C.inputReview.assertValid(db, key, kyStr(), pumpMode); } catch (e) { uiNotice(e.message); return; }
         var errors = INT.check(db).filter(function (x) { return x.level === "Critical" && (x.area === key || x.area === ALL[key].ten); });
-        if (errors.length) { alert("Kiểm tra dữ liệu trước khi lưu: " + errors.map(function (x) { return x.msg; }).join("; ")); return; }
-        if (!txn(["_inputReviews"], function () { C.inputReview.approve(db, key, kyStr(), pumpMode, currentUser()); audit("Lưu để tính lương", key + " " + kyStr() + " " + pumpMode); })) { alert("Chưa lưu để tính lương: " + lastTxnError); return; }
+        if (errors.length) { uiNotice("Kiểm tra dữ liệu trước khi lưu: " + errors.map(function (x) { return x.msg; }).join("; ")); return; }
+        if (!txn(["_inputReviews"], function () { C.inputReview.approve(db, key, kyStr(), pumpMode, currentUser()); audit("Lưu để tính lương", key + " " + kyStr() + " " + pumpMode); })) { uiNotice("Chưa lưu để tính lương: " + lastTxnError); return; }
         draw(); toast("Đã lưu để tính lương kỳ " + kyStr());
       }));
       card.appendChild(reviewState);
@@ -1696,28 +1713,34 @@
       if (errs.length) { e.state = "EDITING"; e.err = errs.join(" · "); draw(); return; }
       e.state = "SAVING";
       var plan = e.mode === "new" ? REPO.plan("insert", key, null, Object.assign({}, e.draft, cleaned), { what: "thêm danh mục" }) : REPO.plan("update", key, db[key][e.ri], cleaned, { what: "sửa danh mục" });
-      if (!plan.ok) { e.state = "EDITING"; e.err = plan.msg; draw(); alert(plan.msg); return; }
-      if (plan.retro && !can("retro.edit")) { e.state = "EDITING"; alert("⛔ Không thể lưu: dữ liệu có hiệu lực trong kỳ lương đã chốt.\nChỉ Admin được sửa dữ liệu hồi tố (quy tắc Q-14)."); draw(); return; }
-      if (plan.retro && !confirm("⚠ " + retroText(plan.impact) + "\n\nTiếp tục lưu?")) { e.state = "EDITING"; draw(); return; }
-      if (!commit(plan, { audit: "always", action: e.mode === "new" ? "Thêm danh mục" : "Sửa danh mục" })) { e.state = "EDITING"; e.err = "Không lưu được — dữ liệu nháp được giữ để sửa tiếp"; draw(); return; }
-      save(key); delete st.cedit[key]; draw(); updateNav(); toast("✓ Đã lưu " + (def.ten || key));
+      if (!plan.ok) { e.state = "EDITING"; e.err = plan.msg; draw(); uiNotice(plan.msg); return; }
+      if (plan.retro && !can("retro.edit")) { e.state = "EDITING"; uiNotice("⛔ Không thể lưu: dữ liệu có hiệu lực trong kỳ lương đã chốt.\nChỉ Admin được sửa dữ liệu hồi tố (quy tắc Q-14)."); draw(); return; }
+      var go = function () {
+        if (!commit(plan, { audit: "always", action: e.mode === "new" ? "Thêm danh mục" : "Sửa danh mục" })) { e.state = "EDITING"; e.err = "Không lưu được — dữ liệu nháp được giữ để sửa tiếp"; draw(); return; }
+        save(key); delete st.cedit[key]; draw(); updateNav(); toast("✓ Đã lưu " + (def.ten || key));
+      };
+      if (plan.retro) { uiConfirm("⚠ " + retroText(plan.impact) + "\n\nTiếp tục lưu?", go, { okText: "Lưu", onNo: function () { e.state = "EDITING"; draw(); } }); return; }
+      go();
     }
-    function catCancel() { var e = cedit(key); if (e && e.dirty && !confirm("Bỏ các thay đổi chưa lưu?")) return; delete st.cedit[key]; draw(); }
+    function catCancel() { var e = cedit(key); var go = function () { delete st.cedit[key]; draw(); }; if (e && e.dirty) { uiConfirm("Bỏ các thay đổi chưa lưu?", go, { okText: "Bỏ thay đổi", danger: true }); return; } go(); }
     function catRemove(ri, r) {
       if (!need(editPerm)) return;
       var u = catUsage(key, r, def), stopCol = def.cols.indexOf("Trạng thái") >= 0 ? "Trạng thái" : (def.cols.indexOf("Hiệu lực đến") >= 0 ? "Hiệu lực đến" : null);
       if (u.n || u.closed) {
-        if (!stopCol) { alert("⛔ Mã này đã được dùng ở: " + u.where.join(", ") + ".\nBảng này không có cột Trạng thái/Hiệu lực đến nên không thể Ngừng hiệu lực, và KHÔNG được xóa để giữ khả năng xem lại kỳ lương cũ."); return; }
-        if (!confirm("Mã đã được dùng ở: " + u.where.join(", ") + ".\nKhông xóa — chỉ NGỪNG HIỆU LỰC (vẫn giữ lịch sử). Tiếp tục?")) return;
-        var patch = {}; patch[stopCol] = stopCol === "Trạng thái" ? "Ngừng" : todayIso();
-        var pS = REPO.plan("update", key, r, patch, { what: "ngừng hiệu lực" }); if (!pS.ok) { alert(pS.msg); return; }
-        if (!commit(pS, { audit: "always", action: "Ngừng hiệu lực danh mục" })) return;
-        save(key); draw(); toast("Đã ngừng hiệu lực"); return;
+        if (!stopCol) { uiNotice("⛔ Mã này đã được dùng ở: " + u.where.join(", ") + ".\nBảng này không có cột Trạng thái/Hiệu lực đến nên không thể Ngừng hiệu lực, và KHÔNG được xóa để giữ khả năng xem lại kỳ lương cũ."); return; }
+        uiConfirm("Mã đã được dùng ở: " + u.where.join(", ") + ".\nKhông xóa — chỉ NGỪNG HIỆU LỰC (vẫn giữ lịch sử). Tiếp tục?", function () {
+          var patch = {}; patch[stopCol] = stopCol === "Trạng thái" ? "Ngừng" : todayIso();
+          var pS = REPO.plan("update", key, r, patch, { what: "ngừng hiệu lực" }); if (!pS.ok) { uiNotice(pS.msg); return; }
+          if (!commit(pS, { audit: "always", action: "Ngừng hiệu lực danh mục" })) return;
+          save(key); draw(); toast("Đã ngừng hiệu lực");
+        }, { okText: "Ngừng hiệu lực" });
+        return;
       }
-      var pX = REPO.plan("remove", key, r, null, { what: "xóa danh mục" }); if (!pX.ok) { alert(pX.msg); return; }
-      if (!confirm("Mã chưa được dùng ở đâu. Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""))) return;
-      if (!commit(pX, { audit: "always", action: "Xóa dòng danh mục" })) return;
-      save(key); draw(); updateNav();
+      var pX = REPO.plan("remove", key, r, null, { what: "xóa danh mục" }); if (!pX.ok) { uiNotice(pX.msg); return; }
+      uiConfirm("Mã chưa được dùng ở đâu. Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""), function () {
+        if (!commit(pX, { audit: "always", action: "Xóa dòng danh mục" })) return;
+        save(key); draw(); updateNav();
+      }, { okText: "Xóa", danger: true });
     }
     function catActions(ri, r, editing) {
       var td = h("td", { class: "catact", style: "white-space:nowrap;text-align:center" }), e = cedit(key);
@@ -1735,7 +1758,7 @@
         b.appendChild(h("div", { class: "tw" }, [t]));
         modal("Chi tiết — " + def.ten, b, function (close) { return [btn("Đóng", "", close)]; });
       }, "Xem toàn bộ trường của dòng (chỉ xem)"));
-      td.appendChild(btn("Sửa", "ghost", function () { if (busy && !confirm("Đang sửa một dòng khác" + (cedit(key).dirty ? " (có thay đổi chưa lưu)" : "") + " — bỏ để sửa dòng này?")) return; if (!need(editPerm)) return; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "edit", ri: ri, draft: Object.assign({}, r), dirty: false, state: "EDITING" }; draw(); }, "Sửa dòng này (chưa ghi cho tới khi bấm Lưu)"));
+      td.appendChild(btn("Sửa", "ghost", function () { if (!need(editPerm)) return; var go = function () { st.cedit = st.cedit || {}; st.cedit[key] = { mode: "edit", ri: ri, draft: Object.assign({}, r), dirty: false, state: "EDITING" }; draw(); }; if (busy) { uiConfirm("Đang sửa một dòng khác" + (cedit(key).dirty ? " (có thay đổi chưa lưu)" : "") + " — bỏ để sửa dòng này?", go, { okText: "Bỏ dòng kia", danger: true }); return; } go(); }, "Sửa dòng này (chưa ghi cho tới khi bấm Lưu)"));
       td.appendChild(btn("Sao chép", "ghost", function () { if (!need(editPerm)) return; var c2 = Object.assign({}, r); delete c2._id; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: c2, dirty: true, state: "EDITING" }; draw(); }, "Tạo dòng mới từ dòng này (nháp)"));
       td.appendChild(btn("Lịch sử", "ghost", function () { catHistory(key, r, def); }));
       td.appendChild(btn("Xóa / Ngừng", "red ghost", function () { catRemove(ri, r); }, "Mã chưa dùng: xóa · đã dùng: ngừng hiệu lực"));
@@ -1747,7 +1770,7 @@
       body.innerHTML = "";
       if (inputReview) {
         var badRows = (db[key] || []).map(function (r, i) { return {r:r,i:i}; }).filter(function (x) { return !VAL.rowPeriod(key,x.r); });
-        if (badRows.length) { var badBox = h("div", {class:"warn", "data-invalid-input":key}, [h("b",{text:badRows.length + " dòng lỗi ngày/kỳ — cần sửa trước khi tính lương"})]); badRows.forEach(function (x) { badBox.appendChild(h("div", {}, [h("span",{text:(x.r["Phiếu cân"] || x.r["Mã NV"] || "Dòng " + (x.i+1)) + " · "}), btn("Sửa dòng lỗi", "", function () { if(key === "bandam")bandamEntryForm(x.i,draw);else inputRowEdit(key,ALL[key],x.i,draw); }), btn("Xóa dòng lỗi", "red ghost", function () { if(!need(editPerm)||!confirm("Xóa dòng lỗi này?"))return;if(!txn([key],function(){return !!commit(REPO.plan("remove",key,db[key][x.i],null));})){alert(lastTxnError);return;}draw(); })])); }); body.appendChild(badBox); }
+        if (badRows.length) { var badBox = h("div", {class:"warn", "data-invalid-input":key}, [h("b",{text:badRows.length + " dòng lỗi ngày/kỳ — cần sửa trước khi tính lương"})]); badRows.forEach(function (x) { badBox.appendChild(h("div", {}, [h("span",{text:(x.r["Phiếu cân"] || x.r["Mã NV"] || "Dòng " + (x.i+1)) + " · "}), btn("Sửa dòng lỗi", "", function () { if(key === "bandam")bandamEntryForm(x.i,draw);else inputRowEdit(key,ALL[key],x.i,draw); }), btn("Xóa dòng lỗi", "red ghost", function () { if (!need(editPerm)) return; var row0 = db[key][x.i]; uiConfirm("Xóa dòng lỗi này?", function () { if (!txn([key], function () { return !!commit(REPO.plan("remove", key, row0, null)); })) { uiNotice(lastTxnError); return; } draw(); }, { okText: "Xóa", danger: true }); })])); }); body.appendChild(badBox); }
       }
       var sc = scan(), idx = sc.idx.slice(), qq = qOf(key), nameOf = sc.nameOf, LKMAP = sc.LKMAP;
       if (pcMode) {
@@ -1797,7 +1820,7 @@
         var ced = isCat ? cedit(key) : null, editing = !!ced && ced.ri === ri, r = ri === -1 ? ced.draft : db[key][ri], tr = h("tr", { class: editing ? "catedit" : "" }), tot = h("td", { class: "r" });
         var rowLocked = locked || (["chamcong", "sanluong", "bandam"].indexOf(key) >= 0 && (db.sl_chuyenky || []).some(function (x) { return x.source === VAL.rowPeriod(key, r); }));
         tr.appendChild(h("td", { class: "t stk", text: n + 1 }));
-        if (["chamcong", "sanluong", "bandam"].indexOf(key) >= 0) tr.appendChild(h("td", { style: "position:sticky;left:36px;z-index:1;background:var(--bg,#fff)" }, rowLocked ? [h("span", { text: "Đã khóa" })] : [btn("Sửa", "ghost", function () { if (key === "bandam") bandamEntryForm(ri, draw); else inputRowEdit(key, def, ri, draw); }), btn("Xóa", "red ghost", function () { if (!need(editPerm) || !confirm("Xóa dòng này?")) return; if (!txn([key], function () { return !!commit(REPO.plan("remove", key, db[key][ri], null), { action: "Xóa dòng nhập liệu" }); })) { alert("Chưa xóa: " + lastTxnError); return; } draw(); })]));
+        if (["chamcong", "sanluong", "bandam"].indexOf(key) >= 0) tr.appendChild(h("td", { style: "position:sticky;left:36px;z-index:1;background:var(--bg,#fff)" }, rowLocked ? [h("span", { text: "Đã khóa" })] : [btn("Sửa", "ghost", function () { if (key === "bandam") bandamEntryForm(ri, draw); else inputRowEdit(key, def, ri, draw); }), btn("Xóa", "red ghost", function () { if (!need(editPerm)) return; var row0 = db[key][ri]; uiConfirm("Xóa dòng này?", function () { if (!txn([key], function () { return !!commit(REPO.plan("remove", key, row0, null), { action: "Xóa dòng nhập liệu" }); })) { uiNotice("Chưa xóa: " + lastTxnError); return; } draw(); }, { okText: "Xóa", danger: true }); })]));
         var updTot = function () { var s = 0; DAYS.forEach(function (d) { s += E.tachCong(r[d]).soCong; }); tot.textContent = s ? fmt(Math.round(s * 100) / 100) : ""; };
         vis.forEach(function (c, ci) {
           var isDay = /^\d\d$/.test(c), cls = isDay ? "day" : "";
@@ -1818,9 +1841,9 @@
             if (n.error) { toast("⚠ " + c + ": " + n.error); inp.value = r[c] == null ? "" : r[c]; return; }
             var patch = {}; patch[c] = n.value;
             // Kỳ đã chốt, ô ngày sai, quyền, hồi tố (danh mục chồng lên kỳ đã chốt: chỉ Admin, cảnh báo + nhật ký) — repository kiểm tra
-            var idE = ID.checkWrite(db, key, r, patch); if (idE) { alert(idE); inp.value = r[c] == null ? "" : r[c]; return; } // 1 người 1 Mã NV (CCCD)
+            var idE = ID.checkWrite(db, key, r, patch); if (idE) { uiNotice(idE); inp.value = r[c] == null ? "" : r[c]; return; } // 1 người 1 Mã NV (CCCD)
             var pE = REPO.plan("update", key, r, patch, { what: "sửa dòng này", checkDup: CT_KEY[key] });
-            if (!pE.ok) { alert(pE.msg); inp.value = r[c] == null ? "" : r[c]; return; }
+            if (!pE.ok) { uiNotice(pE.msg); inp.value = r[c] == null ? "" : r[c]; return; }
             var dc = isDay && key === "chamcong" ? VAL.dayCell(c, n.value, r["Kỳ"], knownPcLabels) : null;
             if (dc && dc.warn) toast("⚠ " + dc.warn);
             if (n.warn) toast("⚠ " + n.warn);
@@ -1844,43 +1867,44 @@
             if (txt.indexOf("\t") < 0 && txt.indexOf("\n") < 0) return;
             ev.preventDefault();
             if (!need(editPerm)) return;
-            if (!theoKy && GRD.closedPeriods(db).length && !can("retro.edit")) { alert("⛔ Đã có kỳ lương chốt — chỉ Admin được dán hàng loạt vào danh mục (có thể hồi tố)."); return; }
+            if (!theoKy && GRD.closedPeriods(db).length && !can("retro.edit")) { uiNotice("⛔ Đã có kỳ lương chốt — chỉ Admin được dán hàng loạt vào danh mục (có thể hồi tố)."); return; }
             var lines = txt.replace(/\r/g, "").replace(/\n$/, "").split("\n"), start = def.cols.indexOf(c);
             var overwriteCount = 0, addCount = 0;
             lines.forEach(function (_, li) { if (idx[n + li] != null) overwriteCount++; else addCount++; });
-            if (overwriteCount >= 1) {
-              if (!confirm("Sẽ ghi đè " + overwriteCount + " dòng hiện có, thêm " + addCount + " dòng mới. Tiếp tục?")) return;
-            }
-            var bad = 0, warnCnt = 0, skip = 0, carriedSkip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
-            var okTxn = txn([key], function () {
-              lines.forEach(function (ln, li) {
-                var tgt = idx[n + li], cand = tgt == null ? newRow() : Object.assign({}, db[key][tgt]);
-                ln.split("\t").forEach(function (v, k) {
-                  var col = def.cols[start + k];
-                  if (col && col !== def.kyCol) {
-                    var nc = VAL.normCell(col, v);
-                    if (nc.error) { bad++; return; }
-                    if (key === "chamcong" && /^\d\d$/.test(col)) {
-                      var dcp = VAL.dayCell(col, nc.value, cand["Kỳ"], knownPcLabels);
-                      if (dcp.error) { bad++; return; }
-                      if (dcp.warn) warnCnt++;
+            var doPaste = function () {
+              var bad = 0, warnCnt = 0, skip = 0, carriedSkip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
+              var okTxn = txn([key], function () {
+                lines.forEach(function (ln, li) {
+                  var tgt = idx[n + li], cand = tgt == null ? newRow() : Object.assign({}, db[key][tgt]);
+                  ln.split("\t").forEach(function (v, k) {
+                    var col = def.cols[start + k];
+                    if (col && col !== def.kyCol) {
+                      var nc = VAL.normCell(col, v);
+                      if (nc.error) { bad++; return; }
+                      if (key === "chamcong" && /^\d\d$/.test(col)) {
+                        var dcp = VAL.dayCell(col, nc.value, cand["Kỳ"], knownPcLabels);
+                        if (dcp.error) { bad++; return; }
+                        if (dcp.warn) warnCnt++;
+                      }
+                      cand[col] = nc.value;
                     }
-                    cand[col] = nc.value;
-                  }
+                  });
+                  var cur0 = tgt == null ? null : db[key][tgt]; if (ID.checkWrite(db, key, cur0, cand)) { skip++; return; } // CCCD đã thuộc người khác: không ghi dòng này
+                  var pP = tgt == null ? REPO.plan("insert", key, null, cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] }) : REPO.plan("update", key, db[key][tgt], cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] });
+                  var rP = pP.ok ? REPO.apply(pP, { audit: theoKy ? false : "retro", action: "Dán dữ liệu" }) : pP;
+                  if (!rP.ok) { if (rP.code === "carried") carriedSkip++; else skip++; return; } // v2.1.54: kỳ đã chuyển sản lượng — repository chặn từng dòng
+                  if (tgt == null) { addApplied++; idx.push(db[key].length - 1); } else ovApplied++;
+                  // Danh mục chồng lên kỳ đã chốt: repository đã ghi nhật ký [HỒI TỐ] từng dòng — đếm lại để cảnh báo (không chặn)
+                  if (rP.retro) { retro++; rP.impact.periods.forEach(function (p) { retroKy[p] = 1; }); }
                 });
-                var cur0 = tgt == null ? null : db[key][tgt]; if (ID.checkWrite(db, key, cur0, cand)) { skip++; return; } // CCCD đã thuộc người khác: không ghi dòng này
-                var pP = tgt == null ? REPO.plan("insert", key, null, cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] }) : REPO.plan("update", key, db[key][tgt], cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] });
-                var rP = pP.ok ? REPO.apply(pP, { audit: theoKy ? false : "retro", action: "Dán dữ liệu" }) : pP;
-                if (!rP.ok) { if (rP.code === "carried") carriedSkip++; else skip++; return; } // v2.1.54: kỳ đã chuyển sản lượng — repository chặn từng dòng
-                if (tgt == null) { addApplied++; idx.push(db[key].length - 1); } else ovApplied++;
-                // Danh mục chồng lên kỳ đã chốt: repository đã ghi nhật ký [HỒI TỐ] từng dòng — đếm lại để cảnh báo (không chặn)
-                if (rP.retro) { retro++; rP.impact.periods.forEach(function (p) { retroKy[p] = 1; }); }
+                return true;
               });
-              return true;
-            });
-            if (!okTxn) { alert("Chưa dán được: " + lastTxnError); return; }
-            draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (carriedSkip ? " · ⛔ bỏ qua " + carriedSkip + " dòng thuộc kỳ đã chuyển sản lượng (đã khóa)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
-              (retro ? " · ⚠ " + retro + " dòng hồi tố kỳ đã chốt " + Object.keys(retroKy).sort().map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi" : ""));
+              if (!okTxn) { uiNotice("Chưa dán được: " + lastTxnError); return; }
+              draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (carriedSkip ? " · ⛔ bỏ qua " + carriedSkip + " dòng thuộc kỳ đã chuyển sản lượng (đã khóa)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
+                (retro ? " · ⚠ " + retro + " dòng hồi tố kỳ đã chốt " + Object.keys(retroKy).sort().map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi" : ""));
+            };
+            if (overwriteCount >= 1) { uiConfirm("Sẽ ghi đè " + overwriteCount + " dòng hiện có, thêm " + addCount + " dòng mới. Tiếp tục?", doPaste, { okText: "Ghi đè" }); return; }
+            doPaste();
           });
           if (isDay && key === "chamcong") {
             var paint = function () {
@@ -1916,10 +1940,11 @@
         else if (!inputReview) tr.appendChild(h("td", { style: "text-align:center" }, [rowLocked ? null : btn("✕", "red ghost", function () {
           if (!need(editPerm)) return;
           var pX = REPO.plan("remove", key, db[key][ri], null, { what: "xóa dòng này" });
-          if (!pX.ok) { alert(pX.msg); return; }
-          if (!confirm("Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""))) return;
-          if (!commit(pX, { audit: theoKy ? false : "always", action: "Xóa dòng danh mục" })) return;
-          save(key); draw(); updateNav();
+          if (!pX.ok) { uiNotice(pX.msg); return; }
+          uiConfirm("Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""), function () {
+            if (!commit(pX, { audit: theoKy ? false : "always", action: "Xóa dòng danh mục" })) return;
+            save(key); draw(); updateNav();
+          }, { okText: "Xóa", danger: true });
         }, "Xóa dòng")]));
         tb.appendChild(tr);
       });
@@ -3461,7 +3486,7 @@
   function fmUi(type) {
     return FMUI[type] || (FMUI[type] = window.HAKUI.formulaMaster.create({
       h: h, btn: btn, esc: esc, fmt: fmt, $: $, st: st, db: function () { return db; }, can: can, user: function () { return session ? session.tenDangNhap : currentUser(); },
-      REPO: REPO, commit: commit, txn: txn, save: save, render: render, audit: audit, toast: toast, alert: function (m) { alert(m); }, fmtTime: fmtTime,
+      REPO: REPO, commit: commit, txn: txn, save: save, render: render, audit: audit, toast: toast, alert: function (m) { uiNotice(m); }, ask: uiConfirm, fmtTime: fmtTime,
       dateField: dateField, dateIso: dateIso, sfUi: sfUi, saveXlsx: saveXlsx, kqKy: kqKy, closedPeriods: function () { return db.kyluong.map(function (k) { return k.ky; }); }, pct: E.pct,
       backup: function (tag) { if (store && store.backup) store.backup(tag); }, dirtyBump: function () { dbRev++; st.kqStale = true; }
     }, type));
@@ -3497,7 +3522,7 @@
     st.kt = { ky: kyStr(), rev: dbRev, at: new Date().toISOString(), rows: out };
   }
   function ktDi(g) {
-    if (!g) return; if (!leaveOk()) return;
+    if (!g) return; if (!leaveOk(function () { ktDi(g); })) return;
     if (g[0] === "dm" && g[1]) st.dm = g[1];
     if (!tabAllowed(g[0])) return;
     if (g[0] === "baocaoluong" && g[1]) {
@@ -3895,7 +3920,7 @@
         else if (!/^ng[ừu]ng/i.test(r["Trạng thái"] || "")) act.appendChild(btn("Ngừng", "", function () { setTT(r, "Ngừng"); }));
         act.appendChild(btn("Sao chép", "", function () { copyVer(r); }));
       }
-      act.appendChild(btn("Chi tiết", "", function () { if (!leaveOk()) return; thueChiTietModal(r); }, "Mở biểu thuế (các bậc) của đúng phiên bản này trong cửa sổ cha–con"));
+      act.appendChild(btn("Chi tiết", "", function goDetail() { if (!leaveOk(goDetail)) return; thueChiTietModal(r); }, "Mở biểu thuế (các bậc) của đúng phiên bản này trong cửa sổ cha–con"));
       tr.appendChild(act); vb.appendChild(tr);
     });
     vt.appendChild(vb);
@@ -4515,12 +4540,12 @@
 
   function exportAll(r, ky) {
     if (!need("export", "xuất bộ báo cáo kỳ")) return;
-    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { alert("Thiếu thư viện định dạng Excel."); return; }
+    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { uiNotice("Thiếu thư viện định dạng Excel."); return; }
     var bundle = payrollBundle(r, ky);
     var tam = /chưa chốt|tính tạm/i.test(bundle.info.trangThai || "") ? "_TAM" : "";
     window.HAKUi.reportXlsx.buildPayrollBundle(window.ExcelJS, bundle.sheets, bundle.info).xlsx.writeBuffer().then(function (buf) {
       download("KyLuong_" + ky + tam + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
-    }, function (e) { alert("Không tạo được bộ báo cáo kỳ: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được bộ báo cáo kỳ: " + e.message); });
   }
   /**
    * Checklist trước khi chốt kỳ (Master Prompt mục XIV/XVIII). Chỉ hiện khi có điểm cần xem (lỗi
@@ -4567,7 +4592,7 @@
     var production = result.bangluong.some(function (row) { return row._ct && row._ct.laSanLuong; });
     if (official !== "daihiep" && official !== "to") {
       if (production) {
-        alert("⛔ KHÔNG THỂ CHỐT — kỳ " + kyLabel(ky) + " có sản lượng cần bù nhưng chưa có Phương pháp bù sản lượng chính thức hợp lệ. Vào Cài đặt → Phương pháp bù sản lượng, áp dụng phương pháp cho kỳ rồi bấm Tính lương lại.");
+        uiNotice("⛔ KHÔNG THỂ CHỐT — kỳ " + kyLabel(ky) + " có sản lượng cần bù nhưng chưa có Phương pháp bù sản lượng chính thức hợp lệ. Vào Cài đặt → Phương pháp bù sản lượng, áp dụng phương pháp cho kỳ rồi bấm Tính lương lại.");
         return false;
       }
     } else if (used !== official) {
@@ -4589,7 +4614,7 @@
       return false;
     }
     if (used !== String(st.bu)) {
-      alert("⛔ KHÔNG THỂ CHỐT — phương pháp bù vừa chọn khác phương pháp đã dùng để tính bảng lương. Bấm Tính lương lại rồi chốt.");
+      uiNotice("⛔ KHÔNG THỂ CHỐT — phương pháp bù vừa chọn khác phương pháp đã dùng để tính bảng lương. Bấm Tính lương lại rồi chốt.");
       return false;
     }
     return true;
@@ -4608,17 +4633,17 @@
     var ky = kyStr(), prior = C.workflowApproval.ticket(db, ky), user = C.workflowApproval.account(session.tenDangNhap);
     if (!st.kq || st.kq.ky !== ky || kyChot(ky) || !checkCloseTopup(st.kq, ky)) return;
     var fresh = tinhLuong(st.nam, st.thang, undefined, st.bu);
-    if (GATE.blockers(fresh).length || !fresh.bangluong.length) { alert("Cần xử lý lỗi đầu vào và có bảng lương trước khi gửi hoặc duyệt."); return; }
+    if (GATE.blockers(fresh).length || !fresh.bangluong.length) { uiNotice("Cần xử lý lỗi đầu vào và có bảng lương trước khi gửi hoặc duyệt."); return; }
     var digest = approvalDigest(ky, fresh);
-    if (digest !== approvalDigest(ky, st.kq)) { st.kq = fresh; render(); alert("Bảng lương đã thay đổi. Kiểm tra bảng mới rồi thao tác lại."); return; }
+    if (digest !== approvalDigest(ky, st.kq)) { st.kq = fresh; render(); uiNotice("Bảng lương đã thay đổi. Kiểm tra bảng mới rồi thao tác lại."); return; }
     if (approve && (!prior || prior.approver || prior.preparer === user || (prior.digest !== digest && prior.digest !== approvalDigest(ky, fresh, true)))) {
-      alert("Cần yêu cầu còn hiệu lực từ người lập khác. Kiểm tra phương pháp bù, quy chế và dữ liệu của kỳ."); return;
+      uiNotice("Cần yêu cầu còn hiệu lực từ người lập khác. Kiểm tra phương pháp bù, quy chế và dữ liệu của kỳ."); return;
     }
     var row = approve ? Object.assign({}, prior, { approver: user, approvedAt: new Date().toISOString() }) : { ky: ky, digest: digest, preparer: user, approver: "" };
     if (!txn(["payrollApprovals"], function () {
       db.payrollApprovals = (db.payrollApprovals || []).filter(function (item) { return item.ky !== ky; }).concat(row);
       audit(approve ? "Duyệt bảng lương" : "Gửi duyệt bảng lương", ky);
-    })) { alert(lastTxnError); return; }
+    })) { uiNotice(lastTxnError); return; }
     st.kqStale = false;
     render();
   }
@@ -4626,7 +4651,7 @@
   function chotKy() {
     if (!st.kq || !need("payroll.close")) return;
     var ky = kyStr();
-    if (kyChot(ky)) { alert(kyLabel(ky) + " đã chốt."); return; }
+    if (kyChot(ky)) { uiNotice(kyLabel(ky) + " đã chốt."); return; }
     if (st.kq.ky !== ky || !checkCloseTopup(st.kq, ky)) return;
     var method = st.bu;
     // P0 (BLOCKER — mục IV.2): lỗi dữ liệu NGHIÊM TRỌNG phải CHẶN CỨNG, không cho chốt bằng 1 hộp
@@ -4643,7 +4668,7 @@
     // v2.1.11 (A2-03): Thưởng/Trừ, Tạm ứng, Suất cơm có Mã NV sai hoa/thường hoặc không tồn tại bị engine bỏ qua im lặng → chặn chốt (không tự sửa dữ liệu)
     if (window.HAKUI && window.HAKUI.inputOrphans) window.HAKUI.inputOrphans.audit(db, kyKey(st.nam, st.thang), { rowPeriod: VAL.rowPeriod }).forEach(function (x) { critIssues.push({ level: "Critical", msg: x.msg }); });
     if (critIssues.length) {
-      alert("⛔ KHÔNG THỂ CHỐT — có " + critIssues.length + " lỗi dữ liệu NGHIÊM TRỌNG cần sửa trước:\n" +
+      uiNotice("⛔ KHÔNG THỂ CHỐT — có " + critIssues.length + " lỗi dữ liệu NGHIÊM TRỌNG cần sửa trước:\n" +
         critIssues.slice(0, 10).map(function (i) { return "• " + i.msg; }).join("\n") + (critIssues.length > 10 ? "\n…" : "") +
         "\n\nVào Công ty & Sao lưu → Kiểm tra dữ liệu để xem đầy đủ và sửa, rồi tính lại.");
       return;
@@ -4664,31 +4689,31 @@
     // Chạy TRƯỚC checklist mềm (preChotChecklist) để không hiện "tiếp tục được" rồi mới chặn cứng ngay sau.
     var badDay = 0;
     db.chamcong.forEach(function (r) { if (VAL.normKy(r["Kỳ"]) === ky) DAYS.forEach(function (d) { if (VAL.dayCell(d, r[d], ky).error) badDay++; }); });
-    if (badDay) { alert("⛔ KHÔNG THỂ CHỐT — có " + badDay + " ô chấm công không hợp lệ (số âm, chữ lạ, ngày không có trong tháng) trong kỳ " + kyLabel(ky) + ".\nSửa ở Chấm công (hoặc xem Công ty & Sao lưu → Kiểm tra dữ liệu) rồi tính lại."); return; }
+    if (badDay) { uiNotice("⛔ KHÔNG THỂ CHỐT — có " + badDay + " ô chấm công không hợp lệ (số âm, chữ lạ, ngày không có trong tháng) trong kỳ " + kyLabel(ky) + ".\nSửa ở Chấm công (hoặc xem Công ty & Sao lưu → Kiểm tra dữ liệu) rồi tính lại."); return; }
     // P0 (BLOCKER — mục IV.2 "thiếu mã lương/tham số thiết yếu"): mã BHXH không có trong Danh mục
     // bảo hiểm → cả khối BH (NLĐ + công ty) bị BỎ QUA HOÀN TOÀN cho người đó (engine.js), không chỉ
     // tính sai — công ty có thể thiếu nghĩa vụ đóng BHXH thật. Chặn cứng, không cho bấm qua.
     var gateBl = GATE.blockers(fresh);
     if (gateBl.length) {
-      alert("⛔ KHÔNG THỂ CHỐT " + kyLabel(ky) + " — có lỗi chặn:\n" + gateBl.map(function (b) { return "• " + b.code + " — " + b.ten + " (" + b.count + "): " + b.items.slice(0, 2).join(" | "); }).join("\n") + "\n\nSửa cấu hình/dữ liệu rồi tính lại. Không có cách bỏ qua.");
+      uiNotice("⛔ KHÔNG THỂ CHỐT " + kyLabel(ky) + " — có lỗi chặn:\n" + gateBl.map(function (b) { return "• " + b.code + " — " + b.ten + " (" + b.count + "): " + b.items.slice(0, 2).join(" | "); }).join("\n") + "\n\nSửa cấu hình/dữ liệu rồi tính lại. Không có cách bỏ qua.");
       return;
     }
     var missingBH = fresh.canhbao.filter(function (w2) { return /chưa có trong Danh mục bảo hiểm/.test(w2); });
     if (missingBH.length) {
-      alert("⛔ KHÔNG THỂ CHỐT — " + missingBH.length + " người có mã BHXH không có trong Danh mục bảo hiểm (toàn bộ BHXH/BHYT/BHTN của người đó đang bị BỎ QUA, không chỉ tính sai):\n" +
+      uiNotice("⛔ KHÔNG THỂ CHỐT — " + missingBH.length + " người có mã BHXH không có trong Danh mục bảo hiểm (toàn bộ BHXH/BHYT/BHTN của người đó đang bị BỎ QUA, không chỉ tính sai):\n" +
         missingBH.slice(0, 10).map(function (m) { return "• " + m; }).join("\n") + (missingBH.length > 10 ? "\n…" : "") +
         "\n\nSửa Mã BHXH hoặc bổ sung mã vào Danh mục bảo hiểm rồi tính lại.");
       return;
     }
     var leaveReview = C.leaveReconciliation.reconcile(db, ky);
     if (leaveReview.quotaBlockers.length) {
-      alert("Không thể chốt: " + leaveReview.quotaBlockers.map(function (x) {
+      uiNotice("Không thể chốt: " + leaveReview.quotaBlockers.map(function (x) {
         return x.ma + (x.contract ? " · HĐ " + x.contract : "") + " vượt " + fmt(x.excess) + " ngày phép";
       }).join("; ") + ". Vào Chấm công → Đối chiếu đơn nghỉ và xử lý phần vượt theo loại nghỉ phù hợp.");
       return;
     }
     if (leaveReview.blockers.length) {
-      alert("Không thể chốt: " + leaveReview.blockers.length + " ngày nghỉ có chênh lệch ảnh hưởng công tính lương. Vào Chấm công → Đối chiếu đơn nghỉ, sửa rồi tính lại.");
+      uiNotice("Không thể chốt: " + leaveReview.blockers.length + " ngày nghỉ có chênh lệch ảnh hưởng công tính lương. Vào Chấm công → Đối chiếu đơn nghỉ, sửa rồi tính lại.");
       return;
     }
     var revision = dbRev;
@@ -4712,27 +4737,30 @@
     askText("Chốt " + kyLabel(ky), now2.soNV + " nhân viên · Tổng thực lĩnh " + fmt(now2.thucLinh) + " đ" +
       (w ? "\n⚠ Còn " + w + " cảnh báo dữ liệu chưa xử lý (xem trên màn hình Tính lương)." : "") +
       "\nSau khi chốt: lưu bảng lương + dữ liệu đầu vào của kỳ, khóa chấm công/sản lượng/thưởng/tạm ứng của kỳ.", { label: "Ghi chú (không bắt buộc)", okText: "🔒 Chốt kỳ lương" }, function (note) {
-    if (w && !confirm("Xác nhận CHỐT dù còn " + w + " cảnh báo?")) return;
-    if (kyChot(ky)) { alert(kyLabel(ky) + " đã được chốt (có thể do bấm 2 lần) — không chốt lại."); return; } // V9: chống chốt 2 lần
-    if (kyStr() !== ky || !checkCloseTopup(fresh, ky)) return;
-    if (revision !== dbRev) { alert("Dữ liệu đã thay đổi. Bấm Tính lương lại trước khi chốt."); return; }
-    var snap = CLS.buildSnapshot(db, ky, fresh, fresh._staff, { note: note, leaveReview: leaveReview, payrollReports: payrollReportDetails(st.nam, st.thang, fresh.bangluong), buTheoNgay: method, quyChe: fresh.quyChe || quyChe(), engineVersion: E.ENGINE_VERSION, user: currentUser() });
-    if (C.workflowApproval.mode(db) === "roles") {
-      var approved = C.workflowApproval.ticket(db, ky);
-      var approval = C.workflowApproval.approvalRecord(approved, snap.version);
-      if (!approval || !C.workflowApproval.matchesFingerprint(db, snap, approval.digest)) {
-        alert("Kỳ lương cần được người khác duyệt trên đúng dữ liệu hiện tại trước khi chốt."); return;
+    var doClose = function () {
+      if (kyChot(ky)) { uiNotice(kyLabel(ky) + " đã được chốt (có thể do bấm 2 lần) — không chốt lại."); return; } // V9: chống chốt 2 lần
+      if (kyStr() !== ky || !checkCloseTopup(fresh, ky)) return;
+      if (revision !== dbRev) { uiNotice("Dữ liệu đã thay đổi. Bấm Tính lương lại trước khi chốt."); return; }
+      var snap = CLS.buildSnapshot(db, ky, fresh, fresh._staff, { note: note, leaveReview: leaveReview, payrollReports: payrollReportDetails(st.nam, st.thang, fresh.bangluong), buTheoNgay: method, quyChe: fresh.quyChe || quyChe(), engineVersion: E.ENGINE_VERSION, user: currentUser() });
+      if (C.workflowApproval.mode(db) === "roles") {
+        var approved = C.workflowApproval.ticket(db, ky);
+        var approval = C.workflowApproval.approvalRecord(approved, snap.version);
+        if (!approval || !C.workflowApproval.matchesFingerprint(db, snap, approval.digest)) {
+          uiNotice("Kỳ lương cần được người khác duyệt trên đúng dữ liệu hiện tại trước khi chốt."); return;
+        }
+        snap.input.approval = approval;
+        snap.inputChecksum = CLS.checksum(snap.input);
       }
-      snap.input.approval = approval;
-      snap.inputChecksum = CLS.checksum(snap.input);
-    }
-    CLS.close(db, snap); audit("Chốt kỳ lương", ky + " v" + snap.version + " — " + now2.soNV + " NV, thực lĩnh " + now2.thucLinh);
-    if (!saveNow()) { CLS.rollbackClose(db, snap); db.auditlog.pop(); alert("CHỐT KHÔNG THÀNH CÔNG: chưa lưu được dữ liệu xuống đĩa. Kỳ lương vẫn ở trạng thái chưa chốt."); render(); return; }
-    // Bản sao lưu SAU CHỐT KỲ: giữ vĩnh viễn, tự chép sang thư mục sao lưu thứ hai nếu đã chọn (main/storage.js)
-    var bkChot = null; try { bkChot = store && store.backup ? store.backup("sau-chot-" + ky) : null; } catch (e) { bkChot = null; }
-    var bs = bkChot && store.backupStatus ? store.backupStatus() : null;
-    st.kq = null; render(); toast("Đã chốt và lưu " + kyLabel(ky) + " (phiên bản " + snap.version + ")" + (bkChot ? " · đã tạo bản sao lưu sau chốt" + (bs && bs.mirrorDir && !bs.lastMirrorError ? " và chép sang thư mục thứ hai" : "") : ""));
-    if (bs && bs.mirrorDir && bs.lastMirrorError) alert("⚠ Đã chốt và sao lưu trên máy, nhưng KHÔNG chép được sang thư mục sao lưu thứ hai:\n" + bs.lastMirrorError + "\n\nCắm USB / kết nối ổ mạng rồi vào Công ty & Sao lưu → 'Chép sang thư mục thứ hai ngay'.");
+      CLS.close(db, snap); audit("Chốt kỳ lương", ky + " v" + snap.version + " — " + now2.soNV + " NV, thực lĩnh " + now2.thucLinh);
+      if (!saveNow()) { CLS.rollbackClose(db, snap); db.auditlog.pop(); uiNotice("CHỐT KHÔNG THÀNH CÔNG: chưa lưu được dữ liệu xuống đĩa. Kỳ lương vẫn ở trạng thái chưa chốt."); render(); return; }
+      // Bản sao lưu SAU CHỐT KỲ: giữ vĩnh viễn, tự chép sang thư mục sao lưu thứ hai nếu đã chọn (main/storage.js)
+      var bkChot = null; try { bkChot = store && store.backup ? store.backup("sau-chot-" + ky) : null; } catch (e) { bkChot = null; }
+      var bs = bkChot && store.backupStatus ? store.backupStatus() : null;
+      st.kq = null; render(); toast("Đã chốt và lưu " + kyLabel(ky) + " (phiên bản " + snap.version + ")" + (bkChot ? " · đã tạo bản sao lưu sau chốt" + (bs && bs.mirrorDir && !bs.lastMirrorError ? " và chép sang thư mục thứ hai" : "") : ""));
+      if (bs && bs.mirrorDir && bs.lastMirrorError) uiNotice("⚠ Đã chốt và sao lưu trên máy, nhưng KHÔNG chép được sang thư mục sao lưu thứ hai:\n" + bs.lastMirrorError + "\n\nCắm USB / kết nối ổ mạng rồi vào Công ty & Sao lưu → 'Chép sang thư mục thứ hai ngay'.");
+    };
+    if (w) { uiConfirm("Xác nhận CHỐT dù còn " + w + " cảnh báo?", doClose, { title: "Chốt kỳ lương", okText: "🔒 Vẫn chốt" }); return; }
+    doClose();
     });
   }
   function viewPaidReconciliation(snap) {
@@ -4769,13 +4797,13 @@
     askText("Lập khoản trừ nháp", "Kỳ xử lý " + target + " · giới hạn " + fmt(maximum) + " đ.\nKiểm tra tại Thưởng / Trừ rồi tính lại.", { label: "Số tiền (đồng)", required: true }, function (value) {
       var amount = VAL.parseMoney(value), latest = PLG.deficitRegister(db).rows.find(function (r) { return r.ky === debt.ky && r.ma === debt.ma; });
       if (!latest || kyStr() !== target || kyChot(target) || !Number.isInteger(amount) || amount <= 0 || amount > latest.amount - latest.recovered - latest.pending) {
-        alert("Số tiền hoặc kỳ xử lý không còn hợp lệ."); return;
+        uiNotice("Số tiền hoặc kỳ xử lý không còn hợp lệ."); return;
       }
       var row = { "Ngày hạch toán": target + "-01", "Mã NV": debt.ma, "Số chứng từ": no,
         "Diễn giải": "Xử lý khoản khấu trừ còn thiếu kỳ " + debt.ky, "Trừ khác": amount };
       var plan = REPO.plan("insert", "psluong", null, row);
-      if (!plan.ok) { alert(plan.msg); return; }
-      if (!txn(["psluong"], function () { return !!commit(plan); })) { alert(lastTxnError); return; }
+      if (!plan.ok) { uiNotice(plan.msg); return; }
+      if (!txn(["psluong"], function () { return !!commit(plan); })) { uiNotice(lastTxnError); return; }
       st.tab = "psluong"; saveUi(); render();
       toast("Đã lập khoản trừ. Kiểm tra chứng từ rồi tính lại kỳ " + target + ".");
     });
@@ -4788,7 +4816,7 @@
     // không tạo được bản sao lưu phòng hộ thêm này.
     var bkOk = !!backupNow("truoc-mo-chot");
     var hrec = CLS.reopen(db, ky, reason, { user: currentUser() }); audit("Mở chốt kỳ lương", ky + " v" + hrec.version + " — " + reason);
-    if (!saveNow()) { CLS.rollbackReopen(db, hrec); db.auditlog.pop(); alert("Không mở chốt được vì chưa lưu được dữ liệu xuống đĩa."); render(); return; }
+    if (!saveNow()) { CLS.rollbackReopen(db, hrec); db.auditlog.pop(); uiNotice("Không mở chốt được vì chưa lưu được dữ liệu xuống đĩa."); render(); return; }
     st.kq = null; render(); toast("Đã mở chốt " + kyLabel(ky) + " — bản cũ lưu trong lịch sử" + (bkOk ? "" : " · ⚠ KHÔNG tạo được bản sao lưu phòng hộ trước khi mở chốt — kiểm tra dung lượng đĩa"));
     });
   }
@@ -4797,7 +4825,7 @@
     var hienTai = tinhLuong(Number(ky[0]), Number(ky[1]), chot.quyChe || "1.7", chot.buTheoNgay || false);
     var blockers = (hienTai.inputErrors || []).concat(hienTai.nhapLieuChuaLuu || []);
     if (blockers.length) {
-      alert("Chưa thể đối chiếu kỳ " + kyLabel(chot.ky) + ":\n" + blockers.join("\n"));
+      uiNotice("Chưa thể đối chiếu kỳ " + kyLabel(chot.ky) + ":\n" + blockers.join("\n"));
       return;
     }
     var rows = CLS.diffDetailed(chot.kq, hienTai).map(function (r) {
@@ -5501,7 +5529,7 @@
     steps.forEach(function (x, i) {
       var cls = x.trangThai === "xong" ? "done" : x.trangThai === "dang" ? "now" : x.trangThai === "chan" ? "block" : "";
       var li = h("li", { class: cls, "data-step-state": x.trangThai, title: x.ly || "" }, [h("span", { class: "n", text: x.trangThai === "xong" ? "✓" : x.trangThai === "chan" ? "!" : String(i + 1) }), h("span", { text: x.ten })]);
-      if (go[i]) { li.classList.add("go"); li.addEventListener("click", function () { if (!leaveOk()) return; st.tab = go[i]; render(); }); }
+      if (go[i]) { li.classList.add("go"); li.addEventListener("click", function goTab() { if (!leaveOk(goTab)) return; st.tab = go[i]; render(); }); }
       bar.appendChild(li);
     });
     return bar;
@@ -7174,8 +7202,8 @@
     opts = opts || {};
     if (session && !need("backup.restore")) return opts.onCancel && opts.onCancel(); // màn hình khôi phục khi file hỏng: chưa đăng nhập được (xem RISK-05)
     var o;
-    try { o = JSON.parse(text); } catch (e) { alert("File không phải dữ liệu hợp lệ (JSON lỗi)."); return opts.onCancel && opts.onCancel(); }
-    if (!o || typeof o !== "object" || Array.isArray(o)) { alert("File không đúng cấu trúc dữ liệu của app."); return opts.onCancel && opts.onCancel(); }
+    try { o = JSON.parse(text); } catch (e) { uiNotice("File không phải dữ liệu hợp lệ (JSON lỗi)."); return opts.onCancel && opts.onCancel(); }
+    if (!o || typeof o !== "object" || Array.isArray(o)) { uiNotice("File không đúng cấu trúc dữ liệu của app."); return opts.onCancel && opts.onCancel(); }
     if (!loadError && (db.accessSettings || o.accessSettings) && C.accessMode.mode(db) !== "setup") {
       if (db.accessSettings) o.accessSettings = db.accessSettings;
       else delete o.accessSettings;
@@ -7183,52 +7211,54 @@
       o.baomat = db.baomat;
     }
     var known = Object.keys(ALL).concat(["kyluong", "nhansu", "congty"]).filter(function (k) { return Array.isArray(o[k]); });
-    if (!known.length) { alert("File không chứa bảng dữ liệu nào của app — không khôi phục."); return opts.onCancel && opts.onCancel(); }
+    if (!known.length) { uiNotice("File không chứa bảng dữ liệu nào của app — không khôi phục."); return opts.onCancel && opts.onCancel(); }
     var rep = SCH.validate(o, { tables: Object.keys(ALL), hrTables: Object.keys(HRT) });
-    if (rep.fatal.length) { alert("KHÔNG khôi phục được — cấu trúc file không an toàn:\n- " + rep.fatal.join("\n- ")); return opts.onCancel && opts.onCancel(); }
+    if (rep.fatal.length) { uiNotice("KHÔNG khôi phục được — cấu trúc file không an toàn:\n- " + rep.fatal.join("\n- ")); return opts.onCancel && opts.onCancel(); }
     // So sánh các kỳ lương đã chốt: khôi phục bản cũ có thể làm MẤT bản chốt mới hơn
     var cur = loadError ? {} : chotSummary(db), nxt = chotSummary(o), diff = [];
     Object.keys(cur).forEach(function (k) { if (!nxt[k]) diff.push("MẤT bản chốt " + kyLabel(k) + " (" + cur[k] + ")"); else if (nxt[k] !== cur[k]) diff.push(kyLabel(k) + ": " + cur[k] + " → " + nxt[k]); });
     Object.keys(nxt).forEach(function (k) { if (!cur[k]) diff.push("Thêm bản chốt " + kyLabel(k) + " (" + nxt[k] + ")"); });
-    if (!confirm("KHÔI PHỤC từ " + label + "\n\nFile này: " + summarize(o) + "\nHiện tại: " + (loadError ? "(không đọc được)" : summarize(db)) +
+    var proceed = function () {
+      // P1: hộp xác nhận khôi phục hứa "App sẽ tự sao lưu dữ liệu hiện tại trước khi khôi phục" — khác với nhập
+      // Excel/mở chốt/gộp chấm công (có "before" + hoàn tác riêng), một khi đã ghi đè `db` và saveNow()
+      // thành công thì KHÔNG còn đường nào lấy lại dữ liệu hiện tại ngoài chính bản sao lưu này — nên
+      // CHẶN CỨNG nếu không tạo được, đúng với lời hứa đã đưa ra.
+      if (opts.quarantine && store && store.quarantine) store.quarantine();
+      else if (!readOnly && !backupOrBlock("truoc-khoi-phuc", "khôi phục dữ liệu")) return opts.onCancel && opts.onCancel();
+      var apply = function () {
+        var prev = db, prevRO = readOnly, prevErr = loadError, prevSession = session, prevDirty = dirty;
+        var revert = function (why, writeBack) {
+          db = prev; readOnly = prevRO; loadError = prevErr; session = prevSession;
+          try { ensureTables(); } catch (e0) { /* giữ nguyên */ }
+          st.kq = null; st.kqStale = true; dirty = prevDirty;
+          if (writeBack && !saveNow()) why += "\nKhông ghi lại được dữ liệu trước khôi phục: " + lastSaveError;
+          render();
+          if (opts.onFail) opts.onFail(why); else uiNotice(why);
+        };
+        // File chỉ có bảng dữ liệu (xuất/nhập bảng, không phải Full Backup) thì không có tài khoản/công ty/nhật ký.
+        // Chỉ lấy phần của máy khi FILE KHÔNG CÓ (file bản sao lưu đầy đủ thì dùng nguyên tài khoản/nhật ký trong file — cài lại Windows không mất).
+        if (prev && !prevErr) ["nguoidung", "baomat", "congty", "auditlog", "kyluong", "kyluong_lichsu", "ttluong"].forEach(function (k) { if (o[k] === undefined && prev[k] !== undefined) o[k] = JSON.parse(JSON.stringify(prev[k])); });
+        try { db = o; var mm = HRM.migrate(db).concat(INT.normalizeDataset(db).messages, cleanImportedData(db)); readOnly = false; loadError = null; ensureTables(); }
+        catch (e) { db = prev; readOnly = prevRO; loadError = prevErr; render(); if (opts.onFail) opts.onFail("Không nạp được dữ liệu: " + e.message); else uiNotice("Không khôi phục được: " + e.message); return; }
+        // Tài khoản lấy theo dữ liệu vừa khôi phục: người đang đăng nhập phải có trong đó, nếu không phải đăng nhập lại
+        var me = session && PERM.findUser(db, session.tenDangNhap);
+        session = me && !me.khoa ? me : null;
+        audit("Khôi phục dữ liệu", label + (diff.length ? " — kỳ chốt thay đổi: " + diff.join("; ") : ""));
+        if (!saveNow()) {
+          revert("KHÔI PHỤC KHÔNG THÀNH CÔNG — chưa xác nhận ghi được xuống đĩa. Đã trả lại dữ liệu trước khôi phục trên giao diện.\n\nLý do: " + (lastSaveError || "Nơi lưu không xác nhận thành công"), false);
+          return;
+        }
+        var fin = function () { st.kq = null; st.tab = "home"; render(); toast("Đã khôi phục từ " + label); if (mm.length) uiNotice(mm.join("\n")); if (opts.after) opts.after(); };
+        if (opts.verify) opts.verify().then(function (r) { if (r && r.ok) fin(); else revert((r && r.msg) || "Kiểm tra sau khôi phục không đạt", true); }, function (e) { revert(String(e && e.message || e), true); });
+        else fin();
+      };
+      if (opts.prepare) opts.prepare().then(function (r) { if (r && r.ok) apply(); else if (opts.onFail) opts.onFail((r && r.msg) || "Không chuẩn bị được"); }, function (e) { if (opts.onFail) opts.onFail(String(e && e.message || e)); });
+      else apply();
+    };
+    uiConfirm("KHÔI PHỤC từ " + label + "\n\nFile này: " + summarize(o) + "\nHiện tại: " + (loadError ? "(không đọc được)" : summarize(db)) +
       (diff.length ? "\n\n⚠ KỲ LƯƠNG ĐÃ CHỐT thay đổi:\n- " + diff.join("\n- ") : "\n\nKỳ lương đã chốt: không thay đổi.") +
       (rep.errors.length ? "\n\n⚠ File có " + rep.errors.length + " vấn đề dữ liệu (xem Kiểm tra dữ liệu sau khi khôi phục)." : "") +
-      "\n\nToàn bộ dữ liệu hiện tại sẽ được THAY THẾ. App sẽ tự sao lưu dữ liệu hiện tại trước khi khôi phục. Tiếp tục?")) return opts.onCancel && opts.onCancel();
-    // P1: hộp thoại trên hứa "App sẽ tự sao lưu dữ liệu hiện tại trước khi khôi phục" — khác với nhập
-    // Excel/mở chốt/gộp chấm công (có "before" + hoàn tác riêng), một khi đã ghi đè `db` và saveNow()
-    // thành công thì KHÔNG còn đường nào lấy lại dữ liệu hiện tại ngoài chính bản sao lưu này — nên
-    // CHẶN CỨNG nếu không tạo được, đúng với lời hứa đã đưa ra.
-    if (opts.quarantine && store && store.quarantine) store.quarantine();
-    else if (!readOnly && !backupOrBlock("truoc-khoi-phuc", "khôi phục dữ liệu")) return opts.onCancel && opts.onCancel();
-    var apply = function () {
-      var prev = db, prevRO = readOnly, prevErr = loadError, prevSession = session, prevDirty = dirty;
-      var revert = function (why, writeBack) {
-        db = prev; readOnly = prevRO; loadError = prevErr; session = prevSession;
-        try { ensureTables(); } catch (e0) { /* giữ nguyên */ }
-        st.kq = null; st.kqStale = true; dirty = prevDirty;
-        if (writeBack && !saveNow()) why += "\nKhông ghi lại được dữ liệu trước khôi phục: " + lastSaveError;
-        render();
-        if (opts.onFail) opts.onFail(why); else alert(why);
-      };
-      // File chỉ có bảng dữ liệu (xuất/nhập bảng, không phải Full Backup) thì không có tài khoản/công ty/nhật ký.
-      // Chỉ lấy phần của máy khi FILE KHÔNG CÓ (file bản sao lưu đầy đủ thì dùng nguyên tài khoản/nhật ký trong file — cài lại Windows không mất).
-      if (prev && !prevErr) ["nguoidung", "baomat", "congty", "auditlog", "kyluong", "kyluong_lichsu", "ttluong"].forEach(function (k) { if (o[k] === undefined && prev[k] !== undefined) o[k] = JSON.parse(JSON.stringify(prev[k])); });
-      try { db = o; var mm = HRM.migrate(db).concat(INT.normalizeDataset(db).messages, cleanImportedData(db)); readOnly = false; loadError = null; ensureTables(); }
-      catch (e) { db = prev; readOnly = prevRO; loadError = prevErr; render(); if (opts.onFail) opts.onFail("Không nạp được dữ liệu: " + e.message); else alert("Không khôi phục được: " + e.message); return; }
-      // Tài khoản lấy theo dữ liệu vừa khôi phục: người đang đăng nhập phải có trong đó, nếu không phải đăng nhập lại
-      var me = session && PERM.findUser(db, session.tenDangNhap);
-      session = me && !me.khoa ? me : null;
-      audit("Khôi phục dữ liệu", label + (diff.length ? " — kỳ chốt thay đổi: " + diff.join("; ") : ""));
-      if (!saveNow()) {
-        revert("KHÔI PHỤC KHÔNG THÀNH CÔNG — chưa xác nhận ghi được xuống đĩa. Đã trả lại dữ liệu trước khôi phục trên giao diện.\n\nLý do: " + (lastSaveError || "Nơi lưu không xác nhận thành công"), false);
-        return;
-      }
-      var fin = function () { st.kq = null; st.tab = "home"; render(); toast("Đã khôi phục từ " + label); if (mm.length) alert(mm.join("\n")); if (opts.after) opts.after(); };
-      if (opts.verify) opts.verify().then(function (r) { if (r && r.ok) fin(); else revert((r && r.msg) || "Kiểm tra sau khôi phục không đạt", true); }, function (e) { revert(String(e && e.message || e), true); });
-      else fin();
-    };
-    if (opts.prepare) opts.prepare().then(function (r) { if (r && r.ok) apply(); else if (opts.onFail) opts.onFail((r && r.msg) || "Không chuẩn bị được"); }, function (e) { if (opts.onFail) opts.onFail(String(e && e.message || e)); });
-    else apply();
+      "\n\nToàn bộ dữ liệu hiện tại sẽ được THAY THẾ. App sẽ tự sao lưu dữ liệu hiện tại trước khi khôi phục. Tiếp tục?", proceed, { title: "Khôi phục dữ liệu", okText: "Khôi phục", danger: true, onNo: function () { if (opts.onCancel) opts.onCancel(); } });
   }
   /** Lịch sao lưu tự động (α17) — cấu hình theo máy; chỉ Admin đổi được */
   function cardSchedule() {
@@ -7237,7 +7267,7 @@
     if (!store || !store.scheduleGet) { c.appendChild(h("div", { class: "hint", text: "Chỉ có trong bản cài (.exe). Bản chạy trình duyệt: dùng Sao lưu toàn bộ → JSON ở mục 1." })); return c; }
     var sc = store.scheduleGet() || {}, admin = can("system.admin");
     c.appendChild(h("div", { class: "hint", text: "Luôn có: sao lưu mỗi lần mở app, đầu mỗi ngày, trước thao tác lớn, sau chốt kỳ. Thêm dưới đây (chỉ khi dữ liệu ĐÃ THAY ĐỔI so với bản sao lưu gần nhất, không tạo bản trùng). App chạy offline nên chỉ sao lưu được khi app đang mở. Có thư mục thứ hai thì bản mới cũng tự chép sang." }));
-    var set = function (o, msg) { var r = store.scheduleSet(o); if (r && r.ok) { audit("Đổi lịch sao lưu", msg); toast("Đã lưu lịch sao lưu: " + msg); } else alert("⚠ " + ((r && r.error) || "Không lưu được")); render(); };
+    var set = function (o, msg) { var r = store.scheduleSet(o); if (r && r.ok) { audit("Đổi lịch sao lưu", msg); toast("Đã lưu lịch sao lưu: " + msg); } else uiNotice("⚠ " + ((r && r.error) || "Không lưu được")); render(); };
     var sel = function (vals, cur, lab, on) { var s0 = h("select", { class: "i" }); vals.forEach(function (v) { var o = h("option", { value: String(v), text: lab(v) }); if (v === cur) o.selected = true; s0.appendChild(o); }); s0.disabled = !admin; s0.addEventListener("change", function () { on(+s0.value); }); return s0; };
     var hLab = function (v) { return v ? "Mỗi " + v + " giờ" : "Tắt"; }, dLab = function (v) { return v + " bản đầu ngày"; };
     var every = sel([0, 1, 2, 4, 8], sc.everyHours, hLab, function (v) { set({ everyHours: v }, "định kỳ " + hLab(v).toLowerCase()); });
@@ -7267,7 +7297,7 @@
     if (bs.lastMirrorError) c.appendChild(h("div", { class: "warn", text: "⚠ Lần chép gần nhất bị lỗi: " + bs.lastMirrorError }));
     var bar = h("div", { class: "bar" });
     if (bs.mirrorDir && can("backup.restore")) bar.appendChild(btn("⇪ Chép sang thư mục thứ hai ngay", "", function () {
-      var r = store.mirrorSync(); if (r && r.ok) toast("Đã chép " + (r.copied || 0) + " bản sao lưu"); else alert("⚠ " + ((r && r.error) || "Không chép được")); render();
+      var r = store.mirrorSync(); if (r && r.ok) toast("Đã chép " + (r.copied || 0) + " bản sao lưu"); else uiNotice("⚠ " + ((r && r.error) || "Không chép được")); render();
     }));
     c.appendChild(bar);
     return c;
@@ -7343,8 +7373,8 @@
             }, { onClose: function () { if (!applying) finish({ cancelled: true }); } });
           }).catch(failed);
         }, "Chọn thư mục mới và chuyển dữ liệu sang (chép + kiểm SHA-256, không xóa dữ liệu cũ)") : null,
-        k === "sqlite" && STG.sqlite && STG.sqlite.custom && can("system.admin") ? btn("Về mặc định", "ghost", function () { if (!confirm("Bỏ thư mục SQLite đã chọn? (Các bản đã chép ở đó vẫn giữ nguyên; app chỉ ghi trong thư mục dữ liệu)")) return; window.hakSqlite.clearDir().then(function () { audit("Bỏ thư mục sao lưu SQLite", "về mặc định"); STG.sqlite = null; STG.info = null; render(); }); }) : null,
-        k === "mirror" && STG.data.paths.mirror && can("system.admin") ? btn("Bỏ thư mục dự phòng", "ghost", function () { if (!confirm("Bỏ thư mục sao lưu dự phòng? (Các bản đã chép ở đó vẫn giữ nguyên)")) return; store.mirrorClear(); audit("Bỏ thư mục sao lưu dự phòng", STG.data.paths.mirror); STG.data = null; STG.info = null; render(); }, "Ngừng chép sang thư mục dự phòng") : null,
+        k === "sqlite" && STG.sqlite && STG.sqlite.custom && can("system.admin") ? btn("Về mặc định", "ghost", function () { uiConfirm("Bỏ thư mục SQLite đã chọn? (Các bản đã chép ở đó vẫn giữ nguyên; app chỉ ghi trong thư mục dữ liệu)", function () { window.hakSqlite.clearDir().then(function () { audit("Bỏ thư mục sao lưu SQLite", "về mặc định"); STG.sqlite = null; STG.info = null; render(); }); }, { okText: "Về mặc định" }); }) : null,
+        k === "mirror" && STG.data.paths.mirror && can("system.admin") ? btn("Bỏ thư mục dự phòng", "ghost", function () { uiConfirm("Bỏ thư mục sao lưu dự phòng? (Các bản đã chép ở đó vẫn giữ nguyên)", function () { var mp = STG.data && STG.data.paths && STG.data.paths.mirror; store.mirrorClear(); audit("Bỏ thư mục sao lưu dự phòng", mp); STG.data = null; STG.info = null; render(); }, { okText: "Bỏ thư mục" }); }, "Ngừng chép sang thư mục dự phòng") : null,
         btn("Mở", "ghost", function () { window.hakPaths.open(k).then(function (r) { if (!r || !r.ok) toast("⚠ " + ((r && r.error) || "không mở được")); }); }, "Mở thư mục trong Windows Explorer"),
         btn("Kiểm tra", "ghost", function () {
           STG.ver = STG.ver || {}; STG.ver[k] = { text: "Đang kiểm tra…" }; if (k === "sqlite") STG.sqliteExt = null; render();
@@ -7367,7 +7397,7 @@
   function fullCreate() {
         if (!need("backup.restore", "tạo Full Backup")) return;
         if (st.fbBusy) { toast("Đang tạo Full Backup — chờ xong hoặc bấm Hủy"); return; } // V9: chống chạy 2 lần
-        if (!saveNow()) { alert("Chưa lưu được dữ liệu hiện tại xuống đĩa — không tạo Full Backup."); return; }
+        if (!saveNow()) { uiNotice("Chưa lưu được dữ liệu hiện tại xuống đĩa — không tạo Full Backup."); return; }
         askPassword("Bảo vệ gói sao lưu bằng mật khẩu", "Nhập mật khẩu để MÃ HÓA gói Full Backup (AES-256), hoặc bỏ trống để tạo gói không mã hóa.\nAPP KHÔNG LƯU mật khẩu — mất mật khẩu thì không mở lại được gói. Hãy ghi mật khẩu ở nơi an toàn, tách khỏi gói.", { optional: true, confirm: true, check: function (v) { return pwWeak(v); }, okText: "Tạo Full Backup" }, function (pw) {
         st.fbBusy = true; st.fbMsg = { text: "Đang đóng gói…" }; render();
         var offProg = window.hakFull.onProgress ? window.hakFull.onProgress(function (m) { var tx = "Đang đóng gói… " + ((m && m.text) || m || ""); st.fbMsg = { text: tx }; var el = document.querySelector("[data-fb-msg]"); if (el) el.textContent = tx; }) : null;
@@ -7375,9 +7405,9 @@
           if (r && r.status === "FAILED" && r.missing && r.missing.length) {
             // thiếu/hỏng thành phần: KHÔNG tạo Full Backup; chỉ tạo gói PARTIAL khi người dùng xác nhận rõ ràng
             var list = r.missing.slice(0, 15).map(function (x) { return "• " + x.kind + " " + x.id + (x.name ? " (" + x.name + ")" : "") + " — " + x.problem; }).join("\n");
-            if (confirm("KHÔNG thể tạo Full Backup đầy đủ — thiếu/hỏng " + r.missing.length + " thành phần:\n" + list + (r.missing.length > 15 ? "\n…" : "") + "\n\nBạn có thể tạo gói SAO LƯU MỘT PHẦN (PARTIAL): chỉ gồm phần còn nguyên vẹn, KHÔNG tính là Full Backup, không thay được bản sao lưu đầy đủ.\n\nTạo gói một phần?")) {
-              return window.hakFull.create({ user: currentUser(), allowPartial: true, password: pw });
-            }
+            return new Promise(function (resolve) {
+              uiConfirm("KHÔNG thể tạo Full Backup đầy đủ — thiếu/hỏng " + r.missing.length + " thành phần:\n" + list + (r.missing.length > 15 ? "\n…" : "") + "\n\nBạn có thể tạo gói SAO LƯU MỘT PHẦN (PARTIAL): chỉ gồm phần còn nguyên vẹn, KHÔNG tính là Full Backup, không thay được bản sao lưu đầy đủ.\n\nTạo gói một phần?", function () { resolve(window.hakFull.create({ user: currentUser(), allowPartial: true, password: pw })); }, { title: "Full Backup chưa đủ", okText: "Tạo gói một phần", onNo: function () { resolve(r); } });
+            });
           }
           return r;
         }).then(function (r) {
@@ -7391,7 +7421,7 @@
   /** Khôi phục từ gói Full Backup (.zip / .hakenc): kiểm tra → xác nhận → ghi. Gọi từ khu 2 "Khôi phục". */
   function fullRestore() {
         if (!need("backup.restore")) return;
-        var fail = function (msg) { st.fbMsg = { bad: true, text: msg }; render(); alert(msg); };
+        var fail = function (msg) { st.fbMsg = { bad: true, text: msg }; render(); uiNotice(msg); };
         var run = function (acceptPartial, pw, retry) {
           window.hakFull.stage({ acceptPartial: !!acceptPartial, password: pw }).then(function (r) {
             if (r && r.cancelled) return;
@@ -7400,7 +7430,7 @@
               return;
             }
             if (r && r.needsPartialAck) {
-              if (confirm("Gói này là SAO LƯU MỘT PHẦN (không phải Full Backup). Thiếu:\n" + (r.missing || []).map(function (x) { return "• " + x.kind + " " + x.id + " — " + x.problem; }).join("\n") + "\n\nVẫn tiếp tục khôi phục phần có trong gói?")) run(true);
+              uiConfirm("Gói này là SAO LƯU MỘT PHẦN (không phải Full Backup). Thiếu:\n" + (r.missing || []).map(function (x) { return "• " + x.kind + " " + x.id + " — " + x.problem; }).join("\n") + "\n\nVẫn tiếp tục khôi phục phần có trong gói?", function () { run(true); }, { title: "Gói sao lưu một phần", okText: "Tiếp tục khôi phục" });
               return;
             }
             if (!r || !r.ok) { st.fbMsg = { bad: true, text: "⚠ Gói KHÔNG đạt kiểm tra (" + ((r && r.phase) || "") + ") — chưa ghi gì: " + ((r && (r.error || (r.problems || []).join("; "))) || "lỗi không rõ") }; render(); return; }
@@ -7408,26 +7438,27 @@
             var info = "Gói " + r.label + " — tạo " + fmtTime(r.manifest.createdAt) + (r.manifest.createdBy ? " bởi " + r.manifest.createdBy : "") + (r.partial ? " · ⚠ GÓI MỘT PHẦN" : "") + ".\n" +
               r.phases.map(function (p) { return "✓ " + p.name + ": " + p.detail; }).join("\n") +
               "\nChứng từ: " + cnt.new + " mới sẽ được thêm, " + cnt.same + " đã có sẵn, " + cnt.conflict + " trùng mã nhưng khác nội dung (giữ bản đang có, không ghi đè)." + (r.warnings && r.warnings.length ? "\n⚠ " + r.warnings.join("\n⚠ ") : "");
-            if (!confirm(info + "\n\nGói đã được giải nén & kiểm tra ở thư mục tạm, CHƯA ghi gì vào dữ liệu đang chạy. Tiếp tục sang bước ghi?")) { window.hakFull.discard(r.rid); return; }
-            restoreFromText(r.text, "Full Backup " + r.label, {
-              strict: true,
-              // COMMIT tài sản (chứng từ + thư viện OCR, có nhật ký hoàn tác) chạy SAU xác nhận & sao lưu "trước khôi phục" và TRƯỚC khi thay dữ liệu lương
-              prepare: function () {
-                return window.hakFull.commit(r.rid).then(function (c) { if (c && c.ok) r._commit = c; return c && c.ok ? { ok: true } : { ok: false, msg: "Không ghi được chứng từ/thư viện OCR: " + ((c && c.error) || "lỗi không rõ") }; });
-              },
-              verify: function () { // POSTCHECK sau khi dữ liệu lương đã ghi xuống đĩa
-                return window.hakFull.postcheck(r.rid).then(function (p) { return p && p.ok ? { ok: true } : { ok: false, msg: "Kiểm tra sau khôi phục KHÔNG đạt: " + ((p && p.checks) || []).filter(function (k) { return !k.ok; }).map(function (k) { return k.name + " (" + k.detail + ")"; }).join("; ") }; });
-              },
-              onCancel: function () { window.hakFull.discard(r.rid); },
-              onFail: function (why) { window.hakFull.rollback(r.rid).then(function () { fail("⚠ Khôi phục KHÔNG hoàn tất — đã hoàn tác, dữ liệu như trước khi khôi phục. Lý do: " + why); }); },
-              after: function () {
-                window.hakFull.finish(r.rid).then(function () {
-                  var d = (r._commit || {}).docs || { added: 0, same: 0, conflict: [] }, o2 = (r._commit || {}).ocr;
-                  st.fbMsg = { bad: (d.conflict || []).length > 0, text: "✓ Khôi phục xong. Chứng từ: thêm " + d.added + ", đã có " + d.same + ((d.conflict || []).length ? ", TRÙNG MÃ KHÁC NỘI DUNG (giữ bản cũ): " + d.conflict.join(", ") : "") + (o2 ? ". Thư viện mẫu OCR: thêm " + o2.addedSamples + " mẫu, " + o2.addedEdits + " lần sửa" : "") + (r.partial ? ". ⚠ Đây là gói MỘT PHẦN." : "") + ". Đã kiểm tra mở lại nhân viên, bảng chấm công, kỳ lương, chứng từ, mẫu OCR." };
-                  audit("Khôi phục Full Backup", st.fbMsg.text); save(); render(); if (st.fbMsg.bad) alert(st.fbMsg.text); else toast(st.fbMsg.text);
-                });
-              }
-            });
+            uiConfirm(info + "\n\nGói đã được giải nén & kiểm tra ở thư mục tạm, CHƯA ghi gì vào dữ liệu đang chạy. Tiếp tục sang bước ghi?", function () {
+              restoreFromText(r.text, "Full Backup " + r.label, {
+                strict: true,
+                // COMMIT tài sản (chứng từ + thư viện OCR, có nhật ký hoàn tác) chạy SAU xác nhận & sao lưu "trước khôi phục" và TRƯỚC khi thay dữ liệu lương
+                prepare: function () {
+                  return window.hakFull.commit(r.rid).then(function (c) { if (c && c.ok) r._commit = c; return c && c.ok ? { ok: true } : { ok: false, msg: "Không ghi được chứng từ/thư viện OCR: " + ((c && c.error) || "lỗi không rõ") }; });
+                },
+                verify: function () { // POSTCHECK sau khi dữ liệu lương đã ghi xuống đĩa
+                  return window.hakFull.postcheck(r.rid).then(function (p) { return p && p.ok ? { ok: true } : { ok: false, msg: "Kiểm tra sau khôi phục KHÔNG đạt: " + ((p && p.checks) || []).filter(function (k) { return !k.ok; }).map(function (k) { return k.name + " (" + k.detail + ")"; }).join("; ") }; });
+                },
+                onCancel: function () { window.hakFull.discard(r.rid); },
+                onFail: function (why) { window.hakFull.rollback(r.rid).then(function () { fail("⚠ Khôi phục KHÔNG hoàn tất — đã hoàn tác, dữ liệu như trước khi khôi phục. Lý do: " + why); }); },
+                after: function () {
+                  window.hakFull.finish(r.rid).then(function () {
+                    var d = (r._commit || {}).docs || { added: 0, same: 0, conflict: [] }, o2 = (r._commit || {}).ocr;
+                    st.fbMsg = { bad: (d.conflict || []).length > 0, text: "✓ Khôi phục xong. Chứng từ: thêm " + d.added + ", đã có " + d.same + ((d.conflict || []).length ? ", TRÙNG MÃ KHÁC NỘI DUNG (giữ bản cũ): " + d.conflict.join(", ") : "") + (o2 ? ". Thư viện mẫu OCR: thêm " + o2.addedSamples + " mẫu, " + o2.addedEdits + " lần sửa" : "") + (r.partial ? ". ⚠ Đây là gói MỘT PHẦN." : "") + ". Đã kiểm tra mở lại nhân viên, bảng chấm công, kỳ lương, chứng từ, mẫu OCR." };
+                    audit("Khôi phục Full Backup", st.fbMsg.text); save(); render(); if (st.fbMsg.bad) uiNotice(st.fbMsg.text); else toast(st.fbMsg.text);
+                  });
+                }
+              });
+            }, { title: "Khôi phục Full Backup", okText: "Tiếp tục ghi", onNo: function () { window.hakFull.discard(r.rid); } });
           });
         };
         run(false);
@@ -7436,7 +7467,7 @@
   function jsonBackup(viaDownload) {
     if (!need("backup.restore", "sao lưu toàn bộ dữ liệu ra file")) return;
     if (viaDownload || !window.hakJson) { download("LuongHAK_backup_" + HRM.today() + ".json", "application/json", JSON.stringify(db)); audit("Sao lưu ra file", viaDownload ? "lưu vào chỗ khác" : ""); if (store && store.noteExternal) store.noteExternal(); return; }
-    if (!saveNow()) { alert("Chưa lưu được dữ liệu hiện tại xuống đĩa — không sao lưu JSON."); return; }
+    if (!saveNow()) { uiNotice("Chưa lưu được dữ liệu hiện tại xuống đĩa — không sao lưu JSON."); return; }
     window.hakJson.backup().then(function (r) {
       if (r && r.ok) { audit("Sao lưu JSON", r.name); st.fbMsg = { text: "✓ Đã ghi " + r.name + " (" + Math.round(r.size / 1024) + " KB) vào " + r.dir + " · SHA-256 " + r.sha256.slice(0, 12) + "… — chỉ có DỮ LIỆU, không có chứng từ gốc và thư viện mẫu OCR (muốn đủ: chọn Full Backup)." }; }
       else st.fbMsg = { bad: true, text: "⚠ KHÔNG ghi được file JSON: " + ((r && r.error) || "lỗi không rõ") };
@@ -7453,10 +7484,10 @@
   // ===== 012-B2 (issue #113): SAO LƯU / KHÔI PHỤC THEO KỲ LƯƠNG — giao diện trên lõi HAKCore.repo.period (012-B1) =====
   function periodBackup() {
     if (!need("backup.restore", "sao lưu kỳ lương")) return;
-    if (!window.hakPeriod) { alert("Sao lưu kỳ lương chỉ có trong bản cài (.exe)."); return; }
+    if (!window.hakPeriod) { uiNotice("Sao lưu kỳ lương chỉ có trong bản cài (.exe)."); return; }
     var ky = kyStr();
     var go = function (pw) {
-      if (dirty && !saveNow()) { alert("⚠ Chưa lưu được dữ liệu đang sửa — chưa tạo gói kỳ " + ky + "."); return; }
+      if (dirty && !saveNow()) { uiNotice("⚠ Chưa lưu được dữ liệu đang sửa — chưa tạo gói kỳ " + ky + "."); return; }
       window.hakPeriod.create({ ky: ky, user: session ? session.tenDangNhap : "", password: pw || "" }).then(function (r) {
         if (r && r.ok) { audit("Sao lưu kỳ lương", ky + " → " + r.name + (r.encrypted ? " (có mật khẩu)" : "")); save(); st.fbMsg = { text: "✓ Đã tạo gói kỳ " + ky + ": " + r.name + " (" + Math.max(1, Math.round((r.size || 0) / 1024)) + " KB) trong thư mục Full Backup ở tab “Lịch & thư mục sao lưu”." }; }
         else st.fbMsg = { bad: true, text: "⚠ Không tạo được gói kỳ " + ky + ": " + ((r && r.error) || "không rõ lý do") };
@@ -7468,13 +7499,13 @@
   }
   function periodRestore(name, pw) {
     if (!need("backup.restore")) return;
-    if (!window.hakPeriod) { alert("Khôi phục kỳ lương chỉ có trong bản cài (.exe)."); return; }
+    if (!window.hakPeriod) { uiNotice("Khôi phục kỳ lương chỉ có trong bản cài (.exe)."); return; }
     window.hakPeriod.inspect(name || "", pw || "").then(function (r) {
       if (!r || r.cancelled) return;
       if (r.needPassword || r.wrongPassword) return askText("Gói kỳ có mật khẩu", r.wrongPassword ? "Mật khẩu chưa đúng. Nhập lại:" : "Gói được mã hóa. Nhập mật khẩu đã đặt khi sao lưu:", { type: "password", required: true, label: "Mật khẩu" }, function (p) { periodRestore(":last", p); });
-      if (!r.ok) { alert("⛔ Không dùng được gói kỳ: " + (r.error || "không rõ lý do") + "\n\nDữ liệu hiện tại KHÔNG bị thay đổi."); return; }
+      if (!r.ok) { uiNotice("⛔ Không dùng được gói kỳ: " + (r.error || "không rõ lý do") + "\n\nDữ liệu hiện tại KHÔNG bị thay đổi."); return; }
       periodPreview(r, { allowDelete: false, confirmReclose: false, ackGlobal: false });
-    }, function (e) { alert("⛔ Không đọc được gói kỳ: " + String(e && e.message || e)); });
+    }, function (e) { uiNotice("⛔ Không đọc được gói kỳ: " + String(e && e.message || e)); });
   }
   /** Màn xem trước: mọi thay đổi cũ → mới, ô "cho phép xóa" TẮT sẵn, hàng bị chặn xóa (đỏ), cảnh báo chốt lại kỳ và ảnh hưởng kỳ khác — mỗi cảnh báo có ô xác nhận riêng. */
   function periodPreview(r, opt) {
@@ -7653,7 +7684,7 @@
         x.appendChild(h("td", opts));
       });
       var b = r.b;
-      x.appendChild(h("td", { class: "t bk-act", style: "text-align:right" }, [r.kind === "json" ? btn("Khôi phục", "", function () { if (!need("backup.restore")) return; var rr = store.readBackup(b.name); if (!rr.ok) { alert(rr.error); return; } restoreFromText(rr.text, b.name); }) : h("span", { class: "hint", text: "dùng khi data.sqlite hỏng" })]));
+      x.appendChild(h("td", { class: "t bk-act", style: "text-align:right" }, [r.kind === "json" ? btn("Khôi phục", "", function () { if (!need("backup.restore")) return; var rr = store.readBackup(b.name); if (!rr.ok) { uiNotice(rr.error); return; } restoreFromText(rr.text, b.name); }) : h("span", { class: "hint", text: "dùng khi data.sqlite hỏng" })]));
       tb.appendChild(x);
     });
     t.appendChild(tb); c.appendChild(h("div", { class: "tw", style: "max-height:320px" }, [t]));
@@ -7704,13 +7735,14 @@
     var dupCC = issues.some(function (i) { return i.area === "chamcong" && /nên gộp|Gộp dòng chấm công trùng/.test(i.msg); });
     if (dupCC) c.appendChild(h("div", { class: "bar" }, [btn("🔀 Gộp dòng chấm công trùng (không trùng ngày)", "pri", function () {
       if (!need("input.edit")) return;
-      if (!confirm("Gộp các dòng chấm công cùng Kỳ + Mã NV + Hình thức công thành 1 dòng?\n• Ngày nhập trùng (cùng số công) → tính 1 lần (hiện đang bị cộng 2 lần).\n• Cùng ngày nhưng KHÁC số công, hoặc thuộc kỳ đã chốt → giữ nguyên để bạn tự xử lý.\nApp sao lưu trước khi gộp.")) return;
-      // P1: có "before" + hoàn tác riêng khi saveNow() thất bại — chỉ cảnh báo, không chặn.
-      var bkOk = !!backupNow("truoc-gop-cham-cong");
-      var merged = REPO.mergeAttendance();
-      if (!merged.ok) { alert("Không lưu được — đã hủy thao tác gộp."); render(); return; }
-      var r = merged.value;
-      render(); alert("Đã gộp " + r.groups + " nhóm (bỏ " + r.removed + " dòng thừa" + (r.dupDays ? "; " + r.dupDays + " ngày nhập trùng nay tính 1 lần" : "") + ")." + (r.skipped.length ? "\nGiữ nguyên " + r.skipped.length + " nhóm: " + r.skipped.slice(0, 8).map(function (x) { return x.key.replace(/\|/g, " ") + " — " + x.reason; }).join("; ") : "") + (bkOk ? "" : "\n⚠ KHÔNG tạo được bản sao lưu trước khi gộp — kiểm tra dung lượng đĩa"));
+      uiConfirm("Gộp các dòng chấm công cùng Kỳ + Mã NV + Hình thức công thành 1 dòng?\n• Ngày nhập trùng (cùng số công) → tính 1 lần (hiện đang bị cộng 2 lần).\n• Cùng ngày nhưng KHÁC số công, hoặc thuộc kỳ đã chốt → giữ nguyên để bạn tự xử lý.\nApp sao lưu trước khi gộp.", function () {
+        // P1: có "before" + hoàn tác riêng khi saveNow() thất bại — chỉ cảnh báo, không chặn.
+        var bkOk = !!backupNow("truoc-gop-cham-cong");
+        var merged = REPO.mergeAttendance();
+        if (!merged.ok) { uiNotice("Không lưu được — đã hủy thao tác gộp."); render(); return; }
+        var r = merged.value;
+        render(); uiNotice("Đã gộp " + r.groups + " nhóm (bỏ " + r.removed + " dòng thừa" + (r.dupDays ? "; " + r.dupDays + " ngày nhập trùng nay tính 1 lần" : "") + ")." + (r.skipped.length ? "\nGiữ nguyên " + r.skipped.length + " nhóm: " + r.skipped.slice(0, 8).map(function (x) { return x.key.replace(/\|/g, " ") + " — " + x.reason; }).join("; ") : "") + (bkOk ? "" : "\n⚠ KHÔNG tạo được bản sao lưu trước khi gộp — kiểm tra dung lượng đĩa"));
+      }, { okText: "Gộp" });
     })]));
     if (!issues.length) { c.appendChild(h("div", { class: "ok", text: "Không phát hiện vấn đề về cấu trúc và toàn vẹn dữ liệu." })); return c; }
     c.appendChild(h("div", { class: "hint", text: issues.length + " vấn đề cần xem xét. Critical/High có thể làm sai tiền lương." }));
@@ -7810,7 +7842,7 @@
       { k: "ma", label: "Mã công ty (ví dụ HAKQN)" }
     ];
     var skip = btn("Bỏ qua – Một người sử dụng", "", function () {
-      try { submitAccess({ mode: "direct" }); } catch (e) { alert(e.message); }
+      try { submitAccess({ mode: "direct" }); } catch (e) { uiNotice(e.message); }
     });
     skip.setAttribute("data-access-skip", "1");
     return authCard("Thiết lập ban đầu", (licCo && !(db.congty || []).length ? "Công ty: " + licCo["Tên công ty"] + " (" + licCo["Mã công ty"] + ") — theo giấy phép HAK. " : "") + "Chọn Bỏ qua để mở ứng dụng trực tiếp. Để bật đăng nhập, nhập thông tin bên dưới và tạo tài khoản.",
@@ -7961,7 +7993,7 @@
         return qa.applyCompany({ response: v.r.trim(), username: pending.username, password: v.p, confirmPassword: v.p2 }).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "Không đặt lại được mật khẩu");
           st.o04CompanyRequest = null; st.authView = "";
-          if (r.cleanupPending) alert("Mật khẩu đã đổi. Nhật ký QA còn bước dọn tệp cần kiểm tra.");
+          if (r.cleanupPending) uiNotice("Mật khẩu đã đổi. Nhật ký QA còn bước dọn tệp cần kiểm tra.");
           window.location.reload();
         });
       }, [back]);
@@ -7973,7 +8005,7 @@
   /** Quên mật khẩu quản trị: tạo yêu cầu HAK4 MỚI (main lưu riêng, dùng một lần) rồi mở màn nhập phản hồi của HAK. */
   function openHakReset() {
     window.hakReset.request().then(function (r) {
-      if (!r || !r.ok) { alert((r && r.error) || "Không tạo được mã yêu cầu"); return; }
+      if (!r || !r.ok) { uiNotice((r && r.error) || "Không tạo được mã yêu cầu"); return; }
       st.hakResetReq = r; st.authView = "hak-reset"; render();
     });
   }
@@ -7987,7 +8019,7 @@
         return window.hakReset.apply({ response: v.r.replace(/\s+/g, ""), file: req.data, username: v.u, password: v.p, confirmPassword: v.p2 }).then(function (res) {
           if (!res || !res.ok) throw new Error((res && res.error) || "Không đặt lại được mật khẩu");
           st.hakResetReq = null; st.hakResetFile = null; st.authView = "";
-          alert("Đã đặt lại mật khẩu quản trị " + res.user + ". Hãy đăng nhập bằng mật khẩu mới."); window.location.reload();
+          uiNoticeReload("Đã đặt lại mật khẩu quản trị " + res.user + ". Hãy đăng nhập bằng mật khẩu mới.");
         });
       }, [btn("Tạo mã yêu cầu mới", "ghost", openHakReset), btn("← Quay lại đăng nhập", "ghost", function () { st.authView = ""; st.hakResetReq = null; st.hakResetFile = null; render(); })]);
     var card = scr.firstChild, wire = h("textarea", { class: "i", readonly: "readonly", rows: "4", "data-hak-request": "1", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: (st.hakResetReq && st.hakResetReq.wire) || "" });
@@ -7995,7 +8027,7 @@
     var pick = h("input", { type: "file", accept: ".haksetup", "data-hak-file": "1" });
     pick.addEventListener("change", function () {
       req.data = ""; req.name = ""; var f = pick.files[0]; if (!f) return;
-      if (f.size > 32768) { alert("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); return; }
+      if (f.size > 32768) { uiNotice("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); return; }
       var fr = new FileReader(); fr.onload = function () { req.data = String(fr.result).split(",")[1] || ""; req.name = f.name; }; fr.readAsDataURL(f);
     });
     var box = h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã yêu cầu gửi HAK" }), wire,
@@ -8045,12 +8077,12 @@
     [["o", "Mật khẩu hiện tại"], ["p", "Mật khẩu mới (≥ 8 ký tự, có chữ và số)"], ["p2", "Nhập lại mật khẩu mới"]].forEach(function (x) { f[x[0]] = h("input", { class: "i", type: "password", style: "width:100%" }); body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: x[1] }), f[x[0]]])); });
     modal("Đổi mật khẩu — " + session.tenDangNhap, body, function (close) {
       return [forced ? btn("Đăng xuất", "", function () { if (logout("không đổi mật khẩu bắt buộc")) close(); }) : btn("Hủy", "", close), btn("Đổi mật khẩu", "pri", function () {
-        var bad = PERM.validatePassword(f.p.value); if (bad) { alert(bad); return; }
-        if (f.p.value !== f.p2.value) { alert("Hai lần nhập không khớp"); return; }
+        var bad = PERM.validatePassword(f.p.value); if (bad) { uiNotice(bad); return; }
+        if (f.p.value !== f.p2.value) { uiNotice("Hai lần nhập không khớp"); return; }
         AUTH.verify(f.o.value, session).then(function (ok) {
-          if (!ok) { alert("Mật khẩu hiện tại không đúng"); return; }
-          return AUTH.make(f.p.value).then(function (k) { if (!txn(["nguoidung"], function () { Object.assign(session, k, { phaiDoiMK: false, doiMKLuc: new Date().toISOString() }); audit("Đổi mật khẩu", session.tenDangNhap); })) { alert("Chưa đổi mật khẩu: " + lastTxnError); return; } close(); toast("Đã đổi mật khẩu"); render(); });
-        }).catch(function (err) { alert("Lỗi đổi mật khẩu: " + (err && err.message || err)); });
+          if (!ok) { uiNotice("Mật khẩu hiện tại không đúng"); return; }
+          return AUTH.make(f.p.value).then(function (k) { if (!txn(["nguoidung"], function () { Object.assign(session, k, { phaiDoiMK: false, doiMKLuc: new Date().toISOString() }); audit("Đổi mật khẩu", session.tenDangNhap); })) { uiNotice("Chưa đổi mật khẩu: " + lastTxnError); return; } close(); toast("Đã đổi mật khẩu"); render(); });
+        }).catch(function (err) { uiNotice("Lỗi đổi mật khẩu: " + (err && err.message || err)); });
       })];
     });
   }
@@ -8070,10 +8102,10 @@
       bar.appendChild(btn("Quét lại", "ghost", load));
       var info = {};
       bar.appendChild(btn("Tìm bản hợp lệ mới nhất", "", function () {
-        var r = store.findBestCandidate(); if (!r || !r.ok) { alert("Không kiểm được: " + ((r && r.error) || "")); return; }
+        var r = store.findBestCandidate(); if (!r || !r.ok) { uiNotice("Không kiểm được: " + ((r && r.error) || "")); return; }
         (r.checked || []).forEach(function (c) { info[c.id] = c.ok ? { ok: true, records: c.records } : { ok: false, error: c.error }; });
         if (r.best) info[r.best.id] = { ok: true, records: r.best.records, best: true };
-        paintRows(); alert(r.best ? "Bản hợp lệ mới nhất: " + r.best.name + " (" + (r.best.source === "chosen" ? "thư mục đã chọn" : "thư mục dữ liệu") + ", " + fmtTime(new Date(r.best.mtimeMs).toISOString()) + ", " + r.best.records + " dòng).\nChưa khôi phục gì — bấm “Khôi phục từ bản này” nếu đồng ý." : "Không có bản nào hợp lệ. Xem lý do ở cột Trạng thái.");
+        paintRows(); uiNotice(r.best ? "Bản hợp lệ mới nhất: " + r.best.name + " (" + (r.best.source === "chosen" ? "thư mục đã chọn" : "thư mục dữ liệu") + ", " + fmtTime(new Date(r.best.mtimeMs).toISOString()) + ", " + r.best.records + " dòng).\nChưa khôi phục gì — bấm “Khôi phục từ bản này” nếu đồng ý." : "Không có bản nào hợp lệ. Xem lý do ở cột Trạng thái.");
       }));
       if (!l.candidates.length) { wrap.appendChild(h("div", { class: "empty", text: "Không thấy bản chụp SQLite nào." })); return; }
       var tb = h("tbody"), t = h("table"), tr = h("tr"); ["Nguồn", "Tên", "Thời điểm", "Dung lượng", "Trạng thái", ""].forEach(function (x) { tr.appendChild(h("th", { text: x })); }); t.appendChild(h("thead", {}, [tr])); t.appendChild(tb);
@@ -8086,11 +8118,12 @@
           x.appendChild(h("td", { class: "t", "data-cand-status": st ? (st.ok ? "ok" : "bad") : "unknown", text: !st ? (c.shaConflict ? "chưa kiểm — cùng tên nhưng nội dung KHÁC bản ở nguồn kia" : "chưa kiểm") : st.ok ? "hợp lệ, " + st.records + " dòng" + (st.best ? " (mới nhất hợp lệ)" : "") : "KHÔNG dùng được: " + st.error }));
           var act = h("td", {}); act.appendChild(btn("Kiểm tra", "ghost", function () { check(c); }));
           if (!st || st.ok) act.appendChild(btn("Khôi phục từ bản này", "pri", function () {
-            var s0 = info[c.id] || check(c); if (!s0.ok) { alert("Bản này không dùng được: " + s0.error); return; }
-            if (!confirm("KHÔI PHỤC từ " + (c.source === "chosen" ? "thư mục SQLite đã chọn" : "thư mục dữ liệu") + ":\n" + c.name + "\nThời điểm: " + fmtTime(new Date(c.mtimeMs).toISOString()) + ", " + s0.records + " dòng.\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có. File hiện tại KHÔNG bị xóa: được cất cạnh với tên 'data.sqlite.truoc-khoi-phuc-…' và 'data.json.truoc-khoi-phuc-…'. Bản nguồn không bị sửa. Tiếp tục?")) return;
-            var r = store.restoreCandidate(c.id);
-            if (r && r.ok) { alert("Đã khôi phục: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); window.location.reload(); }
-            else alert("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+            var s0 = info[c.id] || check(c); if (!s0.ok) { uiNotice("Bản này không dùng được: " + s0.error); return; }
+            uiConfirm("KHÔI PHỤC từ " + (c.source === "chosen" ? "thư mục SQLite đã chọn" : "thư mục dữ liệu") + ":\n" + c.name + "\nThời điểm: " + fmtTime(new Date(c.mtimeMs).toISOString()) + ", " + s0.records + " dòng.\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có. File hiện tại KHÔNG bị xóa: được cất cạnh với tên 'data.sqlite.truoc-khoi-phuc-…' và 'data.json.truoc-khoi-phuc-…'. Bản nguồn không bị sửa. Tiếp tục?", function () {
+              var r = store.restoreCandidate(c.id);
+              if (r && r.ok) { uiNoticeReload("Đã khôi phục: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); }
+              else uiNotice("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+            }, { title: "Khôi phục dữ liệu", okText: "Khôi phục", danger: true });
           }));
           x.appendChild(act); tb.appendChild(x);
         });
@@ -8109,24 +8142,27 @@
     if (sn && sn.exists) {
       c.appendChild(h("div", { class: sn.ok ? "hint" : "warn", "data-snapshot": sn.ok ? "ok" : "bad", text: sn.ok ? "Bản chụp SQLite gần nhất: " + fmtTime(sn.mtime) + ", " + sn.records + " dòng dữ liệu, " + Math.round(sn.size / 1024) + " KB. Đã kiểm hợp lệ." : "Có bản chụp SQLite nhưng KHÔNG dùng được: " + (sn.error || "") }));
       if (sn.ok && store && store.restoreSnapshot) bar.appendChild(btn("⬆ Khôi phục từ bản chụp SQLite", "pri", function () {
-        if (!confirm("KHÔI PHỤC từ bản chụp SQLite (" + fmtTime(sn.mtime) + ", " + sn.records + " dòng).\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có trong bản chụp. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?")) return;
-        var r = store.restoreSnapshot();
-        if (r && r.ok) { alert("Đã khôi phục từ bản chụp SQLite: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); window.location.reload(); }
-        else alert("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+        uiConfirm("KHÔI PHỤC từ bản chụp SQLite (" + fmtTime(sn.mtime) + ", " + sn.records + " dòng).\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có trong bản chụp. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?", function () {
+          var r = store.restoreSnapshot();
+          if (r && r.ok) { uiNoticeReload("Đã khôi phục từ bản chụp SQLite: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); }
+          else uiNotice("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+        }, { title: "Khôi phục dữ liệu", okText: "Khôi phục", danger: true });
       }));
     }
     if (store && store.restoreCandidates) { var cp0 = snapshotCandidatesPanel(); c.appendChild(cp0); }
     if (store && store.restorePackageSnapshot) bar.appendChild(btn("⬆ Khôi phục từ gói Full Backup (bản chụp SQLite)…", "", function () {
-      if (!confirm("Chọn một gói Full Backup (.zip) có bản chụp SQLite (gói tạo từ bản 2.0.38 trở lên).\n\nDữ liệu thay đổi SAU thời điểm tạo gói sẽ không có. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?")) return;
-      var r = store.restorePackageSnapshot();
-      if (r && r.cancelled) return;
-      if (r && r.ok) { alert("Đã khôi phục từ gói: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); window.location.reload(); }
-      else alert("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+      uiConfirm("Chọn một gói Full Backup (.zip) có bản chụp SQLite (gói tạo từ bản 2.0.38 trở lên).\n\nDữ liệu thay đổi SAU thời điểm tạo gói sẽ không có. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?", function () {
+        var r = store.restorePackageSnapshot();
+        if (r && r.cancelled) return;
+        if (r && r.ok) { uiNoticeReload("Đã khôi phục từ gói: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); }
+        else uiNotice("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+      }, { title: "Khôi phục dữ liệu", okText: "Chọn gói", danger: true });
     }));
     if (store) bar.appendChild(btn("📂 Mở thư mục dữ liệu", "", function () { store.openFolder(); }));
     bar.appendChild(btn("Bắt đầu với dữ liệu trống", "red", function () {
-      if (!confirm("Cất file hỏng sang tên khác (KHÔNG xóa) và bắt đầu với dữ liệu trống?")) return;
-      var q = store && store.quarantine && store.quarantine(); db = {}; readOnly = false; loadError = null; ensureTables(); saveNow(); render(); alert("File hỏng đã được giữ lại với tên: " + (q || "(không có)"));
+      uiConfirm("Cất file hỏng sang tên khác (KHÔNG xóa) và bắt đầu với dữ liệu trống?", function () {
+        var q = store && store.quarantine && store.quarantine(); db = {}; readOnly = false; loadError = null; ensureTables(); saveNow(); render(); uiNotice("File hỏng đã được giữ lại với tên: " + (q || "(không có)"));
+      }, { okText: "Bắt đầu dữ liệu trống", danger: true });
     }));
     c.appendChild(bar);
     var list = (loadError.backups || []).slice(0, 30);
@@ -8135,7 +8171,7 @@
       var tb = h("tbody");
       list.forEach(function (b) {
         var x = h("tr"); [b.name, fmtTime(b.mtime), Math.round(b.size / 1024) + " KB"].forEach(function (v) { x.appendChild(h("td", { class: "t", text: v })); });
-        x.appendChild(h("td", {}, [btn("Khôi phục bản này", "pri", function () { var r = store.readBackup(b.name); if (!r.ok) { alert(r.error); return; } restoreFromText(r.text, b.name, { quarantine: true }); })]));
+        x.appendChild(h("td", {}, [btn("Khôi phục bản này", "pri", function () { var r = store.readBackup(b.name); if (!r.ok) { uiNotice(r.error); return; } restoreFromText(r.text, b.name, { quarantine: true }); })]));
         tb.appendChild(x);
       });
       t.appendChild(tb); c.appendChild(h("div", { class: "tw" }, [t]));
@@ -8148,9 +8184,9 @@
     if (!txn(Object.keys(sd), function () {
       Object.keys(sd).forEach(function (k) { if (!db[k].length) { db[k] = sd[k]; done.push(DM[k].ten); } else skip.push(DM[k].ten); });
       if (done.length) audit("Nạp danh mục chuẩn", done.join(", "));
-    })) { alert("Chưa nạp danh mục: " + lastTxnError); return; }
+    })) { uiNotice("Chưa nạp danh mục: " + lastTxnError); return; }
     render();
-    alert((done.length ? "Đã nạp: " + done.join(", ") + "\n" : "") + (skip.length ? "Giữ nguyên (đã có dữ liệu): " + skip.join(", ") + "\n" : "") + "\nSố liệu lấy theo danh mục thật của HAK (QL_NHANSU). Kế toán kiểm tra lại đơn giá, tỷ lệ BH, biểu thuế theo quy định hiện hành.");
+    uiNotice((done.length ? "Đã nạp: " + done.join(", ") + "\n" : "") + (skip.length ? "Giữ nguyên (đã có dữ liệu): " + skip.join(", ") + "\n" : "") + "\nSố liệu lấy theo danh mục thật của HAK (QL_NHANSU). Kế toán kiểm tra lại đơn giá, tỷ lệ BH, biểu thuế theo quy định hiện hành.");
   }
 
   // ---------- Khung & điều hướng ----------
@@ -8453,8 +8489,8 @@
         for (var k = i; k >= 0 && NAV[k][0] !== "grp"; k--) if (NAV[k][0] === activeNav) activeInGroup = true;
         if (!activeInGroup) return;
       }
-      var b = h("button", { class: activeNav === n[0] ? "on" : "", "data-k": n[0], on: { click: function () {
-        if (!leaveOk()) return;
+      var b = h("button", { class: activeNav === n[0] ? "on" : "", "data-k": n[0], on: { click: function navGo() {
+        if (!leaveOk(navGo)) return;
         if (st.kqFull) { st.kq = st.kqFull; st.kqFull = null; }
         var mModal = $("#modal");
         if (mModal && !mModal.classList.contains("hide") && !mModal.classList.contains("drawer")) {
@@ -8478,7 +8514,7 @@
     top.appendChild(h("button", { class: "topbtn srch", type: "button", "aria-label": "Tìm kiếm", title: "Tìm nhanh màn hình, nhân viên, báo cáo (Ctrl+K)", on: { click: quickSearch } }, ["🔍 Tìm kiếm", h("kbd", { text: "Ctrl K" })]));
     if (needPeriodBox()) top.appendChild(periodBox());
     if (FILES) top.appendChild(h("button", { class: "topbtn", type: "button", "data-files": "1", title: "Xem / mở các file Excel, báo cáo đã tải", "aria-label": "File đã tải", on: { click: filesDrawer } }, ["📂", h("span", { class: "lbl", text: " File đã tải" })])); // 005B-UI001: chữ ẩn khi hẹp, giữ biểu tượng
-    if (window.hakCompany) top.appendChild(h("button", { class: "topbtn icon", type: "button", "data-switch-company": "1", title: "Chuyển công ty / Tạo công ty mới", "aria-label": "Chuyển công ty", on: { click: function () { if (!leaveOk()) return; st.tab = "chuyencongty"; saveUi(); render(); } } }, ["🏢"]));
+    if (window.hakCompany) top.appendChild(h("button", { class: "topbtn icon", type: "button", "data-switch-company": "1", title: "Chuyển công ty / Tạo công ty mới", "aria-label": "Chuyển công ty", on: { click: function goCompany() { if (!leaveOk(goCompany)) return; st.tab = "chuyencongty"; saveUi(); render(); } } }, ["🏢"]));
     var direct = C.accessMode.mode(db) === "direct";
     var roleName = direct ? "Một người sử dụng" : (PERM.ROLES[session.vaiTro] || {}).ten || "vai trò không hợp lệ — liên hệ Admin";
     top.appendChild(h("span", { class: "who", text: roleName, title: session.hoTen + " · " + roleName, "data-user": session.tenDangNhap }));

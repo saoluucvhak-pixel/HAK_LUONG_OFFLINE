@@ -28,7 +28,7 @@
     st.kt = { ky: kyStr(), rev: dbRev, at: new Date().toISOString(), rows: out };
   }
   function ktDi(g) {
-    if (!g) return; if (!leaveOk()) return;
+    if (!g) return; if (!leaveOk(function () { ktDi(g); })) return;
     if (g[0] === "dm" && g[1]) st.dm = g[1];
     if (!tabAllowed(g[0])) return;
     if (g[0] === "baocaoluong" && g[1]) {

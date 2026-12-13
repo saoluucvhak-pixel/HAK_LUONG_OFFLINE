@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Liên thông với HTML quản trị HIỆN HÀNH của HAK (bản "mọi app", nguyên văn trong tests/fixtures/hak-capphep): mọi app nhận thông tin công ty trong .haksetup.
 // Kiểm: HTML cấp file có công ty → app kích hoạt, tạo hồ sơ công ty (mã công ty suy ra từ MST vì HTML không có ô này), khóa sửa;
 // HTML đòi đủ tên, địa chỉ, MST đúng định dạng (10 số hoặc 10 số-3 số), SĐT, nhà máy; đường Báo cáo ngày của HTML không đổi; đổi thông tin ở HTML + cấp lại → app cập nhật.

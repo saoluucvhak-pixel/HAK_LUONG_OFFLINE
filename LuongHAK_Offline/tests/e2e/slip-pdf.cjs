@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // v2.1.18 (A6-12): PDF phiếu lương TỪNG NGƯỜI trên Electron thật (dữ liệu giả): mỗi người 1 trang, kỳ chưa chốt có _TAM, lọc theo tìm kiếm, tên tệp theo Mã NV khi 1 phiếu.
 // Chạy: PLAYWRIGHT_MODULE=playwright xvfb-run -a node tests/e2e/slip-pdf.cjs
 /* global window */

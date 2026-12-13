@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Kiểm thử end-to-end trên ứng dụng Electron thật (bản đóng gói chạy từ mã nguồn).
 // Chạy: ELECTRON_PATH=<đường dẫn electron> PLAYWRIGHT_MODULE=<đường dẫn playwright> node tests/e2e/run-e2e.js
 // (Linux không màn hình: xvfb-run -a node tests/e2e/run-e2e.js)
@@ -418,10 +419,12 @@ async function checkOwnerApprovedRoles(seed, crypto) {
   await w.locator(".bar.sub button", { hasText: "Tăng ca" }).click();
   ok("Tab Tăng ca của Cài đặt là THƯ VIỆN công thức (nơi duy nhất tạo/sửa/duyệt) và liệt kê công thức WZ_E2E vừa tạo", (await w.locator('[data-ct-library="OVERTIME"]').count()) === 1 && (await w.locator('[data-ct-library="OVERTIME"]').innerText()).includes("WZ_E2E") && (await w.locator("[data-ct-lib-new]").count()) === 1);
   ok("Thư viện: bản Nháp chưa áp dụng có nút Xóa", (await w.locator('tr[data-ct-ver="WZ_E2E#1"] [data-ct-del]').count()) === 1);
+  w.__uiAskManual = true; // v2.1.55: tự kiểm và tự bấm trong hộp xác nhận #uiask (không để cầu nối ui-dialogs.cjs tự đồng ý)
   await w.locator('tr[data-ct-ver="WZ_E2E#1"] [data-ct-del]').click(); await w.waitForTimeout(300);
-  // v2.1.54: hỏi xóa bằng hộp xác nhận TRONG app (không còn confirm() của trình duyệt)
-  ok("Xóa công thức Nháp: hỏi bằng hộp xác nhận trong app", (await w.locator(".dlg [data-ui-confirm]").count()) === 1);
-  await w.click('.dlg footer button:has-text("Xóa")'); await w.waitForTimeout(500);
+  // v2.1.54: hỏi xóa bằng hộp xác nhận TRONG app (không còn confirm() của trình duyệt); v2.1.55: hộp nằm ở lớp #uiask, không thay modal đang mở
+  ok("Xóa công thức Nháp: hỏi bằng hộp xác nhận trong app", (await w.locator("#uiask [data-ui-confirm]").count()) === 1 && (await w.locator("#uiask [data-ui-ask-cancel]").count()) === 1);
+  await w.click('#uiask footer button:has-text("Xóa")'); await w.waitForTimeout(500);
+  w.__uiAskManual = false;
   ok("Xóa công thức Nháp chưa áp dụng: dòng biến mất khỏi thư viện", (await w.locator('tr[data-ct-ver="WZ_E2E#1"]').count()) === 0);
   // V10.2: tạo mã tăng ca TC_E2E (cha) rồi tạo công thức con ngay trong Form Modal Master–Detail
   await w.click("#nav button[data-k=dm]"); await w.click('#main button:has-text("Tăng ca")');
@@ -482,9 +485,12 @@ async function checkOwnerApprovedRoles(seed, crypto) {
   const verBtn = (v, t) => w.locator('tr[data-ct-ver="TC_E2E#' + v + '"] button', { hasText: t });
   ok("Bản mới tạo ở lưới luôn là Nháp (không tự đặt Hiệu lực)", (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("Nháp"));
   await verBtn(1, "Gửi duyệt").click(); await verBtn(1, "Duyệt").first().click();
+  w.__uiAskManual = true;
   await verBtn(1, "Kích hoạt").click(); // chưa nhập lý do → bị chặn, vẫn 'Đã duyệt'
-  ok("Kích hoạt thiếu lý do bị chặn", (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("Đã duyệt") && /Lý do thay đổi/.test(await w.locator(".dlg [data-ui-notice]").innerText().catch(() => "")));
-  await w.click('.dlg footer button:has-text("Đóng")'); await w.waitForTimeout(150); // v2.1.54: thông báo trong app thay cho alert()
+  ok("Kích hoạt thiếu lý do bị chặn", (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("Đã duyệt") && /Lý do thay đổi/.test(await w.locator("#uiask [data-ui-notice]").innerText().catch(() => "")));
+  await w.click('#uiask footer button:has-text("Đóng")'); await w.waitForTimeout(150); // v2.1.54: thông báo trong app thay cho alert()
+  w.__uiAskManual = false;
+  ok("v2.1.55: đóng thông báo trong app → lớp #uiask ẩn lại", (await w.locator("#uiask:not(.hide)").count()) === 0);
   await w.locator('input[data-ct-reason]').fill("e2e kích hoạt"); await verBtn(1, "Kích hoạt").click();
   ok("Nháp → Chờ duyệt → Đã duyệt → Hiệu lực: ghi người kích hoạt + lý do", /Hiệu lực/.test(await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()) && (await w.locator('tr[data-ct-ver="TC_E2E#1"]').innerText()).includes("e2e kích hoạt"));
   await w.locator('input[data-ct-reason]').fill("e2e ngừng"); await verBtn(1, "Ngừng").click();

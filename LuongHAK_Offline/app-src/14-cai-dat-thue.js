@@ -148,7 +148,7 @@
         else if (!/^ng[ừu]ng/i.test(r["Trạng thái"] || "")) act.appendChild(btn("Ngừng", "", function () { setTT(r, "Ngừng"); }));
         act.appendChild(btn("Sao chép", "", function () { copyVer(r); }));
       }
-      act.appendChild(btn("Chi tiết", "", function () { if (!leaveOk()) return; thueChiTietModal(r); }, "Mở biểu thuế (các bậc) của đúng phiên bản này trong cửa sổ cha–con"));
+      act.appendChild(btn("Chi tiết", "", function goDetail() { if (!leaveOk(goDetail)) return; thueChiTietModal(r); }, "Mở biểu thuế (các bậc) của đúng phiên bản này trong cửa sổ cha–con"));
       tr.appendChild(act); vb.appendChild(tr);
     });
     vt.appendChild(vb);

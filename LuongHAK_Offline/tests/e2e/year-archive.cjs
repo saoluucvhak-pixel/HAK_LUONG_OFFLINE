@@ -1,4 +1,5 @@
 'use strict';
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 require("./harness-env.cjs");
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const {_electron}=require('playwright'),APP=path.resolve(__dirname,'../..'),C=require('../../core/payroll-close');

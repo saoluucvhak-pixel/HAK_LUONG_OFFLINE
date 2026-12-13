@@ -275,13 +275,14 @@
     }
     var previousFocus = null;
     function tryClose() {
-      if (M && M.dirty && !confirm("Có thay đổi CHƯA LƯU trong hồ sơ này. Đóng và bỏ thay đổi?")) return false;
+      if (M && M.dirty) { A.ask("Có thay đổi CHƯA LƯU trong hồ sơ này. Đóng và bỏ thay đổi?", function () { if (M) M.dirty = false; tryClose(); }, { okText: "Bỏ thay đổi", danger: true }); return false; }
       var m = A.$("#modal"); m.className = "hide"; m.innerHTML = ""; m.onclick = null; document.removeEventListener("keydown", onKey, true); M = null; A.render();
       if (previousFocus && previousFocus.isConnected && previousFocus.focus) previousFocus.focus();
       previousFocus = null; return true;
     }
     function onKey(e) {
       if (!M) return;
+      if (document.querySelector("#uiask:not(.hide)")) return; // đang hỏi/ thông báo ở lớp trên: phím Esc/Tab thuộc hộp đó
       if (e.key === "Escape") { e.stopPropagation(); tryClose(); return; }
       if (e.key !== "Tab") return;
       var dlg = A.$("#modal .ot-dlg"); if (!dlg) return;
@@ -347,7 +348,7 @@
     }
     function footerFor(ft) {
       if (M.tab === "info" && M.edit) {
-        ft.appendChild(btn("Hủy", "", function () { if (M.dirty && !confirm("Bỏ các thay đổi chưa lưu?")) return; if (M.isNew) { M.dirty = false; tryClose(); return; } M.edit = false; M.dirty = false; M.info = infoFromRow(M.row, M.ma); draw(); }));
+        ft.appendChild(btn("Hủy", "", function () { var go = function () { if (M.isNew) { M.dirty = false; tryClose(); return; } M.edit = false; M.dirty = false; M.info = infoFromRow(M.row, M.ma); draw(); }; if (M.dirty) { A.ask("Bỏ các thay đổi chưa lưu?", go, { okText: "Bỏ thay đổi", danger: true }); return; } go(); }));
         ft.appendChild(btn("Lưu thông tin", "pri", saveInfo)).setAttribute("data-ot-save-info", "1");
       } else if (M.tab === "info" && A.can("dm.edit")) ft.appendChild(btn("Chỉnh sửa thông tin", "pri", function () { M.edit = true; draw(); })).setAttribute("data-ot-edit-info", "1");
       ft.appendChild(btn("Đóng", "", function () { tryClose(); })).setAttribute("data-ot-close", "1");
@@ -575,7 +576,7 @@
     }
     function designerView() {
       var D = M.fd, f = D.f, ro = D.view, w = h("div", { class: "ot-designer", "data-ot-designer": ro ? "view" : "edit" });
-      var top = h("div", { class: "bar" }, [btn("← Về danh sách phiên bản", "", function () { if (M.fdDirty && !confirm("Bỏ công thức đang soạn (chưa lưu)?")) return; M.fd = null; M.fdDirty = false; draw(); })]);
+      var top = h("div", { class: "bar" }, [btn("← Về danh sách phiên bản", "", function () { var go = function () { M.fd = null; M.fdDirty = false; draw(); }; if (M.fdDirty) { A.ask("Bỏ công thức đang soạn (chưa lưu)?", go, { okText: "Bỏ công thức", danger: true }); return; } go(); })]);
       top.appendChild(h("b", { text: ro ? " Xem công thức" + (D.rec ? " v" + (D.rec["Phiên bản"] || 1) + " · " + (D.rec["Trạng thái"] || "Nháp") : "") : D.rec ? " Sửa bản Nháp v" + (D.rec["Phiên bản"] || 1) : " Phiên bản công thức mới (Nháp)" }));
       w.appendChild(top);
       // A — thông tin
@@ -617,7 +618,7 @@
         mo.forEach(function (m) { bar.appendChild(btn(m[1], D.mode === m[0] ? "pri" : "", function () { switchMode(m[0]); })).setAttribute("data-ot-mode", m[0]); });
         var sel = h("select", { "aria-label": "Chọn mẫu công thức", "data-ot-tpl": "1" }); sel.appendChild(h("option", { value: "", text: "— Chọn mẫu công thức —" }));
         (IS_OT ? TPL.ofType(type) : TPL.usable(type)).forEach(function (t, i) { sel.appendChild(h("option", { value: String(TPL.TEMPLATES.indexOf(t)), text: (t.thamKhao ? "[Tham khảo] " : "") + t.ten })); });
-        sel.addEventListener("change", function () { if (sel.value === "") return; var t = TPL.TEMPLATES[+sel.value]; if (f.expr && !confirm("Thay biểu thức đang soạn bằng mẫu này?")) { sel.value = ""; return; } setExpr(t.bieuThuc); sel.value = ""; fdirty(); redrawExpr(); });
+        sel.addEventListener("change", function () { if (sel.value === "") return; var t = TPL.TEMPLATES[+sel.value]; sel.value = ""; var go = function () { setExpr(t.bieuThuc); fdirty(); redrawExpr(); }; if (f.expr) { A.ask("Thay biểu thức đang soạn bằng mẫu này?", go, { okText: "Thay bằng mẫu" }); return; } go(); });
         bar.appendChild(sel);
         if (D.origin) bar.appendChild(btn("Lấy công thức đang áp dụng", "", function () { setExpr(D.origin); fdirty(); redrawExpr(); }));
         w.appendChild(bar);
@@ -770,7 +771,7 @@
       }
       return box;
     }
-    function delCase(c) { if (!confirm("Xóa ca kiểm thử “" + c["Tên ca"] + "”?")) return; if (A.txn([TT], function () { return !!A.commit(A.REPO.plan("remove", TT, c, null, { what: "xóa ca kiểm thử" }), { action: "Công thức tiền lương — xóa ca kiểm thử" }); })) { A.dirtyBump(); draw(); } }
+    function delCase(c) { A.ask("Xóa ca kiểm thử “" + c["Tên ca"] + "”?", function () { if (A.txn([TT], function () { return !!A.commit(A.REPO.plan("remove", TT, c, null, { what: "xóa ca kiểm thử" }), { action: "Công thức tiền lương — xóa ca kiểm thử" }); })) { A.dirtyBump(); draw(); } }, { okText: "Xóa", danger: true }); }
 
     // ================= TAB 4: LỊCH SỬ =================
     function historyTab() {
@@ -807,8 +808,9 @@
       var plans = [];
       for (var i = 0; i < ck.kids.length; i++) { var pk = A.REPO.plan("remove", TC, ck.kids[i], null, { what: "xóa công thức chưa áp dụng" }); if (!pk.ok) { A.alert("⛔ Không xóa được: " + pk.msg); return; } plans.push(pk); }
       for (var j = 0; j < ck.rows.length; j++) { var pp = A.REPO.plan("remove", T, ck.rows[j], null, { what: "xóa " + K.noun }); if (!pp.ok) { A.alert("⛔ Không xóa được: " + pp.msg); return; } plans.push(pp); }
-      if (!confirm(msg)) return;
-      if (A.txn([T, TC], function () { var ok = true; plans.forEach(function (p) { if (ok && !A.commit(p, { action: K.title + " — xóa " + ma + " (chưa áp dụng)" })) ok = false; }); return ok; })) { A.dirtyBump(); A.toast("Đã xóa " + K.noun + " " + ma); A.render(); }
+      A.ask(msg, function () {
+        if (A.txn([T, TC], function () { var ok = true; plans.forEach(function (p) { if (ok && !A.commit(p, { action: K.title + " — xóa " + ma + " (chưa áp dụng)" })) ok = false; }); return ok; })) { A.dirtyBump(); A.toast("Đã xóa " + K.noun + " " + ma); A.render(); }
+      }, { okText: "Xóa", danger: true });
     }
     function stopDialog(ma) {
       var rs = OM.parentRows(db(), ma), row = OM.effectiveRow(rs, S.nam || A.st.nam, S.thang || A.st.thang);
@@ -858,9 +860,10 @@
     }
     function rollback(batch, close) {
       var ops = OM.rollbackOps(db(), batch); if (!ops.length) return;
-      if (!confirm("Hoàn tác liên kết đợt " + batch + " (" + ops.length + " dòng)? Chỉ xóa cột liên kết, không đổi gì khác.")) return;
-      var ok = A.txn([TC], function () { for (var i = 0; i < ops.length; i++) { if (!A.commit(A.REPO.plan("update", TC, ops[i].rec, ops[i].values, { what: "hoàn tác liên kết công thức" }), { audit: false })) return false; } A.audit("Công thức tiền lương — hoàn tác liên kết mã cha", "Đợt " + batch + ": " + ops.length + " dòng"); return true; });
-      if (ok) { A.dirtyBump(); A.toast("Đã hoàn tác đợt " + batch); close(); }
+      A.ask("Hoàn tác liên kết đợt " + batch + " (" + ops.length + " dòng)? Chỉ xóa cột liên kết, không đổi gì khác.", function () {
+        var ok = A.txn([TC], function () { for (var i = 0; i < ops.length; i++) { if (!A.commit(A.REPO.plan("update", TC, ops[i].rec, ops[i].values, { what: "hoàn tác liên kết công thức" }), { audit: false })) return false; } A.audit("Công thức tiền lương — hoàn tác liên kết mã cha", "Đợt " + batch + ": " + ops.length + " dòng"); return true; });
+        if (ok) { A.dirtyBump(); A.toast("Đã hoàn tác đợt " + batch); close(); }
+      }, { okText: "Hoàn tác" });
     }
 
     return { masterView: masterView, openModal: openModal, linkDialog: linkDialog, _state: function () { return { S: S, M: M }; } };

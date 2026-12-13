@@ -88,3 +88,19 @@ test("T-25.2 .hint đạt tương phản AA >= 4.5:1 trên nền --card và --bg
     }
   }
 });
+
+test("T-25.3 v2.1.55: ô biểu tượng chỉ số .tone-1..3 dùng biến màu theo giao diện và đạt AA >= 4.5:1 ở mọi giao diện", () => {
+  const WS = fs.readFileSync(path.join(__dirname, "../../ui/workspace-v104.css"), "utf8");
+  for (const n of [1, 2, 3]) {
+    const m = WS.match(new RegExp("\\.tone-" + n + " \\.hak-metric-icon\\{([^}]*)\\}"));
+    assert.ok(m, "Không tìm thấy .tone-" + n);
+    assert.doesNotMatch(m[1], /#[0-9a-f]{3,6}|white/i, ".tone-" + n + " còn màu cố định");
+    assert.match(m[1], new RegExp("background:var\\(--tone" + n + "\\)"));
+    assert.match(m[1], /color:var\(--toneInk\)/);
+    for (const [name, vars] of THEMES) {
+      assert.ok(vars["--tone" + n] && vars["--toneInk"], `${name}: thiếu --tone${n}/--toneInk`);
+      const cr = contrast(resolveColor(vars["--toneInk"], vars), resolveColor(vars["--tone" + n], vars));
+      assert.ok(cr >= 4.5, `${name}: .tone-${n} chỉ đạt ${cr.toFixed(2)}:1`);
+    }
+  }
+});

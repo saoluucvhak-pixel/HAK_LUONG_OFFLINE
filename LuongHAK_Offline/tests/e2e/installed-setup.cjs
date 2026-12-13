@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Kiểm bộ cài THẬT (NSIS) trên Windows: cài im lặng → chạy app đã cài (không phải thư mục win-unpacked) → nâng cấp JSON→SQLite → lưu/đóng/mở
 // → nâng cấp ĐÈ lên bản trước (nếu có) giữ nguyên dữ liệu → gỡ cài giữ dữ liệu người dùng. Dữ liệu GIẢ; thư mục dữ liệu tách riêng (HAK_USER_DATA).
 // Chạy: node tests/e2e/installed-setup.cjs --setup <Setup-moi.exe> [--prev <Setup-truoc.exe>]   (chỉ Windows; CI: job windows-setup)

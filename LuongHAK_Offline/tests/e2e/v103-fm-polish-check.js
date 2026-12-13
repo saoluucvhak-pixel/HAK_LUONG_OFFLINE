@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10.3 (đợt chỉnh theo góp ý) — kiểm trên Electron thật: dropdown Loại công thức, ô Kỳ xét, cột Tỷ lệ/Ngưỡng công, số tiền có dấu chấm nghìn. Dữ liệu GIẢ LẬP.
 "use strict";
 require("./harness-env.cjs");

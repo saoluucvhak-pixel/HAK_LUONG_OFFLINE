@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // v2.1.22 (Q10 phần 3/3): in PHIẾU CHI tiền mặt (PDF) từ Sổ chứng từ thanh toán trên Electron thật (dữ liệu giả): mỗi chứng từ tiền mặt 1 trang; bỏ chuyển khoản và phiếu đã hủy.
 // Chạy: PLAYWRIGHT_MODULE=playwright xvfb-run -a node tests/e2e/payment-voucher.cjs
 /* global window */

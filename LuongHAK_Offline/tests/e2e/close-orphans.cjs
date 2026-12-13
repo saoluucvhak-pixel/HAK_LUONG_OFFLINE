@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // v2.1.6: Cổng CHỐT KỲ chặn khi Thưởng/Tạm ứng/Suất cơm có Mã NV sai (A2-03). Chạy: PLAYWRIGHT_MODULE=playwright xvfb-run -a node tests/e2e/close-orphans.cjs
 // v2.1.4: màn "Phiếu cần đối chiếu chấm công" (Báo cáo lương → Phân bổ sản lượng) dạng thẻ: xác nhận TỪNG DÒNG (từng người) hoặc tích chọn nhiều phiếu.
 // Electron thật, dữ liệu giả. Chạy: PLAYWRIGHT_MODULE=playwright xvfb-run -a node tests/e2e/attendance-review.cjs

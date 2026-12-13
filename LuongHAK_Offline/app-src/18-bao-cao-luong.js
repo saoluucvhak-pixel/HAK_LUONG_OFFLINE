@@ -293,7 +293,7 @@
     steps.forEach(function (x, i) {
       var cls = x.trangThai === "xong" ? "done" : x.trangThai === "dang" ? "now" : x.trangThai === "chan" ? "block" : "";
       var li = h("li", { class: cls, "data-step-state": x.trangThai, title: x.ly || "" }, [h("span", { class: "n", text: x.trangThai === "xong" ? "✓" : x.trangThai === "chan" ? "!" : String(i + 1) }), h("span", { text: x.ten })]);
-      if (go[i]) { li.classList.add("go"); li.addEventListener("click", function () { if (!leaveOk()) return; st.tab = go[i]; render(); }); }
+      if (go[i]) { li.classList.add("go"); li.addEventListener("click", function goTab() { if (!leaveOk(goTab)) return; st.tab = go[i]; render(); }); }
       bar.appendChild(li);
     });
     return bar;

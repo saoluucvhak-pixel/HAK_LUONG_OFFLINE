@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // LU-D07 / TC-54 / LC-23 / RC-44: giấy phép HẾT HẠN → chỉ đặt lại mật khẩu quản trị (cơ chế HAK V4 hiện hành); không đăng nhập, không gia hạn.
 // Khóa người cấp THỬ tạo mới mỗi lần chạy; app nhận qua HAK_LICENSE_TEST_PUBKEY (chỉ khi chưa đóng gói).
 // Chạy: xvfb-run -a node tests/e2e/license-reset-expired.cjs
