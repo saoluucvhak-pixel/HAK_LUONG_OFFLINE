@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Kiểm bản nền (baseSig) của lưu dữ liệu — chế độ THẬT (không cờ nghiệm thu). Trước v2.0.35: ghi vào kho ngoài trạng thái bộ nhớ của giao diện bị giao diện ghi đè khi đóng/tải lại
 // (tái hiện: docs/v2.0.34/tai-hien-ghi-de-khi-dong.cjs). Từ v2.0.35: main từ chối ghi dựa trên bản nền cũ (STALE_BASE); giao diện hỏi tải lại / đóng bỏ thay đổi; dữ liệu mới còn nguyên.
 // Dữ liệu GIẢ. Chạy: node tests/e2e/stale-base.cjs   (Linux: xvfb-run -a …)

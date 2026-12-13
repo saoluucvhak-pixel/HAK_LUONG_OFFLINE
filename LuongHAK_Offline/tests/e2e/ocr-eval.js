@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10.1 — Đo độ chính xác OCR THEO TỪNG Ô trên ảnh/PDF mẫu GIẢ LẬP (tests/fixtures/ocr) so với đáp án sinh từ make_fixtures.py.
 // Chạy: xvfb-run -a node tests/e2e/ocr-eval.js   → docs/V10_1_OCR_CHECK.json. Thoát mã 1 nếu dưới ngưỡng chính xác hoặc có ca đọc chậm hơn OCR_EVAL_MAX_MS (mặc định 20000 ms).
 // Đây là ảnh tổng hợp (chữ in / nét x vẽ bằng máy), KHÔNG đại diện cho chữ viết tay thật trên giấy chấm công thật — xem docs/V10_1_OCR_CHECK.md.

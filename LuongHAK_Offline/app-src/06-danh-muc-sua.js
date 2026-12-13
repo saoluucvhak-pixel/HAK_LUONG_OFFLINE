@@ -2,11 +2,12 @@
   /** Trạng thái sửa từng bảng danh mục: { mode:"edit"|"new", ri, draft, dirty, state:"EDITING"|"VALIDATING"|"SAVING" , err } */
   function cedit(key) { st.cedit = st.cedit || {}; return st.cedit[key] || null; }
   function catDirtyKeys() { return Object.keys(st.cedit || {}).filter(function (k) { return st.cedit[k] && st.cedit[k].dirty; }); }
-  /** Hỏi trước khi bỏ thay đổi chưa lưu (chuyển menu). Trả true nếu được phép đi tiếp. */
-  function leaveOk() {
+  /** Hỏi trước khi bỏ thay đổi chưa lưu (chuyển menu). Trả true nếu được đi tiếp NGAY.
+   *  Có thay đổi chưa lưu: hiện hộp xác nhận trong app và trả false; người dùng bấm "Bỏ thay đổi" thì xóa nháp rồi gọi again() để đi tiếp. */
+  function leaveOk(again) {
     var d = catDirtyKeys(); if (!d.length) { st.cedit = {}; return true; }
-    if (!confirm("Có thay đổi CHƯA LƯU ở danh mục " + d.map(function (k) { return (ALL[k] && ALL[k].ten) || k; }).join(", ") + ".\nBỏ thay đổi và chuyển đi?")) return false;
-    st.cedit = {}; return true;
+    uiConfirm("Có thay đổi CHƯA LƯU ở danh mục " + d.map(function (k) { return (ALL[k] && ALL[k].ten) || k; }).join(", ") + ".\nBỏ thay đổi và chuyển đi?", function () { st.cedit = {}; if (again) again(); }, { okText: "Bỏ thay đổi", danger: true });
+    return false;
   }
   /** Mã đã được dùng ở đâu (để quyết định Xóa hay Ngừng hiệu lực). Quét các bảng nghiệp vụ + bảng lương đã chốt. */
   function catUsage(key, row, def) {
@@ -40,7 +41,7 @@
       try {
         plan = C.productionCarry.reperiod(db, source, target.value);
         preview = C.productionCarry.previewReperiod(db, plan);
-      } catch (e) { alert(e.message); return; }
+      } catch (e) { uiNotice(e.message); return; }
       var revision = dbRev;
       var detail = h("div");
       detail.appendChild(h("p", { text: "Chuyển " + plan.rows.length + " phiếu: " + source + " → " + plan.target + ". Kiểm tra ngày phân bổ và cột NV vắng trước khi xác nhận. Phiếu chờ phân bổ vẫn được chuyển ở trạng thái Nháp." }));
@@ -58,14 +59,14 @@
       detail.appendChild(simpleTable(preview.employees.map(function (r) { return { "Mã NV": r.code, "Họ tên": r.name, "Tấn": r.quantity }; })));
       modal("Xem trước chuyển hẳn sản lượng", detail, function (finish) { return [btn("Hủy", "", finish), btn("Xác nhận chuyển hẳn", "pri", function () {
         if (!need("input.edit")) return;
-        if (dbRev !== revision || JSON.stringify(db.sanluong || []) !== plan.token) { alert("Dữ liệu đã đổi; hãy xem trước lại."); return; }
+        if (dbRev !== revision || JSON.stringify(db.sanluong || []) !== plan.token) { uiNotice("Dữ liệu đã đổi; hãy xem trước lại."); return; }
         if (!backupOrBlock("truoc-chuyen-han-sl-" + source, "chuyển hẳn sản lượng")) return;
         if (!txn(["sanluong", "_inputReviews", "schemaVersion"], function () {
           var fresh = C.productionCarry.reperiod(db, source, plan.target);
           C.inputReview.initialize(db);
           db.sanluong = db.sanluong.filter(function (r) { return fresh.moving.indexOf(r) < 0; }).concat(fresh.rows);
           audit("Chuyển hẳn sản lượng", source + " → " + plan.target + "; " + fresh.rows.length + " phiếu; phân bổ theo kỳ mới; Nháp");
-        })) { alert("Chưa chuyển: " + lastTxnError); return; }
+        })) { uiNotice("Chưa chuyển: " + lastTxnError); return; }
         finish(); close(); after(); render(); toast("Đã chuyển thành SL " + plan.target + ". Kiểm tra rồi Lưu để tính lương ở cả kỳ nguồn và kỳ mới.");
       })]; });
     })]; });
@@ -77,14 +78,16 @@
     body.appendChild(h("p", { text: "Kỳ phát sinh " + source + ": chia theo người, tổ và công thực tế kỳ này. Đơn giá và bù theo kỳ chi trả. Chuyển toàn bộ sản lượng của kỳ; không đổi ngày cân." }));
     body.appendChild(h("label", { text: "Kỳ tính vào lương: " })); body.appendChild(target);
     (db.sl_chuyenky || []).forEach(function (r) { body.appendChild(h("div", { class: "bar" }, [h("span", { text: r.source + " → " + r.target }), btn("Hủy chuyển", "red ghost", function () {
-      if (!need("payroll.calc") || !confirm("Hủy chuyển " + r.source + " → " + r.target + "?")) return;
-      if (!backupOrBlock("truoc-huy-chuyen-sl", "hủy chuyển SL")) return;
-      if (!txn(["sl_chuyenky"], function () { var ix = (db.sl_chuyenky || []).findIndex(function (x) { return x.id === r.id; }); if (ix < 0) return false; db.sl_chuyenky.splice(ix, 1); C.productionCarry.validate(db, { sl_chuyenky: [r], kyluong: db.kyluong }); audit("Hủy chuyển SL", r.source + " → " + r.target); })) { alert("Chưa hủy: " + lastTxnError); return; }
-      closeCarry(); after(); render(); toast("Đã hủy chuyển kỳ");
+      if (!need("payroll.calc")) return;
+      uiConfirm("Hủy chuyển " + r.source + " → " + r.target + "?", function () {
+        if (!backupOrBlock("truoc-huy-chuyen-sl", "hủy chuyển SL")) return;
+        if (!txn(["sl_chuyenky"], function () { var ix = (db.sl_chuyenky || []).findIndex(function (x) { return x.id === r.id; }); if (ix < 0) return false; db.sl_chuyenky.splice(ix, 1); C.productionCarry.validate(db, { sl_chuyenky: [r], kyluong: db.kyluong }); audit("Hủy chuyển SL", r.source + " → " + r.target); })) { uiNotice("Chưa hủy: " + lastTxnError); return; }
+        closeCarry(); after(); render(); toast("Đã hủy chuyển kỳ");
+      }, { okText: "Hủy chuyển", cancelText: "Giữ", danger: true });
     })])); });
     closeCarry = modal("Sản lượng phát sinh / kỳ chi trả", body, function (close) { return [btn("Đóng", "", close), btn("Xem trước chuyển kỳ", "pri", function () {
       var record, pays, temp, targetKy = target.value;
-      try { record = C.productionCarry.draft(db, source, targetKy); temp = Object.assign({}, db, { sl_chuyenky: (db.sl_chuyenky || []).concat([record]) }); pays = C.productionCarry.payments(temp, targetKy, st.bu, { quyChe: quyChe() }).filter(function (p) { return p.id === record.id; }); } catch (e) { alert(e.message); return; }
+      try { record = C.productionCarry.draft(db, source, targetKy); temp = Object.assign({}, db, { sl_chuyenky: (db.sl_chuyenky || []).concat([record]) }); pays = C.productionCarry.payments(temp, targetKy, st.bu, { quyChe: quyChe() }).filter(function (p) { return p.id === record.id; }); } catch (e) { uiNotice(e.message); return; }
       var detail = h("div", {}, [h("p", { text: "Phát sinh " + source + " → lương " + targetKy + ". Đơn giá và quy chế bù chính thức kỳ chi trả; công/người/ngày làm theo kỳ phát sinh. Khoản chuyển ghi vào Thu nhập khác và chịu xử lý thuế của kỳ chi trả. Kỳ nguồn không tính lại khoản SL/bù đã chuyển." })]);
       var warningAck = null;
       if ((record.warnings || []).length) {
@@ -98,18 +101,18 @@
       var revision = dbRev;
       modal("Xem trước: chia " + source + ", trả " + targetKy, detail, function (finish) { return [btn("Hủy", "", finish), btn("Xác nhận chuyển kỳ", "pri", function () {
         if (!need("payroll.calc")) return;
-        if (dbRev !== revision) { alert("Dữ liệu đã đổi; hãy xem trước lại."); return; }
-        var missingTax = Object.keys(taxInputs).filter(function (ma) { return !taxInputs[ma].value; }); if (missingTax.length) { alert("Chọn mã thuế chi trả cho " + missingTax.join(", ")); return; }
-        if (warningAck && !warningAck.checked) { alert("Hãy kiểm tra cảnh báo và xác nhận danh sách phân bổ trước khi chuyển kỳ."); return; }
+        if (dbRev !== revision) { uiNotice("Dữ liệu đã đổi; hãy xem trước lại."); return; }
+        var missingTax = Object.keys(taxInputs).filter(function (ma) { return !taxInputs[ma].value; }); if (missingTax.length) { uiNotice("Chọn mã thuế chi trả cho " + missingTax.join(", ")); return; }
+        if (warningAck && !warningAck.checked) { uiNotice("Hãy kiểm tra cảnh báo và xác nhận danh sách phân bổ trước khi chuyển kỳ."); return; }
         if (!backupOrBlock("truoc-chuyen-sl-" + source, "chuyển kỳ chi trả")) return;
-        if (!txn(["sl_chuyenky", "schemaVersion"], function () { var r = C.productionCarry.draft(db, source, targetKy); r.warningsAcknowledged = !!(warningAck && warningAck.checked); r.taxOverrides = Object.create(null); Object.keys(taxInputs).forEach(function (ma) { r.taxOverrides[ma] = taxInputs[ma].value; }); db.schemaVersion = Math.max(4, db.schemaVersion || 0); db.sl_chuyenky.push(r); C.productionCarry.validate(db, db); audit("Chuyển kỳ chi trả SL", source + " → " + targetKy + "; đơn giá/bù kỳ chi trả; người/công kỳ phát sinh"); })) { alert("Chưa chuyển: " + lastTxnError); return; }
+        if (!txn(["sl_chuyenky", "schemaVersion"], function () { var r = C.productionCarry.draft(db, source, targetKy); r.warningsAcknowledged = !!(warningAck && warningAck.checked); r.taxOverrides = Object.create(null); Object.keys(taxInputs).forEach(function (ma) { r.taxOverrides[ma] = taxInputs[ma].value; }); db.schemaVersion = Math.max(4, db.schemaVersion || 0); db.sl_chuyenky.push(r); C.productionCarry.validate(db, db); audit("Chuyển kỳ chi trả SL", source + " → " + targetKy + "; đơn giá/bù kỳ chi trả; người/công kỳ phát sinh"); })) { uiNotice("Chưa chuyển: " + lastTxnError); return; }
         finish(); close(); after(); render(); toast("Đã chuyển kỳ chi trả; kiểm tra lại lương " + targetKy);
       })]; });
     })]; });
   }
 
   function bandamDirectExcelTemplate() {
-    if (!window.ExcelJS) { alert("Thiếu thư viện Excel — chưa tạo mẫu."); return; }
+    if (!window.ExcelJS) { uiNotice("Thiếu thư viện Excel — chưa tạo mẫu."); return; }
     var book = new window.ExcelJS.Workbook(), sheet = book.addWorksheet("Ban dăm xuất hàng");
     sheet.columns = [{ header: "Phiếu cân", key: "phieu", width: 20 }, { header: "Ngày cân", key: "ngay", width: 16 }, { header: "Biển số", key: "xe", width: 18 }, { header: "Số xe", key: "soxe", width: 16 }, { header: "Mã NV", key: "ma", width: 24 }];
     [1, 3, 5].forEach(function (n) { sheet.getColumn(n).numFmt = "@"; });
@@ -119,7 +122,7 @@
     guide.addRow(["Điền số phiếu, ngày cân, số xe được giao và Mã NV có trong Nhân sự. Mỗi dòng là phần xe giao cho nhân viên đó; không ghi thêm dòng chia tổ cho cùng phiếu."]);
     guide.addRow(["Mã NV, số phiếu và biển số đã định dạng Chữ để giữ số 0 đầu. Không đổi tên cột. Nhập tại Ban dăm xuất hàng → Nhập Excel."]);
     guide.eachRow(function (r) { r.alignment = { wrapText: true }; r.height = 40; });
-    book.xlsx.writeBuffer().then(function (buf) { download("Mau_BomDam_GiaoTrucTiep.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf); }).catch(function (e) { alert("Không tạo được mẫu: " + e.message); });
+    book.xlsx.writeBuffer().then(function (buf) { download("Mau_BomDam_GiaoTrucTiep.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf); }).catch(function (e) { uiNotice("Không tạo được mẫu: " + e.message); });
   }
 
   function bandamEntryForm(ri, after, initialMode) {
@@ -143,10 +146,10 @@
     var drawMode = function () { direct.style.display = mode.value === "direct" ? "" : "none"; team.style.display = mode.value === "team" ? "" : "none"; }; mode.addEventListener("change", drawMode); drawMode();
     modal((row ? "Sửa" : "Thêm") + " phiếu Ban dăm xuất hàng", body, function (close) { return [btn("Hủy", "", close), btn("Lưu phiếu Ban dăm xuất hàng", "pri", function () {
       if (!need("input.edit")) return;
-      if (row && JSON.stringify(db.bandam[ri]) !== token) { alert("Phiếu đã thay đổi — mở lại để sửa."); return; }
+      if (row && JSON.stringify(db.bandam[ri]) !== token) { uiNotice("Phiếu đã thay đổi — mở lại để sửa."); return; }
       var input = { mode: mode.value }; Object.keys(f).forEach(function (k) { input[k] = f[k].value; }); var data;
-      try { data = C.bandamEntry.build(db, input, row ? db.bandam[ri] : null); } catch (e) { alert(e.message); return; }
-      if (!txn(["bandam"], function () { return !!commit(REPO.plan(row ? "update" : "insert", "bandam", row ? db.bandam[ri] : null, data), { action: "Lưu phiếu Ban dăm xuất hàng " + (mode.value === "direct" ? "trực tiếp" : "theo tổ") }); })) { alert("Chưa lưu phiếu: " + lastTxnError); return; }
+      try { data = C.bandamEntry.build(db, input, row ? db.bandam[ri] : null); } catch (e) { uiNotice(e.message); return; }
+      if (!txn(["bandam"], function () { return !!commit(REPO.plan(row ? "update" : "insert", "bandam", row ? db.bandam[ri] : null, data), { action: "Lưu phiếu Ban dăm xuất hàng " + (mode.value === "direct" ? "trực tiếp" : "theo tổ") }); })) { uiNotice("Chưa lưu phiếu: " + lastTxnError); return; }
       close(); after(); toast("Đã giữ phiếu ở Nháp — bấm Lưu để tính lương");
     })]; });
   }
@@ -156,11 +159,11 @@
     def.cols.forEach(function (col) { var input = h("input", { class: "i", value: db[key][ri][col] == null ? "" : db[key][ri][col], "aria-label": col }); fields[col] = input; body.appendChild(h("div", { class: "fld" }, [h("label", { text: col }), input])); });
     modal("Sửa " + def.ten, body, function (close) { return [btn("Hủy", "", close), btn("Lưu thay đổi", "pri", function () {
       if (!need("input.edit")) return;
-      if (JSON.stringify(db[key][ri]) !== original) { alert("Dữ liệu đã đổi; hãy mở lại dòng."); return; }
+      if (JSON.stringify(db[key][ri]) !== original) { uiNotice("Dữ liệu đã đổi; hãy mở lại dòng."); return; }
       var values = {}, bad = [];
       def.cols.forEach(function (col) { var n = VAL.normCell(col, fields[col].value); if (n.error) bad.push(col + ": " + n.error); values[col] = n.value; });
-      if (bad.length) { alert(bad.join("\n")); return; }
-      if (!txn([key], function () { var result = commit(REPO.plan("update", key, db[key][ri], values), { action: "Sửa dòng nhập liệu" }); return !!result; })) { alert("Chưa lưu: " + lastTxnError); return; }
+      if (bad.length) { uiNotice(bad.join("\n")); return; }
+      if (!txn([key], function () { var result = commit(REPO.plan("update", key, db[key][ri], values), { action: "Sửa dòng nhập liệu" }); return !!result; })) { uiNotice("Chưa lưu: " + lastTxnError); return; }
       close(); after(); toast("Đã giữ thay đổi — kiểm tra trạng thái Lưu để tính lương");
     })]; });
   }
@@ -218,7 +221,7 @@
         var live = current.entries.filter(function (x) {
           return x.apply && picked.has(x.ma + "|" + x.date) && !current.warnings.some(function (w) { return w.ma === x.ma && w.contract === x.contract; });
         });
-        if (live.length !== picked.size) { alert("Dữ liệu đã đổi. Mở lại đối chiếu trước khi áp dụng."); return; }
+        if (live.length !== picked.size) { uiNotice("Dữ liệu đã đổi. Mở lại đối chiếu trước khi áp dụng."); return; }
         if (!txn(["chamcong", "_inputReviews"], function () {
           var byEmployee = new Map();
           live.forEach(function (x) {
@@ -231,13 +234,13 @@
             });
             if (rows.length > 1 || (rows.length && Object.keys(values).some(function (d) {
               return String(rows[0][d] ?? "").trim() !== "" && String(rows[0][d]).trim() !== "0";
-            }))) { alert(ma + ": dòng PN đã có dữ liệu hoặc có nhiều dòng PN. Kiểm tra trên bảng công."); return false; }
+            }))) { uiNotice(ma + ": dòng PN đã có dữ liệu hoặc có nhiều dòng PN. Kiểm tra trên bảng công."); return false; }
             var plan = rows.length ? REPO.plan("update", "chamcong", rows[0], values) :
               REPO.plan("insert", "chamcong", null, Object.assign({ "Kỳ": ky, "Mã NV": ma, "Hình thức công": "PN" }, values));
             if (!commit(plan, { action: "Áp dụng phép đã duyệt" })) return false;
           }
           return true;
-        })) { alert(lastTxnError || "Chưa áp dụng công phép."); return; }
+        })) { uiNotice(lastTxnError || "Chưa áp dụng công phép."); return; }
         close(); after(); toast("Đã bổ sung " + live.length + " ngày theo lựa chọn. Kiểm tra và bấm Lưu để tính lương.");
       }));
       return actions;
@@ -248,21 +251,21 @@
     if (!need("input.edit")) return;
     var period = kyStr();
     var preview = function (raw, name) {
-      var plan; try { plan = C.inputBatch.plan(db, key, period, ALL[key].cols, raw); } catch (e) { alert(e.message); return; }
+      var plan; try { plan = C.inputBatch.plan(db, key, period, ALL[key].cols, raw); } catch (e) { uiNotice(e.message); return; }
       var body = h("div", {}, [h("p", { text: ALL[key].ten + " — " + kyLabel(period) }), h("p", { text: "Sẽ xóa " + plan.remove.length + " dòng; thêm " + plan.rows.length + " dòng. Các kỳ khác giữ nguyên." }), h("p", { text: name || "Xóa dữ liệu của kỳ đã chọn" })]);
       if (plan.totals.length) body.appendChild(h("p", { text: "Trong số dòng sẽ xóa có " + plan.totals.length + " dòng tổng không có ngày cân đang lưu: " + plan.totals.map(function (r) { return r["Phiếu cân"]; }).join(", ") }));
       if (plan.unresolved.length) body.appendChild(h("p", { class: "warn", text: plan.unresolved.length + " phiếu đang lưu thiếu ngày hợp lệ vẫn cần đối chiếu. Các phiếu này chưa được xóa vì chưa xác định được kỳ." }));
       if (plan.ignored.length) body.appendChild(h("p", { text: "Bỏ qua dòng tổng trong Excel — " + plan.ignored.map(function (r) { return "dòng " + r.line + " (" + r.label + ")"; }).join(", ") }));
       modal(replacing ? "Thay toàn bộ dữ liệu kỳ" : "Xóa dữ liệu kỳ", body, function (close) { return [btn("Hủy", "", close), btn("Xác nhận " + (replacing ? "thay dữ liệu" : "xóa kỳ"), "red", function () {
         if (!need("input.edit")) return;
-        if (period !== kyStr() || JSON.stringify(db[key] || []) !== plan.token) { alert("Dữ liệu hoặc kỳ đã đổi — mở lại xem trước."); return; }
+        if (period !== kyStr() || JSON.stringify(db[key] || []) !== plan.token) { uiNotice("Dữ liệu hoặc kỳ đã đổi — mở lại xem trước."); return; }
         if (!backupOrBlock("truoc-thay-" + key + "-" + period, "thay/xóa " + ALL[key].ten)) return;
         if (!txn([key], function () {
           var now = C.inputBatch.plan(db, key, period, ALL[key].cols, raw);
           for (var i = 0; i < now.remove.length; i++) if (!commit(REPO.plan("remove", key, now.remove[i], null), { audit: false })) return false;
           for (var j = 0; j < now.rows.length; j++) if (!commit(REPO.plan("insert", key, null, now.rows[j]), { audit: false })) return false;
           audit("Thay/xóa dữ liệu kỳ", key + " " + period + ": xóa " + now.remove.length + " (dòng tổng: " + now.totals.length + "), thêm " + now.rows.length);
-        })) { alert("Chưa thay dữ liệu: " + lastTxnError); return; }
+        })) { uiNotice("Chưa thay dữ liệu: " + lastTxnError); return; }
         close(); after(); toast("Đã lưu dữ liệu kỳ " + period);
       })]; });
     };

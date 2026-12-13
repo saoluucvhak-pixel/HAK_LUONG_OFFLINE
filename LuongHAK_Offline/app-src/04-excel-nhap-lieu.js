@@ -33,7 +33,7 @@
       var parts = reportKy ? reportKy.split("-").map(Number) : [st.nam, st.thang];
       var src = kqKy(parts[0], parts[1]); if (src.chot) return false;
       var bl = GATE.blockers(src.kq); if (!bl.length) return false;
-      alert("⛔ Không xuất được: bảng lương kỳ " + st.thang + "/" + st.nam + " đang có lỗi chặn nên số liệu CHƯA đáng tin cậy:\n\n" +
+      uiNotice("⛔ Không xuất được: bảng lương kỳ " + st.thang + "/" + st.nam + " đang có lỗi chặn nên số liệu CHƯA đáng tin cậy:\n\n" +
         bl.map(function (b) { return "• " + b.code + " — " + b.ten + " (" + b.count + "): " + b.items.slice(0, 2).join(" | "); }).join("\n") + "\n\nSửa cấu hình/dữ liệu rồi tính lại. Kỳ đã chốt xuất theo bản chốt.");
       return true;
     } catch (e) { return false; }
@@ -43,7 +43,7 @@
     if (kind !== "template" && formulaErrorsBlock(filename)) return;
     if (kind === "pro" && proXlsx(filename, sheets)) return;
     if (kind === "template" && styledTemplate(filename, sheets)) return;
-    if (!window.XLSX) { alert("Thiếu thư viện Excel"); return; }
+    if (!window.XLSX) { uiNotice("Thiếu thư viện Excel"); return; }
     var wb = XLSX.utils.book_new();
     sheets.forEach(function (sh) {
       var aoa = [sh.cols].concat(sh.rows.map(function (r) { return sh.cols.map(function (c) { return excelCell(c, r[c]); }); }));
@@ -59,7 +59,7 @@
     var prepared = sheets.map(function (sh) { return { name: sheetName(sh.name), cols: sh.cols, sampleMark: true, rows: sh.rows.map(function (r) { var o = {}; sh.cols.forEach(function (c) { o[c] = excelCell(c, r[c]); }); return o; }) }; });
     window.HAKUi.templateXlsx.build(window.ExcelJS, prepared, { creator: currentUser() }).xlsx.writeBuffer().then(function (buf) {
       download(filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
-    }, function (e) { alert("Không tạo được file mẫu: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được file mẫu: " + e.message); });
     return true;
   }
   /** V10: xuất 1 hoặc nhiều bảng bằng mẫu Excel chuyên nghiệp (tiêu đề công ty, tên báo cáo, ngày lập, dòng tổng, chữ ký, A4, lặp tiêu đề). Trả true nếu đã xử lý. */
@@ -90,7 +90,7 @@
       : window.HAKUi.reportXlsx.build(window.ExcelJS, vms[0], opt);
     wb.xlsx.writeBuffer().then(function (buf) {
       download(filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
-    }, function (e) { alert("Không tạo được file: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được file: " + e.message); });
     return true;
   }
   function templateSheet(key) { var d = ALL[key]; return { name: d.ten, cols: d.cols, rows: SAMPLES[key] || [] }; }
@@ -112,9 +112,9 @@
     f.addEventListener("change", function () {
       var file = f.files[0]; if (!file) return;
       // Giảm rủi ro thư viện đọc Excel (SheetJS 0.20.3; vẫn giới hạn dung lượng để tránh hết bộ nhớ)
-      if (file.size > 20 * 1024 * 1024) { alert("File quá lớn (" + Math.round(file.size / 1048576) + " MB). Giới hạn 20 MB — hãy tách file."); return; }
+      if (file.size > 20 * 1024 * 1024) { uiNotice("File quá lớn (" + Math.round(file.size / 1048576) + " MB). Giới hạn 20 MB — hãy tách file."); return; }
       var fr = new FileReader();
-      fr.onload = function () { try { cb(XLSX.read(fr.result, { type: "array", cellDates: true }), file.name); } catch (e) { alert("Không đọc được file: " + e.message); } };
+      fr.onload = function () { try { cb(XLSX.read(fr.result, { type: "array", cellDates: true }), file.name); } catch (e) { uiNotice("Không đọc được file: " + e.message); } };
       fr.readAsArrayBuffer(file);
     });
     f.click();
@@ -263,7 +263,7 @@
   function importPreview(replan, fileName, done, mode, workbook) {
     impBusy = false;
     mode = mode || "merge";
-    var plans; try { plans = replan(mode); } catch (e) { alert(e.message); return; }
+    var plans; try { plans = replan(mode); } catch (e) { uiNotice(e.message); return; }
     plans.forEach(function (p) { p.items.forEach(function (it) { if (it.action !== "add" && it.action !== "update") return; var w = importExtraWarn(db, p.table, it.row); if (w) it.warn = (it.warn ? it.warn + "; " : "") + w; }); });
     // 1 người 1 Mã NV: dòng gán CCCD của người khác (đã có, hoặc dòng khác trong file) → Xung đột (không ghi) — core/identity.js
     plans.forEach(function (p) { ID.blockImportItems(db, p.table, p.items); });
@@ -288,7 +288,7 @@
       });
       Object.keys(p.summary).forEach(function (k) { p.summary[k] = 0; }); p.items.forEach(function (it) { p.summary[it.action] = (p.summary[it.action] || 0) + 1; });
     });
-    if (!plans.length && !workbook) { alert("Không thấy sheet nào đúng tên (Nhân viên, Chấm công, Mã lương...). Hãy dùng file mẫu của app."); return; }
+    if (!plans.length && !workbook) { uiNotice("Không thấy sheet nào đúng tên (Nhân viên, Chấm công, Mã lương...). Hãy dùng file mẫu của app."); return; }
     var body = h("div"), tot = {};
     Object.keys(IMP.LABEL).forEach(function (k) { tot[k] = 0; });
     plans.forEach(function (p) { Object.keys(tot).forEach(function (k) { tot[k] += p.summary[k] || 0; }); });
@@ -387,7 +387,7 @@
       var write = invalidMapping ? h("span", { class: "warn", text: "Sửa hoặc bỏ ghép sheet có lỗi cột trước khi ghi." }) : btn(nWrite ? "✔ Ghi " + nWrite + " dòng" : "Không có dòng nào để ghi", "pri", function () {
         if (!nWrite) { close(); return; }
         if (impBusy || (skipAck && !skipAck.checked)) return;
-        if (previewRev !== dbRev) { alert("Dữ liệu đã đổi. Kiểm tra lại bản xem trước trước khi ghi."); importPreview(replan, fileName, done, mode, workbook); return; }
+        if (previewRev !== dbRev) { uiNotice("Dữ liệu đã đổi. Kiểm tra lại bản xem trước trước khi ghi."); importPreview(replan, fileName, done, mode, workbook); return; }
         impBusy = true; // V9: chống bấm 2 lần → không nhân đôi dòng
         // P1: thao tác này đã có "before" + hoàn tác riêng khi saveNow() thất bại (an toàn dù sao lưu
         // dưới đây có thất bại hay không) — nên chỉ CẢNH BÁO, không chặn, nếu không tạo được bản sao lưu.
@@ -397,7 +397,7 @@
         finally { impBusy = false; }
         if (!result.ok) {
           close(); (done || render)();
-          alert("⚠ Chưa nhập Excel. Dữ liệu trước khi nhập vẫn được giữ: " + (result.msg || lastTxnError));
+          uiNotice("⚠ Chưa nhập Excel. Dữ liệu trước khi nhập vẫn được giữ: " + (result.msg || lastTxnError));
           return;
         }
         var n = result.value;
@@ -548,24 +548,38 @@
     return closeFn;
   }
   // v2.1.54: Thông báo / xác nhận TRONG app thay cho alert()/confirm() của trình duyệt (không chặn luồng, cùng giao diện sáng/tối).
-  // uiNotice: nếu đang mở một hộp (form đang nhập) thì chèn thông báo ngay đầu hộp — KHÔNG đóng, không mất dữ liệu đang nhập; nếu không thì mở hộp "Thông báo".
-  function uiNotice(message, title) {
-    var text = String(message == null ? "" : message), m = $("#modal"), body = m && !/\bhide\b/.test(m.className) && m.querySelector(".dlg .bd");
-    if (body) {
-      var old = body.querySelector("[data-ui-notice-inline]");
-      if (old) old.remove();
-      body.insertBefore(h("div", { class: "warn", role: "alert", "data-ui-notice-inline": "1", style: "white-space:pre-line", text: text }), body.firstChild);
-      toast(text.split("\n")[0]);
-      return;
-    }
-    modal(title || "Thông báo", h("div", { "data-ui-notice": "1", role: "alert", style: "white-space:pre-line", text: text }), function (close) { return [btn("Đóng", "", close)]; });
+  // v2.1.55: hiện ở LỚP HỎI (#uiask) chồng lên trên — KHÔNG thay hộp đang mở (form/drawer đang nhập giữ nguyên dữ liệu),
+  // không bị mất khi code phía sau mở/đóng hộp khác; nhiều hộp hỏi thì xếp chồng, đóng hộp trên cùng trước.
+  function uiAskLayer(kind, title, bodyEl, footer, focusIdx) {
+    var L = document.getElementById("uiask");
+    if (!L) { L = h("div", { id: "uiask", class: "hide" }); document.body.appendChild(L); }
+    var item = h("div", { class: "uiask-item", "data-ui-ask": kind });
+    var close = function () { if (item.parentNode) item.parentNode.removeChild(item); if (!L.children.length) L.className = "hide"; };
+    var btns = footer(close);
+    item.appendChild(h("div", { class: "dlg", role: kind === "confirm" ? "alertdialog" : "dialog", "aria-modal": "true", "aria-label": title }, [h("header", {}, [h("h3", { text: title })]), h("div", { class: "bd" }, [bodyEl]), h("footer", {}, btns)]));
+    item.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); btns[0].click(); } });
+    L.appendChild(item); L.className = "";
+    setTimeout(function () { try { (btns[focusIdx == null ? btns.length - 1 : focusIdx] || btns[0]).focus(); } catch (e) { /* không lấy được tiêu điểm */ } }, 20);
+    return close;
   }
+  // uiNotice: thông báo có nút Đóng (giống alert nhưng trong app). opts.onClose: gọi sau khi người dùng đóng.
+  function uiNotice(message, title, opts) {
+    var text = String(message == null ? "" : message);
+    opts = opts || {};
+    return uiAskLayer("notice", title || "Thông báo", h("div", { "data-ui-notice": "1", role: "alert", style: "white-space:pre-line", text: text }), function (close) {
+      var b = btn("Đóng", "", function () { close(); if (opts.onClose) opts.onClose(); }); b.setAttribute("data-ui-ask-ok", "1"); return [b];
+    });
+  }
+  // Thông báo xong rồi tải lại app (sau khôi phục / đặt lại mật khẩu): chỉ tải lại khi người dùng đã đọc và bấm Đóng — như alert() cũ.
+  function uiNoticeReload(message) { return uiNotice(message, null, { onClose: function () { window.location.reload(); } }); }
   // uiConfirm: hỏi Có/Không trong app; chỉ gọi onYes khi người dùng bấm nút đồng ý. opts: okText, cancelText, danger, title, onNo.
+  // Phím Esc = Hủy. Câu hỏi nguy hiểm (danger) để tiêu điểm ở Hủy.
   function uiConfirm(message, onYes, opts) {
     opts = opts || {};
-    modal(opts.title || "Xác nhận", h("div", { "data-ui-confirm": "1", style: "white-space:pre-line", text: String(message == null ? "" : message) }), function (close) {
-      return [btn(opts.cancelText || "Hủy", "", function () { close(); if (opts.onNo) opts.onNo(); }), btn(opts.okText || "Đồng ý", opts.danger ? "red" : "pri", function () { close(); onYes(); })];
-    });
+    return uiAskLayer("confirm", opts.title || "Xác nhận", h("div", { "data-ui-confirm": "1", style: "white-space:pre-line", text: String(message == null ? "" : message) }), function (close) {
+      var no = btn(opts.cancelText || "Hủy", "", function () { close(); if (opts.onNo) opts.onNo(); }), yes = btn(opts.okText || "Đồng ý", opts.danger ? "red" : "pri", function () { close(); onYes(); });
+      no.setAttribute("data-ui-ask-cancel", "1"); yes.setAttribute("data-ui-ask-ok", "1"); return [no, yes];
+    }, opts.danger ? 0 : 1);
   }
   // Hộp nhập MẬT KHẨU (che ký tự, KHÔNG cắt khoảng trắng, không ghi vào dữ liệu/nhật ký). opts: confirm (nhập 2 lần), optional (cho phép bỏ trống), okText
   function askPassword(title, message, opts, cb) {

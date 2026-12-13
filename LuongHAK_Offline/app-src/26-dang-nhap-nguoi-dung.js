@@ -91,7 +91,7 @@
       { k: "ma", label: "Mã công ty (ví dụ HAKQN)" }
     ];
     var skip = btn("Bỏ qua – Một người sử dụng", "", function () {
-      try { submitAccess({ mode: "direct" }); } catch (e) { alert(e.message); }
+      try { submitAccess({ mode: "direct" }); } catch (e) { uiNotice(e.message); }
     });
     skip.setAttribute("data-access-skip", "1");
     return authCard("Thiết lập ban đầu", (licCo && !(db.congty || []).length ? "Công ty: " + licCo["Tên công ty"] + " (" + licCo["Mã công ty"] + ") — theo giấy phép HAK. " : "") + "Chọn Bỏ qua để mở ứng dụng trực tiếp. Để bật đăng nhập, nhập thông tin bên dưới và tạo tài khoản.",
@@ -242,7 +242,7 @@
         return qa.applyCompany({ response: v.r.trim(), username: pending.username, password: v.p, confirmPassword: v.p2 }).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "Không đặt lại được mật khẩu");
           st.o04CompanyRequest = null; st.authView = "";
-          if (r.cleanupPending) alert("Mật khẩu đã đổi. Nhật ký QA còn bước dọn tệp cần kiểm tra.");
+          if (r.cleanupPending) uiNotice("Mật khẩu đã đổi. Nhật ký QA còn bước dọn tệp cần kiểm tra.");
           window.location.reload();
         });
       }, [back]);
@@ -254,7 +254,7 @@
   /** Quên mật khẩu quản trị: tạo yêu cầu HAK4 MỚI (main lưu riêng, dùng một lần) rồi mở màn nhập phản hồi của HAK. */
   function openHakReset() {
     window.hakReset.request().then(function (r) {
-      if (!r || !r.ok) { alert((r && r.error) || "Không tạo được mã yêu cầu"); return; }
+      if (!r || !r.ok) { uiNotice((r && r.error) || "Không tạo được mã yêu cầu"); return; }
       st.hakResetReq = r; st.authView = "hak-reset"; render();
     });
   }
@@ -268,7 +268,7 @@
         return window.hakReset.apply({ response: v.r.replace(/\s+/g, ""), file: req.data, username: v.u, password: v.p, confirmPassword: v.p2 }).then(function (res) {
           if (!res || !res.ok) throw new Error((res && res.error) || "Không đặt lại được mật khẩu");
           st.hakResetReq = null; st.hakResetFile = null; st.authView = "";
-          alert("Đã đặt lại mật khẩu quản trị " + res.user + ". Hãy đăng nhập bằng mật khẩu mới."); window.location.reload();
+          uiNoticeReload("Đã đặt lại mật khẩu quản trị " + res.user + ". Hãy đăng nhập bằng mật khẩu mới.");
         });
       }, [btn("Tạo mã yêu cầu mới", "ghost", openHakReset), btn("← Quay lại đăng nhập", "ghost", function () { st.authView = ""; st.hakResetReq = null; st.hakResetFile = null; render(); })]);
     var card = scr.firstChild, wire = h("textarea", { class: "i", readonly: "readonly", rows: "4", "data-hak-request": "1", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: (st.hakResetReq && st.hakResetReq.wire) || "" });
@@ -276,7 +276,7 @@
     var pick = h("input", { type: "file", accept: ".haksetup", "data-hak-file": "1" });
     pick.addEventListener("change", function () {
       req.data = ""; req.name = ""; var f = pick.files[0]; if (!f) return;
-      if (f.size > 32768) { alert("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); return; }
+      if (f.size > 32768) { uiNotice("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); return; }
       var fr = new FileReader(); fr.onload = function () { req.data = String(fr.result).split(",")[1] || ""; req.name = f.name; }; fr.readAsDataURL(f);
     });
     var box = h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: "Mã yêu cầu gửi HAK" }), wire,
@@ -326,12 +326,12 @@
     [["o", "Mật khẩu hiện tại"], ["p", "Mật khẩu mới (≥ 8 ký tự, có chữ và số)"], ["p2", "Nhập lại mật khẩu mới"]].forEach(function (x) { f[x[0]] = h("input", { class: "i", type: "password", style: "width:100%" }); body.appendChild(h("div", { class: "fld", style: "margin:8px 0" }, [h("label", { text: x[1] }), f[x[0]]])); });
     modal("Đổi mật khẩu — " + session.tenDangNhap, body, function (close) {
       return [forced ? btn("Đăng xuất", "", function () { if (logout("không đổi mật khẩu bắt buộc")) close(); }) : btn("Hủy", "", close), btn("Đổi mật khẩu", "pri", function () {
-        var bad = PERM.validatePassword(f.p.value); if (bad) { alert(bad); return; }
-        if (f.p.value !== f.p2.value) { alert("Hai lần nhập không khớp"); return; }
+        var bad = PERM.validatePassword(f.p.value); if (bad) { uiNotice(bad); return; }
+        if (f.p.value !== f.p2.value) { uiNotice("Hai lần nhập không khớp"); return; }
         AUTH.verify(f.o.value, session).then(function (ok) {
-          if (!ok) { alert("Mật khẩu hiện tại không đúng"); return; }
-          return AUTH.make(f.p.value).then(function (k) { if (!txn(["nguoidung"], function () { Object.assign(session, k, { phaiDoiMK: false, doiMKLuc: new Date().toISOString() }); audit("Đổi mật khẩu", session.tenDangNhap); })) { alert("Chưa đổi mật khẩu: " + lastTxnError); return; } close(); toast("Đã đổi mật khẩu"); render(); });
-        }).catch(function (err) { alert("Lỗi đổi mật khẩu: " + (err && err.message || err)); });
+          if (!ok) { uiNotice("Mật khẩu hiện tại không đúng"); return; }
+          return AUTH.make(f.p.value).then(function (k) { if (!txn(["nguoidung"], function () { Object.assign(session, k, { phaiDoiMK: false, doiMKLuc: new Date().toISOString() }); audit("Đổi mật khẩu", session.tenDangNhap); })) { uiNotice("Chưa đổi mật khẩu: " + lastTxnError); return; } close(); toast("Đã đổi mật khẩu"); render(); });
+        }).catch(function (err) { uiNotice("Lỗi đổi mật khẩu: " + (err && err.message || err)); });
       })];
     });
   }
@@ -351,10 +351,10 @@
       bar.appendChild(btn("Quét lại", "ghost", load));
       var info = {};
       bar.appendChild(btn("Tìm bản hợp lệ mới nhất", "", function () {
-        var r = store.findBestCandidate(); if (!r || !r.ok) { alert("Không kiểm được: " + ((r && r.error) || "")); return; }
+        var r = store.findBestCandidate(); if (!r || !r.ok) { uiNotice("Không kiểm được: " + ((r && r.error) || "")); return; }
         (r.checked || []).forEach(function (c) { info[c.id] = c.ok ? { ok: true, records: c.records } : { ok: false, error: c.error }; });
         if (r.best) info[r.best.id] = { ok: true, records: r.best.records, best: true };
-        paintRows(); alert(r.best ? "Bản hợp lệ mới nhất: " + r.best.name + " (" + (r.best.source === "chosen" ? "thư mục đã chọn" : "thư mục dữ liệu") + ", " + fmtTime(new Date(r.best.mtimeMs).toISOString()) + ", " + r.best.records + " dòng).\nChưa khôi phục gì — bấm “Khôi phục từ bản này” nếu đồng ý." : "Không có bản nào hợp lệ. Xem lý do ở cột Trạng thái.");
+        paintRows(); uiNotice(r.best ? "Bản hợp lệ mới nhất: " + r.best.name + " (" + (r.best.source === "chosen" ? "thư mục đã chọn" : "thư mục dữ liệu") + ", " + fmtTime(new Date(r.best.mtimeMs).toISOString()) + ", " + r.best.records + " dòng).\nChưa khôi phục gì — bấm “Khôi phục từ bản này” nếu đồng ý." : "Không có bản nào hợp lệ. Xem lý do ở cột Trạng thái.");
       }));
       if (!l.candidates.length) { wrap.appendChild(h("div", { class: "empty", text: "Không thấy bản chụp SQLite nào." })); return; }
       var tb = h("tbody"), t = h("table"), tr = h("tr"); ["Nguồn", "Tên", "Thời điểm", "Dung lượng", "Trạng thái", ""].forEach(function (x) { tr.appendChild(h("th", { text: x })); }); t.appendChild(h("thead", {}, [tr])); t.appendChild(tb);
@@ -367,11 +367,12 @@
           x.appendChild(h("td", { class: "t", "data-cand-status": st ? (st.ok ? "ok" : "bad") : "unknown", text: !st ? (c.shaConflict ? "chưa kiểm — cùng tên nhưng nội dung KHÁC bản ở nguồn kia" : "chưa kiểm") : st.ok ? "hợp lệ, " + st.records + " dòng" + (st.best ? " (mới nhất hợp lệ)" : "") : "KHÔNG dùng được: " + st.error }));
           var act = h("td", {}); act.appendChild(btn("Kiểm tra", "ghost", function () { check(c); }));
           if (!st || st.ok) act.appendChild(btn("Khôi phục từ bản này", "pri", function () {
-            var s0 = info[c.id] || check(c); if (!s0.ok) { alert("Bản này không dùng được: " + s0.error); return; }
-            if (!confirm("KHÔI PHỤC từ " + (c.source === "chosen" ? "thư mục SQLite đã chọn" : "thư mục dữ liệu") + ":\n" + c.name + "\nThời điểm: " + fmtTime(new Date(c.mtimeMs).toISOString()) + ", " + s0.records + " dòng.\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có. File hiện tại KHÔNG bị xóa: được cất cạnh với tên 'data.sqlite.truoc-khoi-phuc-…' và 'data.json.truoc-khoi-phuc-…'. Bản nguồn không bị sửa. Tiếp tục?")) return;
-            var r = store.restoreCandidate(c.id);
-            if (r && r.ok) { alert("Đã khôi phục: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); window.location.reload(); }
-            else alert("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+            var s0 = info[c.id] || check(c); if (!s0.ok) { uiNotice("Bản này không dùng được: " + s0.error); return; }
+            uiConfirm("KHÔI PHỤC từ " + (c.source === "chosen" ? "thư mục SQLite đã chọn" : "thư mục dữ liệu") + ":\n" + c.name + "\nThời điểm: " + fmtTime(new Date(c.mtimeMs).toISOString()) + ", " + s0.records + " dòng.\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có. File hiện tại KHÔNG bị xóa: được cất cạnh với tên 'data.sqlite.truoc-khoi-phuc-…' và 'data.json.truoc-khoi-phuc-…'. Bản nguồn không bị sửa. Tiếp tục?", function () {
+              var r = store.restoreCandidate(c.id);
+              if (r && r.ok) { uiNoticeReload("Đã khôi phục: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); }
+              else uiNotice("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+            }, { title: "Khôi phục dữ liệu", okText: "Khôi phục", danger: true });
           }));
           x.appendChild(act); tb.appendChild(x);
         });
@@ -390,24 +391,27 @@
     if (sn && sn.exists) {
       c.appendChild(h("div", { class: sn.ok ? "hint" : "warn", "data-snapshot": sn.ok ? "ok" : "bad", text: sn.ok ? "Bản chụp SQLite gần nhất: " + fmtTime(sn.mtime) + ", " + sn.records + " dòng dữ liệu, " + Math.round(sn.size / 1024) + " KB. Đã kiểm hợp lệ." : "Có bản chụp SQLite nhưng KHÔNG dùng được: " + (sn.error || "") }));
       if (sn.ok && store && store.restoreSnapshot) bar.appendChild(btn("⬆ Khôi phục từ bản chụp SQLite", "pri", function () {
-        if (!confirm("KHÔI PHỤC từ bản chụp SQLite (" + fmtTime(sn.mtime) + ", " + sn.records + " dòng).\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có trong bản chụp. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?")) return;
-        var r = store.restoreSnapshot();
-        if (r && r.ok) { alert("Đã khôi phục từ bản chụp SQLite: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); window.location.reload(); }
-        else alert("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+        uiConfirm("KHÔI PHỤC từ bản chụp SQLite (" + fmtTime(sn.mtime) + ", " + sn.records + " dòng).\n\nDữ liệu thay đổi SAU thời điểm này sẽ không có trong bản chụp. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?", function () {
+          var r = store.restoreSnapshot();
+          if (r && r.ok) { uiNoticeReload("Đã khôi phục từ bản chụp SQLite: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); }
+          else uiNotice("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+        }, { title: "Khôi phục dữ liệu", okText: "Khôi phục", danger: true });
       }));
     }
     if (store && store.restoreCandidates) { var cp0 = snapshotCandidatesPanel(); c.appendChild(cp0); }
     if (store && store.restorePackageSnapshot) bar.appendChild(btn("⬆ Khôi phục từ gói Full Backup (bản chụp SQLite)…", "", function () {
-      if (!confirm("Chọn một gói Full Backup (.zip) có bản chụp SQLite (gói tạo từ bản 2.0.38 trở lên).\n\nDữ liệu thay đổi SAU thời điểm tạo gói sẽ không có. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?")) return;
-      var r = store.restorePackageSnapshot();
-      if (r && r.cancelled) return;
-      if (r && r.ok) { alert("Đã khôi phục từ gói: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); window.location.reload(); }
-      else alert("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+      uiConfirm("Chọn một gói Full Backup (.zip) có bản chụp SQLite (gói tạo từ bản 2.0.38 trở lên).\n\nDữ liệu thay đổi SAU thời điểm tạo gói sẽ không có. File dữ liệu hiện tại KHÔNG bị xóa: được cất cạnh với tên có 'truoc-khoi-phuc'. Tiếp tục?", function () {
+        var r = store.restorePackageSnapshot();
+        if (r && r.cancelled) return;
+        if (r && r.ok) { uiNoticeReload("Đã khôi phục từ gói: " + r.records + " dòng (trước đó: " + (r.before == null ? "không đọc được" : r.before) + "). File cũ được cất: " + (r.kept || []).join(", ")); }
+        else uiNotice("Không khôi phục được: " + ((r && r.error) || "không rõ lý do"));
+      }, { title: "Khôi phục dữ liệu", okText: "Chọn gói", danger: true });
     }));
     if (store) bar.appendChild(btn("📂 Mở thư mục dữ liệu", "", function () { store.openFolder(); }));
     bar.appendChild(btn("Bắt đầu với dữ liệu trống", "red", function () {
-      if (!confirm("Cất file hỏng sang tên khác (KHÔNG xóa) và bắt đầu với dữ liệu trống?")) return;
-      var q = store && store.quarantine && store.quarantine(); db = {}; readOnly = false; loadError = null; ensureTables(); saveNow(); render(); alert("File hỏng đã được giữ lại với tên: " + (q || "(không có)"));
+      uiConfirm("Cất file hỏng sang tên khác (KHÔNG xóa) và bắt đầu với dữ liệu trống?", function () {
+        var q = store && store.quarantine && store.quarantine(); db = {}; readOnly = false; loadError = null; ensureTables(); saveNow(); render(); uiNotice("File hỏng đã được giữ lại với tên: " + (q || "(không có)"));
+      }, { okText: "Bắt đầu dữ liệu trống", danger: true });
     }));
     c.appendChild(bar);
     var list = (loadError.backups || []).slice(0, 30);
@@ -416,7 +420,7 @@
       var tb = h("tbody");
       list.forEach(function (b) {
         var x = h("tr"); [b.name, fmtTime(b.mtime), Math.round(b.size / 1024) + " KB"].forEach(function (v) { x.appendChild(h("td", { class: "t", text: v })); });
-        x.appendChild(h("td", {}, [btn("Khôi phục bản này", "pri", function () { var r = store.readBackup(b.name); if (!r.ok) { alert(r.error); return; } restoreFromText(r.text, b.name, { quarantine: true }); })]));
+        x.appendChild(h("td", {}, [btn("Khôi phục bản này", "pri", function () { var r = store.readBackup(b.name); if (!r.ok) { uiNotice(r.error); return; } restoreFromText(r.text, b.name, { quarantine: true }); })]));
         tb.appendChild(x);
       });
       t.appendChild(tb); c.appendChild(h("div", { class: "tw" }, [t]));
@@ -429,8 +433,8 @@
     if (!txn(Object.keys(sd), function () {
       Object.keys(sd).forEach(function (k) { if (!db[k].length) { db[k] = sd[k]; done.push(DM[k].ten); } else skip.push(DM[k].ten); });
       if (done.length) audit("Nạp danh mục chuẩn", done.join(", "));
-    })) { alert("Chưa nạp danh mục: " + lastTxnError); return; }
+    })) { uiNotice("Chưa nạp danh mục: " + lastTxnError); return; }
     render();
-    alert((done.length ? "Đã nạp: " + done.join(", ") + "\n" : "") + (skip.length ? "Giữ nguyên (đã có dữ liệu): " + skip.join(", ") + "\n" : "") + "\nSố liệu lấy theo danh mục thật của HAK (QL_NHANSU). Kế toán kiểm tra lại đơn giá, tỷ lệ BH, biểu thuế theo quy định hiện hành.");
+    uiNotice((done.length ? "Đã nạp: " + done.join(", ") + "\n" : "") + (skip.length ? "Giữ nguyên (đã có dữ liệu): " + skip.join(", ") + "\n" : "") + "\nSố liệu lấy theo danh mục thật của HAK (QL_NHANSU). Kế toán kiểm tra lại đơn giá, tỷ lệ BH, biểu thuế theo quy định hiện hành.");
   }
 

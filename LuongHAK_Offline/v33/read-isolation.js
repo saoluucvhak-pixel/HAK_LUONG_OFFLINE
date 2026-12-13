@@ -13,6 +13,8 @@ const HR_TABLES = ["nhanvien", "nhanthan", "nghiepvu_nhansu", "hopdong", "canhan
 // congtac / nghiphep / nghiom: kế toán lương cần để tính công, nhưng tài khoản không có hr.view lẫn quyền lương thì không đọc được.
 const HR_OR_PAYROLL_TABLES = ["chitiethd", "thanhtoan", "congtac", "nghiphep", "nghiom"];
 const PAYROLL_TABLES = ["ttluong", "kyluong", "kyluong_lichsu"];
+// Phiếu duyệt bảng lương (người lập/người duyệt/mã băm kỳ): chỉ phiên có payroll.view, payroll.calc hoặc payroll.approve đọc được (v2.1.55).
+const PAYROLL_APPROVAL_TABLES = ["payrollApprovals"];
 const INPUT_TABLES = ["chamcong", "sanluong", "bandam", "psluong", "ungluong", "tiencom", "_inputReviews", "productionAttendance", "sl_chuyenky"];
 // Thưởng/trừ, tạm ứng, suất cơm: người xem được bảng lương (payroll.view/payroll.calc) cũng cần đọc để đối chiếu → chỉ ẩn khi thiếu CẢ input.view lẫn quyền lương.
 // productionAttendance (công theo sản lượng) và sl_chuyenky (sản lượng chuyển kỳ) cũng cần cho tính lương.
@@ -71,6 +73,7 @@ function hiddenTablesForPerms(perms) {
   if (!p.includes("hr.view")) HR_TABLES.forEach((t) => hidden.add(t));
   const payrollReader = p.includes("payroll.view") || p.includes("payroll.calc");
   if (!payrollReader) PAYROLL_TABLES.forEach((t) => hidden.add(t));
+  if (!payrollReader && !p.includes("payroll.approve")) PAYROLL_APPROVAL_TABLES.forEach((t) => hidden.add(t));
   if (!p.includes("hr.view") && !payrollReader) HR_OR_PAYROLL_TABLES.forEach((t) => hidden.add(t));
   if (!p.includes("input.view")) {
     INPUT_TABLES.forEach((t) => { if (!(payrollReader && INPUT_OR_PAYROLL_TABLES.includes(t))) hidden.add(t); });
@@ -138,6 +141,7 @@ module.exports = {
   HR_TABLES,
   HR_OR_PAYROLL_TABLES,
   PAYROLL_TABLES,
+  PAYROLL_APPROVAL_TABLES,
   INPUT_TABLES,
   INPUT_OR_PAYROLL_TABLES,
   sanitizePreAuthDoc,

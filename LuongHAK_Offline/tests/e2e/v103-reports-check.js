@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10.3 (đợt chỉnh theo góp ý) — Báo cáo lương: Bảng tổng hợp lương (nhóm theo phòng ban), Phiếu lương 3 phần, Khấu trừ thuế TNCN, bảng tính lương giao diện tối, Từ–Đến mặc định theo kỳ. Dữ liệu GIẢ LẬP.
 /* global document, getComputedStyle */
 "use strict";

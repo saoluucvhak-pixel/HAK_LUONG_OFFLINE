@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10 — duyệt từng màn hình ở 3 độ phân giải: mở thật trên Electron, chụp ảnh, kiểm tra không tràn ngang trang, không lỗi JS.
 // Chạy: xvfb-run -a node tests/e2e/v10-screens.js   (ảnh ra thư mục E2E_SHOTS hoặc ./v10-screens-out; báo cáo JSON: docs/V10_SCREEN_CHECK.json)
 /* global document */

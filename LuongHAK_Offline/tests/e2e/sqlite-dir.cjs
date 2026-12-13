@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // v2.1.5: chọn thư mục sao lưu SQLite trên Electron THẬT (dữ liệu giả): chọn thư mục → lưu cấu hình → bấm Sao lưu → bản chụp chép sang thư mục đó, SHA-256 khớp → "Về mặc định".
 // Chạy: PLAYWRIGHT_MODULE=playwright xvfb-run -a node tests/e2e/sqlite-dir.cjs
 /* global window */

@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // v2.1.7: khôi phục từ bản chụp SQLite ở THƯ MỤC SAO LƯU ĐÃ CHỌN trên Electron THẬT (dữ liệu giả).
 // Luồng: chọn thư mục SQLite → Sao lưu → làm hỏng data.sqlite + xóa sạch backups/ → mở lại → màn khôi phục hiện bản ở thư mục đã chọn → khôi phục → đăng nhập → dữ liệu khớp.
 // Ca 2: thư mục đã chọn bị mất (USB rút) → màn khôi phục báo rõ nguyên nhân + đường dẫn, không treo.

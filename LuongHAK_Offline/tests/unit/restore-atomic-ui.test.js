@@ -4,12 +4,12 @@ const src=fs.readFileSync(path.join(__dirname,"../../app.js"),"utf8");
 function env(initial,saveOK,hasFile=true){
   const alerts=[],toasts=[],writes=[];
   const c={C:{accessMode:require("../../core/access-mode")},db:initial,dirty:hasFile,session:null,readOnly:false,loadError:null,ALL:{nhanvien:{}},HRT:{},need:()=>true,
-    SCH:{validate:()=>({fatal:[],errors:[]})},chotSummary:()=>({}),summarize:()=>"synthetic",confirm:()=>true,
+    SCH:{validate:()=>({fatal:[],errors:[]})},chotSummary:()=>({}),summarize:()=>"synthetic",confirm:()=>true,uiConfirm:(m,yes)=>yes(),
     backupNow:()=>hasFile?"synthetic-backup.json":null,store:{hasDataFile:()=>hasFile},
     HRM:{migrate:()=>[]},INT:{normalizeDataset:()=>({messages:[]})},cleanImportedData:()=>[],ensureTables:()=>{if(!c.db.auditlog)c.db.auditlog=[];},
     PERM:{findUser:()=>null},audit:()=>c.db.auditlog.push({thaoTac:"Restore test"}),
     saveNow:()=>{writes.push(JSON.stringify(c.db));c.lastSaveError=saveOK?"":"SIMULATED_WRITE_FAILURE";return saveOK;},
-    alert:m=>alerts.push(m),toast:m=>toasts.push(m),render:()=>{},st:{kq:{stale:true}}};
+    alert:m=>alerts.push(m),uiNotice:m=>alerts.push(m),toast:m=>toasts.push(m),render:()=>{},st:{kq:{stale:true}}};
   vm.createContext(c);
   vm.runInContext(src.slice(src.indexOf("  function backupOrBlock("),src.indexOf("  // Người thực hiện:")),c);
   vm.runInContext(src.slice(src.indexOf("  function restoreFromText("),src.indexOf("  /** Lịch sao lưu")),c);

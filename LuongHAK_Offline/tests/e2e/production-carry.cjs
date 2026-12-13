@@ -1,4 +1,5 @@
 'use strict';
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 require("./harness-env.cjs");
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {_electron}=require('playwright'),{fixture}=require('../fixtures/production-carry'),G=require('../../main/payroll-gate'),X=require('../../xlsx.full.min.js');

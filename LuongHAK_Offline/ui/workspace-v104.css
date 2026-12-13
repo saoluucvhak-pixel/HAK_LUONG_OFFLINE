@@ -69,7 +69,7 @@ main{padding:22px 26px}#top{background:var(--card);padding:11px 26px}
 .hak-catalog-metric{display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:7px;padding:11px;min-width:0}
 .hak-catalog-metric small{display:block;font-size:10px;color:var(--mut)}.hak-catalog-metric strong{display:block;font-size:21px;line-height:1.3}
 .hak-metric-icon{display:grid;place-items:center;background:var(--brand);color:var(--card);width:34px;height:36px;border-radius:6px;font-size:21px;flex-shrink:0}
-.tone-1 .hak-metric-icon{background:#21884a;color:white}.tone-2 .hak-metric-icon{background:#8270de;color:white}.tone-3 .hak-metric-icon{background:#268eab;color:white}
+.tone-1 .hak-metric-icon{background:var(--tone1);color:var(--toneInk)}.tone-2 .hak-metric-icon{background:var(--tone2);color:var(--toneInk)}.tone-3 .hak-metric-icon{background:var(--tone3);color:var(--toneInk)}
 .hak-workspace .hak-master-guide{margin:0 14px 8px}.hak-master-guide summary{padding:5px 8px;font-size:10px}
 .hak-workspace .hak-workspace-toolbar{padding:8px 12px;gap:6px}.hak-workspace-toolbar input{min-width:150px!important;flex:1}.hak-workspace-toolbar select{max-width:155px}
 .hak-workspace.is-compact .ot-list td,.hak-workspace.is-compact .ot-list th{padding:8px 6px;font-size:10px;overflow-wrap:normal}

@@ -19,8 +19,8 @@
     // Phòng ban của dòng chấm công = tổ hiệu lực tại ngày cuối kỳ (từ hồ sơ/phụ lục), KHÔNG lấy từ bảng lương: lọc không phụ thuộc quyền xem lương hay việc tính lương thành công.
     if (shared) { var deptRes = window.HAKUi.inputDept.create(db, HRM), endDay = kyEndDay(); db.nhanvien.forEach(function (n) { deptOf[n["Mã NV"]] = deptRes.at(n["Mã NV"], endDay).pb; }); }
     if (st.ktReturn && ["chamcong", "sanluong", "bandam"].indexOf(key) >= 0) {
-      bar.appendChild(btn("Quay lại kiểm tra kỳ lương", "ghost", function () {
-        if (!leaveOk()) return;
+      bar.appendChild(btn("Quay lại kiểm tra kỳ lương", "ghost", function back() {
+        if (!leaveOk(back)) return;
         var period = st.ktReturn; st.ktReturn = null;
         st.nam = Number(period.slice(0, 4)); st.thang = Number(period.slice(5, 7));
         st.tab = "ktbl"; saveUi(); render();
@@ -29,7 +29,7 @@
     var q = h("span"); // ô tìm nằm trong HAK Smart Filter (sfm) — cùng một trạng thái st.qs[key]
     var sfm = null, lastScan = null;
     var newRow = function () { var r = Object.assign({}, def.def || {}); if (def.kyCol) r[def.kyCol] = kyStr(); if (def.dateCol) r[def.dateCol] = kyStr() + "-01"; return r; };
-    if (!locked && isCat) bar.appendChild(btn("＋ Thêm mới", "pri", function () { if (!need(editPerm)) return; var e0 = cedit(key); if (e0 && e0.dirty && !confirm("Đang có thay đổi chưa lưu — bỏ để thêm mới?")) return; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: newRow(), dirty: false, state: "EDITING" }; draw(); }, "Tạo dòng mới ở chế độ nháp — chỉ ghi khi bấm Lưu"));
+    if (!locked && isCat) bar.appendChild(btn("＋ Thêm mới", "pri", function () { if (!need(editPerm)) return; var e0 = cedit(key); var go = function () { st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: newRow(), dirty: false, state: "EDITING" }; draw(); }; if (e0 && e0.dirty) { uiConfirm("Đang có thay đổi chưa lưu — bỏ để thêm mới?", go, { okText: "Bỏ thay đổi", danger: true }); return; } go(); }, "Tạo dòng mới ở chế độ nháp — chỉ ghi khi bấm Lưu"));
     else if (!locked) bar.appendChild(btn(key === "bandam" && pumpMode === "direct" ? "Giao trực tiếp cho Mã NV…" : "＋ Thêm dòng", "pri", function () { if (!need(editPerm)) return; if (key === "bandam") { bandamEntryForm(null, draw, pumpMode); return; } if (!commit(REPO.plan("insert", key, null, newRow(), { what: "thêm dòng" }), { audit: theoKy ? false : "retro", action: "Thêm dòng danh mục" })) return; save(key); st.qs[key] = ""; q.value = ""; st.pg[key] = 1e9; draw(); var tw = body; tw.scrollTop = tw.scrollHeight; }));
     bar.appendChild(q); bar.appendChild(cnt); bar.appendChild(h("span", { class: "sp" }));
     if (key === "sanluong" || (key === "bandam" && pumpMode === "team")) bar.appendChild(btn(key === "bandam" ? "Mẫu Excel chia tổ" : "📄 Tải file mẫu", "", function () { downloadPBTemplate(key); }, "Mẫu phiếu cân như công cụ phân bổ khối lượng: Mã phòng ban (tổ) + NV vắng"));
@@ -44,11 +44,11 @@
     if (inputReview) {
       bar.appendChild(btn("Lưu để tính lương", "pri", function () {
         if (!need("input.edit")) return;
-        if (locked) { alert("Kỳ đang khóa — không thay đổi trạng thái lưu."); return; }
-        try { C.inputReview.assertValid(db, key, kyStr(), pumpMode); } catch (e) { alert(e.message); return; }
+        if (locked) { uiNotice("Kỳ đang khóa — không thay đổi trạng thái lưu."); return; }
+        try { C.inputReview.assertValid(db, key, kyStr(), pumpMode); } catch (e) { uiNotice(e.message); return; }
         var errors = INT.check(db).filter(function (x) { return x.level === "Critical" && (x.area === key || x.area === ALL[key].ten); });
-        if (errors.length) { alert("Kiểm tra dữ liệu trước khi lưu: " + errors.map(function (x) { return x.msg; }).join("; ")); return; }
-        if (!txn(["_inputReviews"], function () { C.inputReview.approve(db, key, kyStr(), pumpMode, currentUser()); audit("Lưu để tính lương", key + " " + kyStr() + " " + pumpMode); })) { alert("Chưa lưu để tính lương: " + lastTxnError); return; }
+        if (errors.length) { uiNotice("Kiểm tra dữ liệu trước khi lưu: " + errors.map(function (x) { return x.msg; }).join("; ")); return; }
+        if (!txn(["_inputReviews"], function () { C.inputReview.approve(db, key, kyStr(), pumpMode, currentUser()); audit("Lưu để tính lương", key + " " + kyStr() + " " + pumpMode); })) { uiNotice("Chưa lưu để tính lương: " + lastTxnError); return; }
         draw(); toast("Đã lưu để tính lương kỳ " + kyStr());
       }));
       card.appendChild(reviewState);
@@ -194,28 +194,34 @@
       if (errs.length) { e.state = "EDITING"; e.err = errs.join(" · "); draw(); return; }
       e.state = "SAVING";
       var plan = e.mode === "new" ? REPO.plan("insert", key, null, Object.assign({}, e.draft, cleaned), { what: "thêm danh mục" }) : REPO.plan("update", key, db[key][e.ri], cleaned, { what: "sửa danh mục" });
-      if (!plan.ok) { e.state = "EDITING"; e.err = plan.msg; draw(); alert(plan.msg); return; }
-      if (plan.retro && !can("retro.edit")) { e.state = "EDITING"; alert("⛔ Không thể lưu: dữ liệu có hiệu lực trong kỳ lương đã chốt.\nChỉ Admin được sửa dữ liệu hồi tố (quy tắc Q-14)."); draw(); return; }
-      if (plan.retro && !confirm("⚠ " + retroText(plan.impact) + "\n\nTiếp tục lưu?")) { e.state = "EDITING"; draw(); return; }
-      if (!commit(plan, { audit: "always", action: e.mode === "new" ? "Thêm danh mục" : "Sửa danh mục" })) { e.state = "EDITING"; e.err = "Không lưu được — dữ liệu nháp được giữ để sửa tiếp"; draw(); return; }
-      save(key); delete st.cedit[key]; draw(); updateNav(); toast("✓ Đã lưu " + (def.ten || key));
+      if (!plan.ok) { e.state = "EDITING"; e.err = plan.msg; draw(); uiNotice(plan.msg); return; }
+      if (plan.retro && !can("retro.edit")) { e.state = "EDITING"; uiNotice("⛔ Không thể lưu: dữ liệu có hiệu lực trong kỳ lương đã chốt.\nChỉ Admin được sửa dữ liệu hồi tố (quy tắc Q-14)."); draw(); return; }
+      var go = function () {
+        if (!commit(plan, { audit: "always", action: e.mode === "new" ? "Thêm danh mục" : "Sửa danh mục" })) { e.state = "EDITING"; e.err = "Không lưu được — dữ liệu nháp được giữ để sửa tiếp"; draw(); return; }
+        save(key); delete st.cedit[key]; draw(); updateNav(); toast("✓ Đã lưu " + (def.ten || key));
+      };
+      if (plan.retro) { uiConfirm("⚠ " + retroText(plan.impact) + "\n\nTiếp tục lưu?", go, { okText: "Lưu", onNo: function () { e.state = "EDITING"; draw(); } }); return; }
+      go();
     }
-    function catCancel() { var e = cedit(key); if (e && e.dirty && !confirm("Bỏ các thay đổi chưa lưu?")) return; delete st.cedit[key]; draw(); }
+    function catCancel() { var e = cedit(key); var go = function () { delete st.cedit[key]; draw(); }; if (e && e.dirty) { uiConfirm("Bỏ các thay đổi chưa lưu?", go, { okText: "Bỏ thay đổi", danger: true }); return; } go(); }
     function catRemove(ri, r) {
       if (!need(editPerm)) return;
       var u = catUsage(key, r, def), stopCol = def.cols.indexOf("Trạng thái") >= 0 ? "Trạng thái" : (def.cols.indexOf("Hiệu lực đến") >= 0 ? "Hiệu lực đến" : null);
       if (u.n || u.closed) {
-        if (!stopCol) { alert("⛔ Mã này đã được dùng ở: " + u.where.join(", ") + ".\nBảng này không có cột Trạng thái/Hiệu lực đến nên không thể Ngừng hiệu lực, và KHÔNG được xóa để giữ khả năng xem lại kỳ lương cũ."); return; }
-        if (!confirm("Mã đã được dùng ở: " + u.where.join(", ") + ".\nKhông xóa — chỉ NGỪNG HIỆU LỰC (vẫn giữ lịch sử). Tiếp tục?")) return;
-        var patch = {}; patch[stopCol] = stopCol === "Trạng thái" ? "Ngừng" : todayIso();
-        var pS = REPO.plan("update", key, r, patch, { what: "ngừng hiệu lực" }); if (!pS.ok) { alert(pS.msg); return; }
-        if (!commit(pS, { audit: "always", action: "Ngừng hiệu lực danh mục" })) return;
-        save(key); draw(); toast("Đã ngừng hiệu lực"); return;
+        if (!stopCol) { uiNotice("⛔ Mã này đã được dùng ở: " + u.where.join(", ") + ".\nBảng này không có cột Trạng thái/Hiệu lực đến nên không thể Ngừng hiệu lực, và KHÔNG được xóa để giữ khả năng xem lại kỳ lương cũ."); return; }
+        uiConfirm("Mã đã được dùng ở: " + u.where.join(", ") + ".\nKhông xóa — chỉ NGỪNG HIỆU LỰC (vẫn giữ lịch sử). Tiếp tục?", function () {
+          var patch = {}; patch[stopCol] = stopCol === "Trạng thái" ? "Ngừng" : todayIso();
+          var pS = REPO.plan("update", key, r, patch, { what: "ngừng hiệu lực" }); if (!pS.ok) { uiNotice(pS.msg); return; }
+          if (!commit(pS, { audit: "always", action: "Ngừng hiệu lực danh mục" })) return;
+          save(key); draw(); toast("Đã ngừng hiệu lực");
+        }, { okText: "Ngừng hiệu lực" });
+        return;
       }
-      var pX = REPO.plan("remove", key, r, null, { what: "xóa danh mục" }); if (!pX.ok) { alert(pX.msg); return; }
-      if (!confirm("Mã chưa được dùng ở đâu. Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""))) return;
-      if (!commit(pX, { audit: "always", action: "Xóa dòng danh mục" })) return;
-      save(key); draw(); updateNav();
+      var pX = REPO.plan("remove", key, r, null, { what: "xóa danh mục" }); if (!pX.ok) { uiNotice(pX.msg); return; }
+      uiConfirm("Mã chưa được dùng ở đâu. Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""), function () {
+        if (!commit(pX, { audit: "always", action: "Xóa dòng danh mục" })) return;
+        save(key); draw(); updateNav();
+      }, { okText: "Xóa", danger: true });
     }
     function catActions(ri, r, editing) {
       var td = h("td", { class: "catact", style: "white-space:nowrap;text-align:center" }), e = cedit(key);
@@ -233,7 +239,7 @@
         b.appendChild(h("div", { class: "tw" }, [t]));
         modal("Chi tiết — " + def.ten, b, function (close) { return [btn("Đóng", "", close)]; });
       }, "Xem toàn bộ trường của dòng (chỉ xem)"));
-      td.appendChild(btn("Sửa", "ghost", function () { if (busy && !confirm("Đang sửa một dòng khác" + (cedit(key).dirty ? " (có thay đổi chưa lưu)" : "") + " — bỏ để sửa dòng này?")) return; if (!need(editPerm)) return; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "edit", ri: ri, draft: Object.assign({}, r), dirty: false, state: "EDITING" }; draw(); }, "Sửa dòng này (chưa ghi cho tới khi bấm Lưu)"));
+      td.appendChild(btn("Sửa", "ghost", function () { if (!need(editPerm)) return; var go = function () { st.cedit = st.cedit || {}; st.cedit[key] = { mode: "edit", ri: ri, draft: Object.assign({}, r), dirty: false, state: "EDITING" }; draw(); }; if (busy) { uiConfirm("Đang sửa một dòng khác" + (cedit(key).dirty ? " (có thay đổi chưa lưu)" : "") + " — bỏ để sửa dòng này?", go, { okText: "Bỏ dòng kia", danger: true }); return; } go(); }, "Sửa dòng này (chưa ghi cho tới khi bấm Lưu)"));
       td.appendChild(btn("Sao chép", "ghost", function () { if (!need(editPerm)) return; var c2 = Object.assign({}, r); delete c2._id; st.cedit = st.cedit || {}; st.cedit[key] = { mode: "new", ri: -1, draft: c2, dirty: true, state: "EDITING" }; draw(); }, "Tạo dòng mới từ dòng này (nháp)"));
       td.appendChild(btn("Lịch sử", "ghost", function () { catHistory(key, r, def); }));
       td.appendChild(btn("Xóa / Ngừng", "red ghost", function () { catRemove(ri, r); }, "Mã chưa dùng: xóa · đã dùng: ngừng hiệu lực"));
@@ -245,7 +251,7 @@
       body.innerHTML = "";
       if (inputReview) {
         var badRows = (db[key] || []).map(function (r, i) { return {r:r,i:i}; }).filter(function (x) { return !VAL.rowPeriod(key,x.r); });
-        if (badRows.length) { var badBox = h("div", {class:"warn", "data-invalid-input":key}, [h("b",{text:badRows.length + " dòng lỗi ngày/kỳ — cần sửa trước khi tính lương"})]); badRows.forEach(function (x) { badBox.appendChild(h("div", {}, [h("span",{text:(x.r["Phiếu cân"] || x.r["Mã NV"] || "Dòng " + (x.i+1)) + " · "}), btn("Sửa dòng lỗi", "", function () { if(key === "bandam")bandamEntryForm(x.i,draw);else inputRowEdit(key,ALL[key],x.i,draw); }), btn("Xóa dòng lỗi", "red ghost", function () { if(!need(editPerm)||!confirm("Xóa dòng lỗi này?"))return;if(!txn([key],function(){return !!commit(REPO.plan("remove",key,db[key][x.i],null));})){alert(lastTxnError);return;}draw(); })])); }); body.appendChild(badBox); }
+        if (badRows.length) { var badBox = h("div", {class:"warn", "data-invalid-input":key}, [h("b",{text:badRows.length + " dòng lỗi ngày/kỳ — cần sửa trước khi tính lương"})]); badRows.forEach(function (x) { badBox.appendChild(h("div", {}, [h("span",{text:(x.r["Phiếu cân"] || x.r["Mã NV"] || "Dòng " + (x.i+1)) + " · "}), btn("Sửa dòng lỗi", "", function () { if(key === "bandam")bandamEntryForm(x.i,draw);else inputRowEdit(key,ALL[key],x.i,draw); }), btn("Xóa dòng lỗi", "red ghost", function () { if (!need(editPerm)) return; var row0 = db[key][x.i]; uiConfirm("Xóa dòng lỗi này?", function () { if (!txn([key], function () { return !!commit(REPO.plan("remove", key, row0, null)); })) { uiNotice(lastTxnError); return; } draw(); }, { okText: "Xóa", danger: true }); })])); }); body.appendChild(badBox); }
       }
       var sc = scan(), idx = sc.idx.slice(), qq = qOf(key), nameOf = sc.nameOf, LKMAP = sc.LKMAP;
       if (pcMode) {
@@ -295,7 +301,7 @@
         var ced = isCat ? cedit(key) : null, editing = !!ced && ced.ri === ri, r = ri === -1 ? ced.draft : db[key][ri], tr = h("tr", { class: editing ? "catedit" : "" }), tot = h("td", { class: "r" });
         var rowLocked = locked || (["chamcong", "sanluong", "bandam"].indexOf(key) >= 0 && (db.sl_chuyenky || []).some(function (x) { return x.source === VAL.rowPeriod(key, r); }));
         tr.appendChild(h("td", { class: "t stk", text: n + 1 }));
-        if (["chamcong", "sanluong", "bandam"].indexOf(key) >= 0) tr.appendChild(h("td", { style: "position:sticky;left:36px;z-index:1;background:var(--bg,#fff)" }, rowLocked ? [h("span", { text: "Đã khóa" })] : [btn("Sửa", "ghost", function () { if (key === "bandam") bandamEntryForm(ri, draw); else inputRowEdit(key, def, ri, draw); }), btn("Xóa", "red ghost", function () { if (!need(editPerm) || !confirm("Xóa dòng này?")) return; if (!txn([key], function () { return !!commit(REPO.plan("remove", key, db[key][ri], null), { action: "Xóa dòng nhập liệu" }); })) { alert("Chưa xóa: " + lastTxnError); return; } draw(); })]));
+        if (["chamcong", "sanluong", "bandam"].indexOf(key) >= 0) tr.appendChild(h("td", { style: "position:sticky;left:36px;z-index:1;background:var(--bg,#fff)" }, rowLocked ? [h("span", { text: "Đã khóa" })] : [btn("Sửa", "ghost", function () { if (key === "bandam") bandamEntryForm(ri, draw); else inputRowEdit(key, def, ri, draw); }), btn("Xóa", "red ghost", function () { if (!need(editPerm)) return; var row0 = db[key][ri]; uiConfirm("Xóa dòng này?", function () { if (!txn([key], function () { return !!commit(REPO.plan("remove", key, row0, null), { action: "Xóa dòng nhập liệu" }); })) { uiNotice("Chưa xóa: " + lastTxnError); return; } draw(); }, { okText: "Xóa", danger: true }); })]));
         var updTot = function () { var s = 0; DAYS.forEach(function (d) { s += E.tachCong(r[d]).soCong; }); tot.textContent = s ? fmt(Math.round(s * 100) / 100) : ""; };
         vis.forEach(function (c, ci) {
           var isDay = /^\d\d$/.test(c), cls = isDay ? "day" : "";
@@ -316,9 +322,9 @@
             if (n.error) { toast("⚠ " + c + ": " + n.error); inp.value = r[c] == null ? "" : r[c]; return; }
             var patch = {}; patch[c] = n.value;
             // Kỳ đã chốt, ô ngày sai, quyền, hồi tố (danh mục chồng lên kỳ đã chốt: chỉ Admin, cảnh báo + nhật ký) — repository kiểm tra
-            var idE = ID.checkWrite(db, key, r, patch); if (idE) { alert(idE); inp.value = r[c] == null ? "" : r[c]; return; } // 1 người 1 Mã NV (CCCD)
+            var idE = ID.checkWrite(db, key, r, patch); if (idE) { uiNotice(idE); inp.value = r[c] == null ? "" : r[c]; return; } // 1 người 1 Mã NV (CCCD)
             var pE = REPO.plan("update", key, r, patch, { what: "sửa dòng này", checkDup: CT_KEY[key] });
-            if (!pE.ok) { alert(pE.msg); inp.value = r[c] == null ? "" : r[c]; return; }
+            if (!pE.ok) { uiNotice(pE.msg); inp.value = r[c] == null ? "" : r[c]; return; }
             var dc = isDay && key === "chamcong" ? VAL.dayCell(c, n.value, r["Kỳ"], knownPcLabels) : null;
             if (dc && dc.warn) toast("⚠ " + dc.warn);
             if (n.warn) toast("⚠ " + n.warn);
@@ -342,43 +348,44 @@
             if (txt.indexOf("\t") < 0 && txt.indexOf("\n") < 0) return;
             ev.preventDefault();
             if (!need(editPerm)) return;
-            if (!theoKy && GRD.closedPeriods(db).length && !can("retro.edit")) { alert("⛔ Đã có kỳ lương chốt — chỉ Admin được dán hàng loạt vào danh mục (có thể hồi tố)."); return; }
+            if (!theoKy && GRD.closedPeriods(db).length && !can("retro.edit")) { uiNotice("⛔ Đã có kỳ lương chốt — chỉ Admin được dán hàng loạt vào danh mục (có thể hồi tố)."); return; }
             var lines = txt.replace(/\r/g, "").replace(/\n$/, "").split("\n"), start = def.cols.indexOf(c);
             var overwriteCount = 0, addCount = 0;
             lines.forEach(function (_, li) { if (idx[n + li] != null) overwriteCount++; else addCount++; });
-            if (overwriteCount >= 1) {
-              if (!confirm("Sẽ ghi đè " + overwriteCount + " dòng hiện có, thêm " + addCount + " dòng mới. Tiếp tục?")) return;
-            }
-            var bad = 0, warnCnt = 0, skip = 0, carriedSkip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
-            var okTxn = txn([key], function () {
-              lines.forEach(function (ln, li) {
-                var tgt = idx[n + li], cand = tgt == null ? newRow() : Object.assign({}, db[key][tgt]);
-                ln.split("\t").forEach(function (v, k) {
-                  var col = def.cols[start + k];
-                  if (col && col !== def.kyCol) {
-                    var nc = VAL.normCell(col, v);
-                    if (nc.error) { bad++; return; }
-                    if (key === "chamcong" && /^\d\d$/.test(col)) {
-                      var dcp = VAL.dayCell(col, nc.value, cand["Kỳ"], knownPcLabels);
-                      if (dcp.error) { bad++; return; }
-                      if (dcp.warn) warnCnt++;
+            var doPaste = function () {
+              var bad = 0, warnCnt = 0, skip = 0, carriedSkip = 0, retro = 0, retroKy = {}, ovApplied = 0, addApplied = 0;
+              var okTxn = txn([key], function () {
+                lines.forEach(function (ln, li) {
+                  var tgt = idx[n + li], cand = tgt == null ? newRow() : Object.assign({}, db[key][tgt]);
+                  ln.split("\t").forEach(function (v, k) {
+                    var col = def.cols[start + k];
+                    if (col && col !== def.kyCol) {
+                      var nc = VAL.normCell(col, v);
+                      if (nc.error) { bad++; return; }
+                      if (key === "chamcong" && /^\d\d$/.test(col)) {
+                        var dcp = VAL.dayCell(col, nc.value, cand["Kỳ"], knownPcLabels);
+                        if (dcp.error) { bad++; return; }
+                        if (dcp.warn) warnCnt++;
+                      }
+                      cand[col] = nc.value;
                     }
-                    cand[col] = nc.value;
-                  }
+                  });
+                  var cur0 = tgt == null ? null : db[key][tgt]; if (ID.checkWrite(db, key, cur0, cand)) { skip++; return; } // CCCD đã thuộc người khác: không ghi dòng này
+                  var pP = tgt == null ? REPO.plan("insert", key, null, cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] }) : REPO.plan("update", key, db[key][tgt], cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] });
+                  var rP = pP.ok ? REPO.apply(pP, { audit: theoKy ? false : "retro", action: "Dán dữ liệu" }) : pP;
+                  if (!rP.ok) { if (rP.code === "carried") carriedSkip++; else skip++; return; } // v2.1.54: kỳ đã chuyển sản lượng — repository chặn từng dòng
+                  if (tgt == null) { addApplied++; idx.push(db[key].length - 1); } else ovApplied++;
+                  // Danh mục chồng lên kỳ đã chốt: repository đã ghi nhật ký [HỒI TỐ] từng dòng — đếm lại để cảnh báo (không chặn)
+                  if (rP.retro) { retro++; rP.impact.periods.forEach(function (p) { retroKy[p] = 1; }); }
                 });
-                var cur0 = tgt == null ? null : db[key][tgt]; if (ID.checkWrite(db, key, cur0, cand)) { skip++; return; } // CCCD đã thuộc người khác: không ghi dòng này
-                var pP = tgt == null ? REPO.plan("insert", key, null, cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] }) : REPO.plan("update", key, db[key][tgt], cand, { what: "dán dữ liệu", checkDup: CT_KEY[key] });
-                var rP = pP.ok ? REPO.apply(pP, { audit: theoKy ? false : "retro", action: "Dán dữ liệu" }) : pP;
-                if (!rP.ok) { if (rP.code === "carried") carriedSkip++; else skip++; return; } // v2.1.54: kỳ đã chuyển sản lượng — repository chặn từng dòng
-                if (tgt == null) { addApplied++; idx.push(db[key].length - 1); } else ovApplied++;
-                // Danh mục chồng lên kỳ đã chốt: repository đã ghi nhật ký [HỒI TỐ] từng dòng — đếm lại để cảnh báo (không chặn)
-                if (rP.retro) { retro++; rP.impact.periods.forEach(function (p) { retroKy[p] = 1; }); }
+                return true;
               });
-              return true;
-            });
-            if (!okTxn) { alert("Chưa dán được: " + lastTxnError); return; }
-            draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (carriedSkip ? " · ⛔ bỏ qua " + carriedSkip + " dòng thuộc kỳ đã chuyển sản lượng (đã khóa)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
-              (retro ? " · ⚠ " + retro + " dòng hồi tố kỳ đã chốt " + Object.keys(retroKy).sort().map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi" : ""));
+              if (!okTxn) { uiNotice("Chưa dán được: " + lastTxnError); return; }
+              draw(); toast("Đã dán " + (ovApplied + addApplied) + " dòng (đè " + ovApplied + ", thêm " + addApplied + ")" + (skip ? " · bỏ qua " + skip + " dòng (thuộc kỳ đã chốt / không đủ quyền / không hợp lệ)" : "") + (carriedSkip ? " · ⛔ bỏ qua " + carriedSkip + " dòng thuộc kỳ đã chuyển sản lượng (đã khóa)" : "") + (bad ? " · " + bad + " ô sai định dạng / ngày không hợp lệ — KHÔNG dán, kiểm tra lại" : "") + (warnCnt ? " · ⚠ " + warnCnt + " ô có nhãn lạ / vượt công — kiểm tra lại" : "") +
+                (retro ? " · ⚠ " + retro + " dòng hồi tố kỳ đã chốt " + Object.keys(retroKy).sort().map(GRD.label).join(", ") + " — bảng lương đã chốt không đổi" : ""));
+            };
+            if (overwriteCount >= 1) { uiConfirm("Sẽ ghi đè " + overwriteCount + " dòng hiện có, thêm " + addCount + " dòng mới. Tiếp tục?", doPaste, { okText: "Ghi đè" }); return; }
+            doPaste();
           });
           if (isDay && key === "chamcong") {
             var paint = function () {
@@ -414,10 +421,11 @@
         else if (!inputReview) tr.appendChild(h("td", { style: "text-align:center" }, [rowLocked ? null : btn("✕", "red ghost", function () {
           if (!need(editPerm)) return;
           var pX = REPO.plan("remove", key, db[key][ri], null, { what: "xóa dòng này" });
-          if (!pX.ok) { alert(pX.msg); return; }
-          if (!confirm("Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""))) return;
-          if (!commit(pX, { audit: theoKy ? false : "always", action: "Xóa dòng danh mục" })) return;
-          save(key); draw(); updateNav();
+          if (!pX.ok) { uiNotice(pX.msg); return; }
+          uiConfirm("Xóa dòng này?" + (pX.retro ? "\n\n" + retroText(pX.impact) : ""), function () {
+            if (!commit(pX, { audit: theoKy ? false : "always", action: "Xóa dòng danh mục" })) return;
+            save(key); draw(); updateNav();
+          }, { okText: "Xóa", danger: true });
         }, "Xóa dòng")]));
         tb.appendChild(tr);
       });

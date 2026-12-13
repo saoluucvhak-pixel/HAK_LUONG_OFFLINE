@@ -66,7 +66,7 @@ test("Closed-period reconciliation uses the snapshot period and top-up method", 
   const ctx = {
     tinhLuong(...args) { calls.push(args); return { inputErrors: ["Dữ liệu lỗi"] }; },
     kyLabel: String,
-    alert: message => alerts.push(message)
+    alert: message => alerts.push(message), uiNotice: message => alerts.push(message)
   };
   vm.runInNewContext(handler, ctx);
   ctx.doiChieu({ ky: "2026-10", quyChe: "2026", buTheoNgay: "to" });

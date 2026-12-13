@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 require("./harness-env.cjs");
 // Nghiệm thu trọn luồng phân hệ Cấp phát trên ứng dụng Electron thật, bằng dữ liệu giả:
 //  · hai chế độ (một người / phân quyền: chặn tự xác nhận ở giao diện VÀ tiến trình chính), lập tay, sửa nháp, nhập Excel (mã 0005, lỗi theo dòng, chặn trùng),

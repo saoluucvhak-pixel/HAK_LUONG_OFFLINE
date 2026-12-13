@@ -1,4 +1,5 @@
 'use strict';
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Nâng cấp từ dữ liệu cũ (không schemaVersion, tiền dạng "500.000", kỳ chốt kiểu cũ) → thiết lập quản trị viên lần đầu → Trang chủ.
 // Lặp HAK_LEGACY_REPEAT lần (mặc định 10), mỗi lần một hồ sơ MỚI, để bắt lỗi chập chờn (từng thấy 1 lần hỏng trên runner Windows ở PR #83: không thấy nút Trang chủ).
 // Mỗi vòng ghi nhật ký chẩn đoán của tiến trình chính (HAK_DEBUG_SAVE): với mỗi lần lưu, bản nền giao diện gửi (base), phiên bản kho lúc đó (now) và có bị từ chối không (stale).

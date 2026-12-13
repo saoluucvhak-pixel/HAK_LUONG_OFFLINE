@@ -1,4 +1,5 @@
 'use strict';
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Ca riêng cho lỗi "không hiện mã khôi phục sau khi tạo Admin đầu tiên" (legacy-upgrade.cjs, vòng 5 trên Windows).
 // Mỗi vòng: hồ sơ dữ liệu SẠCH và thư mục giấy phép thử SẠCH riêng (không dùng chung trạng thái giữa các vòng).
 // Nếu vòng hỏng: TRƯỚC KHI đóng app, lưu ảnh đã che dữ liệu, trạng thái renderer/kho (chỉ số lượng, không nội dung), log tiến trình chính và sự kiện console/dialog.

@@ -1,3 +1,4 @@
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // V10.3 — kiểu giao diện "Sang trọng" / "Cổ điển", sáng / tối: chụp màn hình + kiểm nút đổi kiểu hoạt động.
 /* global document */
 "use strict";

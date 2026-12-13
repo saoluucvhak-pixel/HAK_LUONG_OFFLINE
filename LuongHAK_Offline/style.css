@@ -11,6 +11,8 @@
 --we:#eef2f5;--c1:#e2f1f2;--c1f:#0b6870;--cH:#eef2f5;--cHf:#14212b;--cP:#e7eef8;--cPf:#23497a;--cO:#f8eed9;--cOf:#8a5a12;--cTC:#efe9fb;--cTCf:#4e3a9a;
 /* tên cũ (guide.js, bản in) */
 --pri:var(--brand);--pri2:var(--brandH);--priL:var(--okBg);--deep:#0f2740;--champ:#d99a2b;--champL:#f0cf8f;
+/* v2.1.55: màu ô biểu tượng chỉ số .tone-1..3 (ui/workspace-v104.css) — chữ trên nền đạt AA 4.5:1 ở cả 4 giao diện */
+--tone1:#1b7a40;--tone2:#6a55c9;--tone3:#1d7690;--toneInk:#fff;
 color-scheme:light}
 [data-theme="dark"]{
 --brand:#21b5c0;--brand2:#47c8d1;--brandH:#47c8d1;--brandA:#6bd4db;--brandSoft:rgba(33,181,192,.16);--onBrand:#062c30;
@@ -21,6 +23,7 @@ color-scheme:light}
 --shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.3);--shadowH:0 10px 26px rgba(0,0,0,.45);
 --hero:radial-gradient(1200px 300px at 90% -20%,rgba(255,255,255,.10),transparent 60%),linear-gradient(120deg,#0a1826,#0e5f68);
 --we:#1a2633;--c1:rgba(33,181,192,.18);--c1f:#7fdbe2;--cH:#223142;--cHf:#e3eaf2;--cP:#1e2c45;--cPf:#a9c3ef;--cO:#33281a;--cOf:#f0cf8f;--cTC:#2a2340;--cTCf:#c7b8ff;
+--tone1:#5fd08a;--tone2:#b6a8ff;--tone3:#6cc9e3;--toneInk:#0d151e;
 --deep:#0a1826;color-scheme:dark}
 /* ---------- Kiểu "Sang trọng": xanh navy đậm + vàng champagne, nền ngà, tiêu đề chữ serif. Chỉ đổi biến màu/kiểu chữ — bố cục giữ nguyên. Chọn ở chân menu. ---------- */
 [data-skin="luxe"]{
@@ -31,7 +34,8 @@ color-scheme:light}
 --infoBg:#eef1f7;--infoBd:#cdd5e6;--infoFg:#22345a;--edit:#b8903f;--editBg:#fdf8ec;--focus:rgba(184,144,63,.30);
 --shadow:0 1px 2px rgba(26,33,48,.05),0 8px 22px rgba(26,33,48,.07);--shadowH:0 12px 28px rgba(29,58,99,.16);--r:12px;
 --hero:radial-gradient(1200px 300px at 90% -20%,rgba(214,178,106,.22),transparent 60%),linear-gradient(120deg,#0f1b33,#1d3a63);
---c1:#e8eef7;--c1f:#1d3a63;--deep:#0f1b33;--champ:#b8903f;--champL:#e6cf9b;--gold:#c9a45c}
+--c1:#e8eef7;--c1f:#1d3a63;--deep:#0f1b33;--champ:#b8903f;--champL:#e6cf9b;--gold:#c9a45c;
+--tone1:#2f6b45;--tone2:#5b4a9a;--tone3:#1d3a63;--toneInk:#fff}
 [data-skin="luxe"][data-theme="dark"]{
 --brand:#d4b06a;--brand2:#e3c88f;--brandH:#e3c88f;--brandA:#efd9a8;--brandSoft:rgba(212,176,106,.16);--onBrand:#1b1405;
 --bg:#0b101a;--card:#121926;--ink:#e8e6df;--mut:#9aa0ad;--line:#232c3d;--line2:#1b2434;--ctl:#344058;--th:#18202f;--hover:#19222f;--field:#0e1420;
@@ -39,6 +43,7 @@ color-scheme:light}
 --okBg:rgba(212,176,106,.14);--okFg:#e3c88f;--focus:rgba(212,176,106,.32);--edit:#d4b06a;--editBg:#251f12;
 --hero:radial-gradient(1200px 300px at 90% -20%,rgba(212,176,106,.14),transparent 60%),linear-gradient(120deg,#090e19,#1a2b49);
 --c1:rgba(212,176,106,.16);--c1f:#e3c88f;--deep:#090e19;
+--tone1:#8fcfa4;--tone2:#c7b8ff;--tone3:#e3c88f;--toneInk:#121926;
 /* v2.1.54: luxe-tối lấy lại nền/chữ cảnh báo và thông tin của giao diện tối — trước đây kế thừa nền sáng của luxe, chữ cảnh báo chỉ đạt ~2:1 */
 --warnBg:#2a2213;--warnBd:#5a4520;--warnFg:#f0cf8f;--infoBg:#18243a;--infoBd:#2c3d5c;--infoFg:#c3d3f0}
 [data-skin="luxe"] #top h2,[data-skin="luxe"] .card>h3,[data-skin="luxe"] .dlg h3,[data-skin="luxe"] .brand b{font-family:"HAK Serif",Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:.2px}
@@ -213,6 +218,10 @@ tfoot td{position:sticky;bottom:0;background:var(--okBg);font-weight:700;padding
 /* ---------- Hộp thoại / ngăn kéo ---------- */
 #modal{position:fixed;inset:0;background:rgba(10,28,48,.5);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 #modal.hide{display:none}
+#uiask{position:fixed;inset:0;z-index:1300}
+#uiask.hide{display:none}
+#uiask .uiask-item{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,28,48,.45)}
+#uiask .dlg{width:min(560px,100%)}
 .dlg{background:var(--card);color:var(--ink);border-radius:18px;width:min(820px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .dlg header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
 .dlg header h3{margin:0;flex:1;font-size:18px;font-weight:650;display:flex;align-items:center}

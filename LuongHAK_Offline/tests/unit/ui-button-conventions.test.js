@@ -54,6 +54,42 @@ test("U-UI-BTN-06 màn Công thức tiền lương không gọi alert()/confirm(
   const bad = lines.map((line, i) => (/(^|[^\w.$])(alert|confirm)\s*\(/.test(line) ? "15-cong-thuc-luong.js:" + (i + 1) : null)).filter(Boolean);
   assert.deepStrictEqual(bad, [], bad.join("\n"));
   const helpers = fs.readFileSync(path.join(srcDir, "04-excel-nhap-lieu.js"), "utf8");
-  assert.match(helpers, /function uiNotice\(message, title\)/);
+  assert.match(helpers, /function uiNotice\(message, title(, opts)?\)/);
   assert.match(helpers, /function uiConfirm\(message, onYes, opts\)/);
+});
+
+// v2.1.55: chuyển alert()/confirm()/prompt() sang hộp thoại trong app (uiNotice/uiConfirm, lớp #uiask) theo từng cụm màn hình.
+const NATIVE = /(^|[^\w.$])(alert|confirm|prompt)\s*\(/;
+function nativeCalls(file) {
+  return fs.readFileSync(file, "utf8").split("\n").map((line, i) => (!/^\s*\/\//.test(line) && NATIVE.test(line) ? path.basename(file) + ":" + (i + 1) : null)).filter(Boolean);
+}
+test("U-UI-BTN-07 Đợt 1 — nhập liệu, chứng từ, danh mục và màn công thức bổ trợ không gọi alert()/confirm()/prompt()", () => {
+  const bad = ["04-excel-nhap-lieu.js", "07-bang-nhap-lieu.js", "06-danh-muc-sua.js"].map((n) => path.join(srcDir, n))
+    .concat([path.join(__dirname, "../../ui/formula-master.js")]).flatMap(nativeCalls);
+  assert.deepStrictEqual(bad, [], bad.join("\n"));
+  // màn công thức bổ trợ nhận hộp thoại của app qua đối tượng phụ thuộc (không gọi thẳng hộp của trình duyệt)
+  const deps = fs.readFileSync(path.join(srcDir, "11-cong-ty-huong-dan-danh-muc.js"), "utf8");
+  assert.match(deps, /alert: function \(m\) \{ uiNotice\(m\); \}, ask: uiConfirm/);
+});
+test("U-UI-BTN-08 Đợt 2 — chốt kỳ, khôi phục & kiểm tra, đăng nhập & tài khoản không gọi alert()/confirm()/prompt()", () => {
+  const bad = ["17-chot-ky.js", "25-khoi-phuc-kiem-tra.js", "26-dang-nhap-nguoi-dung.js"].map((n) => path.join(srcDir, n)).flatMap(nativeCalls);
+  assert.deepStrictEqual(bad, [], bad.join("\n"));
+});
+test("U-UI-BTN-09 hộp hỏi trong app chồng lên hộp đang mở (không thay form đang nhập), Esc = Hủy, có dấu cho kiểm thử", () => {
+  const helpers = fs.readFileSync(path.join(srcDir, "04-excel-nhap-lieu.js"), "utf8");
+  const layer = helpers.slice(helpers.indexOf("function uiAskLayer("), helpers.indexOf("function uiNotice("));
+  assert.ok(layer.length > 0, "phải có uiAskLayer");
+  assert.doesNotMatch(layer, /\bmodal\(/, "hộp hỏi không được mở bằng modal() (sẽ xóa form đang mở)");
+  assert.match(layer, /getElementById\("uiask"\)/);
+  assert.match(layer, /e\.key === "Escape"/);
+  assert.match(helpers, /data-ui-ask-ok/); assert.match(helpers, /data-ui-ask-cancel/);
+  const css = fs.readFileSync(path.join(__dirname, "../../style.css"), "utf8");
+  assert.match(css, /#uiask\{[^}]*z-index:1300/);
+  assert.match(css, /#uiask\.hide\{display:none\}/);
+});
+test("U-UI-BTN-10 mọi kịch bản E2E nghe hộp thoại đều nạp cầu nối hộp hỏi trong app (tests/e2e/ui-dialogs.cjs)", () => {
+  const dir = path.join(__dirname, "../e2e");
+  const bad = fs.readdirSync(dir).filter((f) => /\.(c?js)$/.test(f) && f !== "ui-dialogs.cjs")
+    .filter((f) => { const t = fs.readFileSync(path.join(dir, f), "utf8"); return /on\(\s*["']dialog["']/.test(t) && !/require\("\.\/ui-dialogs\.cjs"\)/.test(t); });
+  assert.deepStrictEqual(bad, [], bad.join("\n"));
 });

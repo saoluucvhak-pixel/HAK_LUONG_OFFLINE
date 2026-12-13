@@ -65,8 +65,9 @@
             "design-system/hak-workspace-layout.css",
             "LuongHAK_Offline/ui/workspace-v104.css"
           ],
-          "status": "identical",
-          "normalizedSha256": "e11e0ae1f7852aa98542cc63c20de341a743b2c35eafef01d238793ea624cf64",
+          "status": "diverged",
+          "note": "v2.1.55: .tone-1..3 dùng biến var(--tone1..3)/var(--toneInk) (khai báo ở LuongHAK_Offline/style.css cho 4 giao diện) thay cho mã màu cố định, để đạt tương phản AA ở giao diện tối và luxe. Repo gốc chưa nhận thay đổi này.",
+          "normalizedSha256": "445aac14e3cf28f701853bd6f11d3d9fabb5ca4790bd5e41281e3d38ef3606b0",
           "upstreamSha256": "e11e0ae1f7852aa98542cc63c20de341a743b2c35eafef01d238793ea624cf64"
         }
       ]

@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // v2.1.15 (mục 8, Q-15): khôi phục THEO KỲ làm đổi phụ lục hợp đồng mà kỳ đã chốt đang dùng → giao diện CHẶN, nêu kỳ + phụ lục + cách làm, KHÔNG ghi gì. Electron thật, dữ liệu giả.
 // Luồng: dữ liệu có kỳ 2026-08 đã chốt + phụ lục dùng cho kỳ đó → tạo gói kỳ 2026-09 → đổi phụ lục ở máy → "Khôi phục kỳ lương…" chọn gói → màn chặn.
 // Chạy: PLAYWRIGHT_MODULE=playwright xvfb-run -a node tests/e2e/period-restore-frozen.cjs

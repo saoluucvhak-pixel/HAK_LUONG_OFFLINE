@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");

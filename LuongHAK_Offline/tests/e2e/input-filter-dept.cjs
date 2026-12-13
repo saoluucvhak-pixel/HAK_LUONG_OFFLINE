@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 require("./harness-env.cjs");
 // F01 trên Electron thật: bộ lọc Phòng ban của Tạm ứng / Thưởng-trừ theo tổ TẠI NGÀY chứng từ (không theo tổ hiện tại),
 // với vai trò Nhân sự (có input.view, KHÔNG có payroll.view). Dữ liệu giả. Chạy: node tests/e2e/input-filter-dept.cjs (Linux: xvfb-run -a …).

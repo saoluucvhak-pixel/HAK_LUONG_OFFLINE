@@ -1,4 +1,5 @@
 "use strict";
+require("./ui-dialogs.cjs"); // hộp Thông báo/Xác nhận trong app (#uiask) phát lại thành sự kiện "dialog" — v2.1.55
 // Quên mật khẩu quản trị → HAK phục hồi bằng phản hồi cấp phép (HAKA4 + .haksetup) trên Electron THẬT, dữ liệu giả có nhiều tài khoản.
 // Khóa người cấp THỬ tạo mới mỗi lần chạy; app nhận qua HAK_LICENSE_TEST_PUBKEY (chỉ khi chưa đóng gói).
 // Chạy: xvfb-run -a node tests/e2e/license-reset.cjs
