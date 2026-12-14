@@ -77,8 +77,8 @@
     toast("Đang tạo PDF…");
     window.hakReport.pdf({ html: html, name: fileName, landscape: true, footer: (vm.congTy ? vm.congTy + " · " : "") + vm.title + " · " + vm.ky }).then(function (r) {
       if (r && r.ok) { audit("Xuất PDF", vm.title + " · " + vm.ky + " · " + r.name); toast("Đã lưu PDF: " + r.name + " (" + r.pages + " trang)"); }
-      else alert("Không xuất được PDF: " + (r && r.error || "lỗi không rõ"));
-    }, function (e) { alert("Không xuất được PDF: " + (e && e.message || e)); });
+      else uiNotice("Không xuất được PDF: " + (r && r.error || "lỗi không rõ"));
+    }, function (e) { uiNotice("Không xuất được PDF: " + (e && e.message || e)); });
   }
   /** PDF cho báo cáo dạng nhiều bảng (mảng đối tượng): dùng chung đường xuất với exportPdf. */
   function exportSheetsPdf(vm, fileName, opt) {
@@ -91,6 +91,6 @@
     toast("Đang tạo PDF…");
     window.hakReport.pdf({ html: html, name: fileName, landscape: true, footer: (vm.congTy ? vm.congTy + " · " : "") + vm.title + " · " + (vm.ky || "") }).then(function (r) {
       if (r && r.ok) { audit("Xuất PDF", vm.title + " · " + (vm.ky || "") + " · " + r.name); toast("Đã lưu PDF: " + r.name + " (" + r.pages + " trang)"); }
-      else alert("Không xuất được PDF: " + (r && r.error || "lỗi không rõ"));
-    }, function (e) { alert("Không xuất được PDF: " + (e && e.message || e)); });
+      else uiNotice("Không xuất được PDF: " + (r && r.error || "lỗi không rõ"));
+    }, function (e) { uiNotice("Không xuất được PDF: " + (e && e.message || e)); });
   }

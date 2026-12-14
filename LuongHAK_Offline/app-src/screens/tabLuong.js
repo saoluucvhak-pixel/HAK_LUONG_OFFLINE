@@ -70,15 +70,15 @@
     var calcPermission = !can("payroll.calc") && C.workflowApproval.mode(db) === "roles" ? "payroll.approve" : "payroll.calc";
     if (can(calcPermission)) bar.appendChild(btn((calcPermission === "payroll.approve" ? "Xem bảng để duyệt · " : "▶ Tính lương tháng ") + st.thang + "/" + st.nam, "pri big", function () {
       if (!need(calcPermission)) return;
-      if (!db.nhanvien.length) { alert("Chưa có nhân viên. Hãy nhập ở mục Nhân sự trước."); return; }
-      var invalid = C.inputSafety.problems(db, kyStr()); if (invalid.length) { alert("Chưa tính lương: " + invalid.join("; ")); return; }
-      var reviewMessage = C.inputReview.message(db, kyStr()); if (reviewMessage) { alert("Chưa tính lương: " + reviewMessage + " còn Nháp. Mở bảng và bấm Lưu để tính lương."); return; }
+      if (!db.nhanvien.length) { uiNotice("Chưa có nhân viên. Hãy nhập ở mục Nhân sự trước."); return; }
+      var invalid = C.inputSafety.problems(db, kyStr()); if (invalid.length) { uiNotice("Chưa tính lương: " + invalid.join("; ")); return; }
+      var reviewMessage = C.inputReview.message(db, kyStr()); if (reviewMessage) { uiNotice("Chưa tính lương: " + reviewMessage + " còn Nháp. Mở bảng và bấm Lưu để tính lương."); return; }
       if (st.dangTinh) return; st.dangTinh = true;
       try { st.kq = tinhLuong(); st.kqStale = false; } finally { st.dangTinh = false; }
       render(); toast("Đã tính xong " + st.kq.bangluong.length + " nhân viên");
     }));
     bar.appendChild(sel);
-    bar.appendChild(btn("Xem cách bù", "", function () { var m = buMethodOf(st.bu); if (m) xemCachTinhBu(m); else alert(buLabel(st.bu)); }));
+    bar.appendChild(btn("Xem cách bù", "", function () { var m = buMethodOf(st.bu); if (m) xemCachTinhBu(m); else uiNotice(buLabel(st.bu)); }));
     var qs = h("select", { "aria-label": "Quy chế tính lương", title: "Áp dụng cho mọi kỳ chưa chốt của dữ liệu này (kỳ đã chốt giữ nguyên số)" }); QC_OPTS.forEach(function (o) { qs.appendChild(h("option", { value: o[0], text: o[1] })); });
     qs.value = quyChe();
     qs.addEventListener("change", function () {

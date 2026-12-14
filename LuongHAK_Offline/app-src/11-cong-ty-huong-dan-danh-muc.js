@@ -75,7 +75,7 @@
   function openLicenseUpdate() {
     if (!need("system.admin")) return;
     window.hakLicenseInfo.requestUpdate().then(function (r) {
-      if (!r || !r.ok) { alert((r && r.error) || "Không tạo được mã yêu cầu"); return; }
+      if (!r || !r.ok) { uiNotice((r && r.error) || "Không tạo được mã yêu cầu"); return; }
       var body = h("div"), file = { data: "" };
       var wire = h("textarea", { class: "i", readonly: "readonly", rows: "4", "data-license-request": "1", style: "width:100%;font-family:Consolas,monospace;font-size:12px" });
       wire.value = r.wire;
@@ -98,7 +98,7 @@
           if (!file.data) { msg.textContent = "Chọn file .haksetup do HAK cấp"; msg.style.display = ""; return; }
           window.hakLicenseInfo.applyUpdate(resp.value.replace(/\s+/g, ""), file.data).then(function (res) {
             if (!res || !res.ok) { msg.textContent = (res && res.error) || "Không cập nhật được giấy phép"; msg.style.display = ""; return; }
-            close(); alert("Đã cập nhật giấy phép" + (res.changed && res.changed.length ? ". Đã đồng bộ hồ sơ công ty: " + res.changed.join(", ") : "") + (res.codeKept ? ". Mã công ty trong giấy phép khác mã đang gắn vào dữ liệu nên app giữ mã dữ liệu." : "") + "."); window.location.reload();
+            close(); uiNoticeReload("Đã cập nhật giấy phép" + (res.changed && res.changed.length ? ". Đã đồng bộ hồ sơ công ty: " + res.changed.join(", ") : "") + (res.codeKept ? ". Mã công ty trong giấy phép khác mã đang gắn vào dữ liệu nên app giữ mã dữ liệu." : "") + ".");
           });
         })];
       });
@@ -109,7 +109,7 @@
   function ensureInstallAdmin(onOk) {
     if (!window.hakCompany || !window.hakCompany.installAdminStatus) { onOk(); return; }
     var stAdm = window.hakCompany.installAdminStatus();
-    if (stAdm && stAdm.corrupt) { alert("⛔ " + (stAdm.error || "File quản trị bản cài bị hỏng")); return; }
+    if (stAdm && stAdm.corrupt) { uiNotice("⛔ " + (stAdm.error || "File quản trị bản cài bị hỏng")); return; }
     var ses = window.hakCompany.installAdminSession ? window.hakCompany.installAdminSession() : { active: false };
     if (ses && ses.active) { onOk(); return; }
 
@@ -194,9 +194,9 @@
       else if (targetId) p = window.hakCompany.switch(targetId, { relaunch: true });
       if (p && typeof p.then === "function") {
         p.then(function (r) {
-          if (r && r.ok === false) alert(r.error || "Không chuyển được màn hình công ty / Launcher.");
+          if (r && r.ok === false) uiNotice(r.error || "Không chuyển được màn hình công ty / Launcher.");
         }, function (err) {
-          alert("Lỗi chuyển công ty / Launcher: " + String(err && err.message || err));
+          uiNotice("Lỗi chuyển công ty / Launcher: " + String(err && err.message || err));
         });
       }
     };
@@ -207,7 +207,7 @@
         btn("Hủy", "", close),
         btn("Bỏ thay đổi & Chuyển", "", function () { dirty = false; close(); go(); }),
         btn("Lưu & Chuyển", "pri", function () {
-          if (!saveNow()) { alert("Không lưu được dữ liệu: " + lastSaveError); return; }
+          if (!saveNow()) { uiNotice("Không lưu được dữ liệu: " + lastSaveError); return; }
           close(); go();
         })
       ];
@@ -218,7 +218,7 @@
     if (!window.hakCompany) return;
     ensureInstallAdmin(function () {
       window.hakCompany.requestCreateLicense(true).then(function (reqRes) {
-        if (!reqRes || !reqRes.ok) { alert((reqRes && reqRes.error) || "Không tạo được mã yêu cầu cấp phép"); return; }
+        if (!reqRes || !reqRes.ok) { uiNotice((reqRes && reqRes.error) || "Không tạo được mã yêu cầu cấp phép"); return; }
         var body = h("div");
         var wire = h("textarea", { class: "i", readonly: "readonly", rows: "3", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: reqRes.wire || "" });
         wire.value = reqRes.wire || "";
@@ -228,7 +228,7 @@
         filePick.addEventListener("change", function () {
           fileState.data = ""; fileState.name = "";
           var f = filePick.files[0]; if (!f) return;
-          if (f.size > 32768) { alert("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); filePick.value = ""; return; }
+          if (f.size > 32768) { uiNotice("File vượt quá 32 KB — chọn đúng file .haksetup do HAK cấp"); filePick.value = ""; return; }
           var fr = new FileReader();
           fr.onload = function () { fileState.data = String(fr.result || "").split(",")[1] || ""; fileState.name = f.name; };
           fr.readAsDataURL(f);
@@ -291,7 +291,7 @@
               if (switchChk.checked && res.company && res.company.id) {
                 close();
                 window.hakCompany.open(res.company.id).then(function (sw) {
-                  if (!sw || !sw.ok) { alert((sw && sw.error) || "Đã tạo công ty nhưng chưa mở được"); if (onDone) onDone(res.company); else render(); }
+                  if (!sw || !sw.ok) { uiNotice((sw && sw.error) || "Đã tạo công ty nhưng chưa mở được"); if (onDone) onDone(res.company); else render(); }
                 });
                 return;
               }
@@ -314,7 +314,7 @@
   function openRenewCompanyModal(co, onDone) {
     if (!window.hakCompany || !window.hakCompany.requestRenew) return;
     window.hakCompany.requestRenew(co.id, true).then(function (reqRes) {
-      if (!reqRes || !reqRes.ok) { alert((reqRes && reqRes.error) || "Không tạo được mã yêu cầu gia hạn"); return; }
+      if (!reqRes || !reqRes.ok) { uiNotice((reqRes && reqRes.error) || "Không tạo được mã yêu cầu gia hạn"); return; }
       var body = h("div");
       var wire = h("textarea", { class: "i", readonly: "readonly", rows: "3", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: reqRes.wire || "" });
       wire.value = reqRes.wire || "";
@@ -351,7 +351,7 @@
     if (!window.hakCompany || !window.hakCompany.attachExisting) return;
     ensureInstallAdmin(function () {
       window.hakCompany.requestCreateLicense(true).then(function (reqRes) {
-        if (!reqRes || !reqRes.ok) { alert((reqRes && reqRes.error) || "Không tạo được mã yêu cầu"); return; }
+        if (!reqRes || !reqRes.ok) { uiNotice((reqRes && reqRes.error) || "Không tạo được mã yêu cầu"); return; }
         var body = h("div"), dirState = { dir: "" }, dirLabel = h("span", { class: "hint", text: "(chưa chọn thư mục)" });
         var wire = h("textarea", { class: "i", readonly: "readonly", rows: "3", style: "width:100%;font-family:Consolas,monospace;font-size:12px", text: reqRes.wire || "" });
         wire.value = reqRes.wire || "";
@@ -481,7 +481,7 @@
           co.lastOpenedAt ? h("div", { class: "hint", style: "font-size:11px;margin-top:2px", text: "Mở gần nhất: " + fmtIso(co.lastOpenedAt) }) : null
         ]);
         var bar = h("div", { class: "bar", style: "margin:0;gap:6px;flex-wrap:wrap" }, [
-          co.dirMissing ? null : btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) alert(r.error || "Không mở được công ty"); }); }),
+          co.dirMissing ? null : btn("Mở công ty", "pri", function () { window.hakCompany.open(co.id).then(function (r) { if (r && !r.ok) uiNotice(r.error || "Không mở được công ty"); }); }),
           co.dirMissing && co.externalData ? btn("Kiểm tra lại ổ dữ liệu", "", reload) : null,
           co.dirMissing && !co.externalData ? btn("Tìm lại thư mục", "", function () { openAttachExistingModal(reload); }) : null,
           btn("Gia hạn", "", function () { openRenewCompanyModal(co, reload); }),
@@ -515,7 +515,7 @@
           h("td", { class: "t" }, [btn("Đăng ký lại", "", function () {
             ensureInstallAdmin(function () {
               window.hakCompany.reattach(co.id).then(function (r) {
-                if (!r || !r.ok) alert((r && r.error) || "Không đăng ký lại được");
+                if (!r || !r.ok) uiNotice((r && r.error) || "Không đăng ký lại được");
                 else { toast("Đã khôi phục công ty " + co.name); reload(); }
               });
             });
@@ -613,7 +613,7 @@
         bar3.appendChild(btn("Đăng ký lại", "", function () {
           ensureInstallAdmin(function () {
             window.hakCompany.reattach(co.id).then(function (r) {
-              if (!r || !r.ok) alert((r && r.error) || "Không khôi phục được");
+              if (!r || !r.ok) uiNotice((r && r.error) || "Không khôi phục được");
               else { toast("Đã khôi phục công ty " + co.name); render(); }
             });
           });
@@ -648,7 +648,7 @@
   function fmUi(type) {
     return FMUI[type] || (FMUI[type] = window.HAKUI.formulaMaster.create({
       h: h, btn: btn, esc: esc, fmt: fmt, $: $, st: st, db: function () { return db; }, can: can, user: function () { return session ? session.tenDangNhap : currentUser(); },
-      REPO: REPO, commit: commit, txn: txn, save: save, render: render, audit: audit, toast: toast, alert: function (m) { uiNotice(m); }, ask: uiConfirm, fmtTime: fmtTime,
+      REPO: REPO, commit: commit, retroAsk: retroAsk, txn: txn, save: save, render: render, audit: audit, toast: toast, alert: function (m) { uiNotice(m); }, ask: uiConfirm, fmtTime: fmtTime,
       dateField: dateField, dateIso: dateIso, sfUi: sfUi, saveXlsx: saveXlsx, kqKy: kqKy, closedPeriods: function () { return db.kyluong.map(function (k) { return k.ky; }); }, pct: E.pct,
       backup: function (tag) { if (store && store.backup) store.backup(tag); }, dirtyBump: function () { dbRev++; st.kqStale = true; }
     }, type));

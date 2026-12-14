@@ -119,7 +119,7 @@
   function exportAttendanceReview(ctx, visibleRows) {
     if (!need("export", "xuất dữ liệu ra Excel")) return;
     var X = window.HAKUi && window.HAKUi.attendanceReviewExport, R = window.HAKUi && window.HAKUi.reportXlsx;
-    if (!window.ExcelJS || !X || !R || !R.buildMany) { alert("Thiếu thư viện Excel báo cáo"); return; }
+    if (!window.ExcelJS || !X || !R || !R.buildMany) { uiNotice("Thiếu thư viện Excel báo cáo"); return; }
     var ky = kyKey(ctx.nam, ctx.thang), snap = ctx.snapshot, src = snap ? snap.input : null, dm = snap ? (src && src.danhmuc || {}) : db;
     var keys = visibleRows ? new Set(visibleRows.map(function (row) { return X.reviewKey(row["Phiếu cân"], row["Ngày cân"], row["Mã phòng ban"]); })) : null;
     var plates = {}; (ctx.allocation.raw || []).forEach(function (row) { plates[X.reviewKey(row["Phiếu cân"], VAL.normDate(row["Ngày cân"]), row["Mã phòng ban"])] = row["Biển số"] || ""; });
@@ -135,7 +135,7 @@
     R.buildMany(window.ExcelJS, vms, { chuKy: ["Người lập", "Trưởng bộ phận xác nhận", "Chủ sở hữu"], nguoiLap: currentUser() }).xlsx.writeBuffer().then(function (buf) {
       download(X.filename(ctx.loai, ky, draft), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
       audit("Xuất Excel danh sách cần xác nhận chấm công", ky + " · " + data.counts.people + " dòng");
-    }, function (e) { alert("Không xuất được Excel: " + (e.message || e)); });
+    }, function (e) { uiNotice("Không xuất được Excel: " + (e.message || e)); });
   }
   function confirmProductionAttendance(visible, allocation, selectedTable, opts) {
     opts = opts || {};
@@ -157,17 +157,17 @@
     var reason = h("textarea", { class: "i ar-reason", rows: "3", "aria-label": "Lý do xác nhận", placeholder: "Lý do (bắt buộc), ví dụ: Làm ca dài qua ngày" });
     body.appendChild(h("p", { class: "hint", text: "Xác nhận người dưới đây CÓ đi làm ngày đó dù ô chấm công = 0 hoặc trống, để app chia sản lượng cho họ. Bước sau là xem trước phân bổ, chưa lưu gì." }));
     body.appendChild(list); body.appendChild(h("label", { class: "fld" }, ["Lý do xác nhận", reason]));
-    if (!candidates.size) { alert("Không có người nào cần xác nhận ở phiếu đã chọn."); return; }
+    if (!candidates.size) { uiNotice("Không có người nào cần xác nhận ở phiếu đã chọn."); return; }
     modal(opts.only ? "Xác nhận có làm — " + opts.only : "Xác nhận có làm để chia sản lượng (" + candidates.size + " người)", body, function (close) {
       return [btn("Hủy", "", close), btn("Xem trước phân bổ", "pri", function () {
-        if (kyStr() !== period || dbRev !== revision || kyChot(period)) { alert("Dữ liệu kỳ đã thay đổi. Mở lại bảng đối chiếu."); return; }
+        if (kyStr() !== period || dbRev !== revision || kyChot(period)) { uiNotice("Dữ liệu kỳ đã thay đổi. Mở lại bảng đối chiếu."); return; }
         var rows = Array.from(candidates).filter(function (entry) { return checked.get(entry[0]).checked; }).map(function (entry) {
           return Object.assign({}, entry[1].row, { reason: reason.value.trim(), user: session.tenDangNhap.toLowerCase() });
         });
-        if (!rows.length || !reason.value.trim()) { alert("Chọn nhân viên và ghi lý do."); return; }
+        if (!rows.length || !reason.value.trim()) { uiNotice("Chọn nhân viên và ghi lý do."); return; }
         var next = Object.assign({}, db, { productionAttendance: (db.productionAttendance || []).concat(rows) });
         var issue = service.checkChanges(db, next, { user: session.tenDangNhap, perms: ["input.edit"] });
-        if (issue) { alert(issue); return; }
+        if (issue) { uiNotice(issue); return; }
         var all = ["sanluong", "bandam"], pairs = new Map();
         all.forEach(function (table) {
           pairs.set(table, [HRM.sanLuongKy(db, st.nam, st.thang, table).alloc.audit, HRM.sanLuongKy(next, st.nam, st.thang, table).alloc.audit]);
@@ -186,9 +186,9 @@
         close();
         modal("Xem trước tất cả phiếu bị ảnh hưởng — " + ALL[selectedTable].ten, simpleTable(Array.from(affected.values())), function (done) {
           return [btn("Hủy", "", done), btn("Lưu xác nhận", "pri", function () {
-            if (kyStr() !== period || dbRev !== revision || kyChot(period)) { alert("Dữ liệu kỳ đã thay đổi. Mở lại bảng đối chiếu."); return; }
+            if (kyStr() !== period || dbRev !== revision || kyChot(period)) { uiNotice("Dữ liệu kỳ đã thay đổi. Mở lại bảng đối chiếu."); return; }
             var detail = rows.map(function (row) { return row.employee + " · " + row.date + " · " + row.team; }).join("; ") + " · " + reason.value.trim();
-            if (!REPO.saveWorkflowRows("productionAttendance", next.productionAttendance, "Xác nhận có làm để chia sản lượng", detail).ok) { alert(lastTxnError); return; }
+            if (!REPO.saveWorkflowRows("productionAttendance", next.productionAttendance, "Xác nhận có làm để chia sản lượng", detail).ok) { uiNotice(lastTxnError); return; }
             done(); st.arSel = {}; render();
           })];
         }, { wide: true });
@@ -202,9 +202,9 @@
   /** File Excel "Phân bổ khối lượng tính lương" — bố cục như công cụ (ExcelJS). */
   function exportPBKL(nam, thang) {
     if (!need("export", "xuất dữ liệu ra Excel")) return;
-    if (!window.ExcelJS || !window.HAKUi) { alert("Thiếu thư viện Excel (ExcelJS)"); return; }
+    if (!window.ExcelJS || !window.HAKUi) { uiNotice("Thiếu thư viện Excel (ExcelJS)"); return; }
     var sl = reportAllocation(nam, thang, "sanluong"), bd = reportAllocation(nam, thang, "bandam"), src = kqKy(nam, thang);
-    if (!sl || !bd) { alert("Bản chốt cũ thiếu chi tiết phân bổ để xuất bộ toàn kỳ. Xem dữ liệu đã lưu ở Kỳ lương đã chốt."); return; }
+    if (!sl || !bd) { uiNotice("Bản chốt cũ thiếu chi tiết phân bổ để xuất bộ toàn kỳ. Xem dữ liệu đã lưu ở Kỳ lương đã chốt."); return; }
     var snapshot = src.chot ? kyChot(kyKey(nam, thang)) : null;
     var saved = (snapshot && snapshot.input) || {};
     var catalog = snapshot ? (saved.danhmuc || {}) : db;
@@ -236,7 +236,7 @@
     wb.xlsx.writeBuffer().then(function (buf) {
       download("Phan_bo_khoi_luong_" + kyKey(nam, thang) + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
       audit("Xuất Excel phân bổ khối lượng", kyLabel(kyKey(nam, thang)));
-    }, function (e) { alert("Không tạo được file: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được file: " + e.message); });
   }
   /** File mẫu phiếu cân / bơm dăm như công cụ (ExcelJS) */
   function downloadPBTemplate(key) {

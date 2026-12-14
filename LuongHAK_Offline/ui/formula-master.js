@@ -439,7 +439,8 @@
       if (body) body.scrollTop = top;
     }
     function dirty() { M.dirty = true; if (M.tab === "info") updateInfoCheck(OM.validateInfo(db(), M.info, vctx())); }
-    function saveInfo() {
+    function saveInfo() { return A.retroAsk ? A.retroAsk(saveInfo0) : saveInfo0(); } // v2.1.56: hồi tố → hỏi trong app rồi làm lại
+    function saveInfo0() {
       var f = M.info; var chk = OM.validateInfo(db(), f, vctx());
       if (f.mode === "newver" && !M.isNew) { if (!f.tuMoi) chk.errors.push("Chưa nhập ngày áp dụng của phiên bản mới"); else if (M.row && f.tuMoi <= (M.row["Hiệu lực từ"] || "")) chk.errors.push("Ngày áp dụng mới phải sau Hiệu lực từ của bản đang xem (" + fdate(M.row["Hiệu lực từ"]) + ")"); }
       if (chk.errors.length) { updateInfoCheck(chk); A.toast("Còn lỗi trong biểu mẫu — xem phần cảnh báo"); return; }
@@ -534,7 +535,8 @@
       p.appendChild(h("div", { class: "bar" }, [btn("Xác nhận", "pri", function () {
         if (!String(a.reason).trim()) { A.toast("Nhập lý do thay đổi"); inp.focus(); return; }
         if (blocked) { A.toast("Còn lỗi chặn — xử lý trước khi kích hoạt"); return; }
-        var rs = runTransition(r, a.to, a.reason); if (rs) { M.act = null; M.reason = ""; draw(); }
+        var go = function () { var rs = runTransition(r, a.to, a.reason); if (rs) { M.act = null; M.reason = ""; draw(); } return rs; };
+        if (A.retroAsk) A.retroAsk(go); else go();
       }), btn("Hủy", "", function () { M.act = null; draw(); })]));
       p.lastChild.firstChild.setAttribute("data-ot-act-ok", "1");
       return p;
@@ -833,7 +835,8 @@
       var closeSmall = function () { m.className = "hide"; m.innerHTML = ""; m.onclick = null; A.render(); };
       var d = h("div", { class: "dlg", "data-ot-stop": ma }, [h("header", {}, [h("h3", { text: "Ngừng sử dụng mã " + ma }), btn("✕", "ghost", closeSmall)]), h("div", { class: "bd" }, [body]), h("footer", {}, [btn("Hủy", "", closeSmall), btn("Ngừng sử dụng", "pri", function () {
         var v = A.dateIso(di); if (!v) { A.toast("Nhập ngày hợp lệ"); return; } if (v < (row["Hiệu lực từ"] || "")) { A.toast("Ngày phải sau Hiệu lực từ " + fdate(row["Hiệu lực từ"])); return; }
-        if (A.txn([T], function () { return !!A.commit(A.REPO.plan("update", T, row, { "Hiệu lực đến": v }, { what: "ngừng sử dụng " + K.noun }), { confirm: true, action: K.title + " — ngừng sử dụng " + ma + " đến " + v }); })) { A.dirtyBump(); A.toast("Đã đặt ngừng sử dụng mã " + ma); closeSmall(); }
+        var stopGo = function () { if (A.txn([T], function () { return !!A.commit(A.REPO.plan("update", T, row, { "Hiệu lực đến": v }, { what: "ngừng sử dụng " + K.noun }), { confirm: true, action: K.title + " — ngừng sử dụng " + ma + " đến " + v }); })) { A.dirtyBump(); A.toast("Đã đặt ngừng sử dụng mã " + ma); closeSmall(); } };
+        if (A.retroAsk) A.retroAsk(stopGo); else stopGo();
       })])]);
       m.appendChild(d);
     }

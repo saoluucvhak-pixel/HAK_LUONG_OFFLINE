@@ -37,7 +37,7 @@
       var tr = h("tr", { "data-nvns": r["Mã phiếu"] });
       cols.forEach(function (c) { var v = out[i][c]; tr.appendChild(h("td", { class: "t", text: v == null ? "" : v })); });
       var act = h("td", { class: "t noprint", style: "white-space:nowrap" }), tt = r["Trạng thái"];
-      if (can("hr.edit") && tt === "Nháp") { act.appendChild(btn("Sửa", "", function () { nvnsForm(r); })); act.appendChild(btn("Gửi duyệt", "pri", function () { if (nvnsDoi(r, "Chờ duyệt")) { save("nghiepvu_nhansu"); render(); toast("Đã gửi duyệt " + r["Mã phiếu"]); } })); act.appendChild(btn("✕", "red ghost", function () { if (!confirm("Xóa nháp " + r["Mã phiếu"] + "?")) return; if (commit(REPO.plan("remove", "nghiepvu_nhansu", r, null, { what: "xóa đề nghị nháp" }), { action: "Xóa đề nghị nhân sự nháp" })) { save("nghiepvu_nhansu"); render(); } }, "Xóa nháp")); }
+      if (can("hr.edit") && tt === "Nháp") { act.appendChild(btn("Sửa", "", function () { nvnsForm(r); })); act.appendChild(btn("Gửi duyệt", "pri", function () { if (nvnsDoi(r, "Chờ duyệt")) { save("nghiepvu_nhansu"); render(); toast("Đã gửi duyệt " + r["Mã phiếu"]); } })); act.appendChild(btn("✕", "red ghost", function () { uiConfirm("Xóa nháp " + r["Mã phiếu"] + "?", function () { if (commit(REPO.plan("remove", "nghiepvu_nhansu", r, null, { what: "xóa đề nghị nháp" }), { action: "Xóa đề nghị nhân sự nháp" })) { save("nghiepvu_nhansu"); render(); } }, { title: "Xóa đề nghị nháp", okText: "Xóa nháp", danger: true }); }, "Xóa nháp")); }
       if (tt === "Chờ duyệt" && can("hr.approve")) {
         if (can("hr.edit")) act.appendChild(btn("Duyệt", "pri", function () { nvnsDuyet(r); }));
         else act.appendChild(h("span", { class: "hint", text: "Cần người có quyền ghi hồ sơ" }));

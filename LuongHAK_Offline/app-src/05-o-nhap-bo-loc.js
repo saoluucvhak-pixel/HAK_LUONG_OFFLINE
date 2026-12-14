@@ -77,7 +77,7 @@
       });
       if (editable && !kyChot(VAL.rowPeriod(key, r))) line["Thao tác"] = btn("Sửa dòng", "", function () {
         var index = db[key].indexOf(r);
-        if (index < 0) { alert("Dòng đã thay đổi. Hãy mở lại đối soát."); return; }
+        if (index < 0) { uiNotice("Dòng đã thay đổi. Hãy mở lại đối soát."); return; }
         inputRowEdit(key, S[key], index, after);
       });
       return line;

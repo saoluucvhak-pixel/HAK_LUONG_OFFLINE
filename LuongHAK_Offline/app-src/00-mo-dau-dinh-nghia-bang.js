@@ -61,14 +61,36 @@
     baseSig: function () { return typeof baseSig !== "undefined" ? baseSig : undefined; },
     saveDelta: function (m) { return typeof saveDelta === "function" ? saveDelta(m) : null; },
     tableName: function (t) { return ALL[t] ? ALL[t].ten : t; }, hdChildren: HRM.HD_TABS });
-  /** Ghi theo kế hoạch của repository: bị chặn → báo lý do; hồi tố + o.confirm → hỏi xác nhận (Hủy = không đổi gì). Trả kết quả hoặc null. */
+  /**
+   * Ghi theo kế hoạch của repository: bị chặn → báo lý do (trong app); trả kết quả hoặc null. Hợp đồng ĐỒNG BỘ giữ nguyên (mọi nơi gọi dùng kết quả ngay).
+   * v2.1.56 (Đợt 3): hồi tố + o.confirm KHÔNG còn hỏi bằng confirm() của trình duyệt. Thao tác gọi commit phải chạy trong retroAsk(fn):
+   * lần chạy đầu commit ghi nhận câu hỏi và trả null (fn tự dừng, txn hoàn tác) → retroAsk hỏi bằng uiConfirm → Đồng ý thì chạy lại fn,
+   * lần này commit cho qua đúng câu đã đồng ý. Hủy = không đổi gì (như confirm cũ).
+   */
+  var retroGate = null;
   function commit(p, o) {
     o = o || {};
-    if (!p.ok) { alert(p.msg); return null; }
-    if (p.retro && o.confirm && !confirm(p.confirmMsg)) return null;
+    if (!p.ok) { uiNotice(p.msg); return null; }
+    if (p.retro && o.confirm && !(retroGate && retroGate.ok[p.confirmMsg])) {
+      if (retroGate) { if (!retroGate.asked) retroGate.asked = p.confirmMsg; }
+      else uiNotice("Thao tác này sửa dữ liệu đã dùng cho kỳ đã tính/chốt và cần xác nhận, nhưng chưa được hỏi — chưa ghi gì. Hãy thử lại.\n\n" + p.confirmMsg);
+      return null;
+    }
     var r = REPO.apply(p, o);
-    if (!r.ok) { alert(r.msg); return null; }
+    if (!r.ok) { uiNotice(r.msg); return null; }
     return r;
+  }
+  /** Chạy 1 thao tác của người dùng có thể ghi hồi tố (commit với confirm: true): hỏi trong app rồi làm lại thao tác sau khi đồng ý. Trả kết quả lần chạy đầu. */
+  function retroAsk(fn) {
+    if (retroGate) return fn(); // đã ở trong 1 thao tác — dùng chung cổng
+    var g = { ok: {}, asked: "" };
+    var run = function () { retroGate = g; g.asked = ""; try { return fn(); } finally { retroGate = null; } };
+    var hoiTiep = function () {
+      if (!g.asked) return;
+      var m = g.asked;
+      uiConfirm(m, function () { g.ok[m] = true; run(); hoiTiep(); }, { title: "Sửa dữ liệu có hồi tố", okText: "Vẫn lưu thay đổi", cancelText: "Không lưu" });
+    };
+    var r = run(); hoiTiep(); return r;
   }
   var DATECOLS = /^(Ngày|Hiệu lực)/;
   var NUMCOLS = /(Trừ nhanh|Lương|Số tiền|Số suất|KL hàng|Thưởng|Thu nhập|Trừ khác|Tạm ứng|Đơn giá|Tỷ lệ|DN\.|NLD\.|Bậc|Người phụ thuộc|Số người|Tham chiếu|Hệ số|Ngưỡng|ĐK_|Tiền)/;

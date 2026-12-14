@@ -7,9 +7,9 @@
     var card=h("section",{class:"card","data-year-archive":"1"},[h("h3",{text:"Kho hồ sơ theo năm"}),h("div",{class:"hint",text:"Chuyển năm cũ đã chốt ra khỏi dữ liệu đang làm để giảm dung lượng phải tải. Hồ sơ chỉ mở khi chọn năm, ở chế độ chỉ xem. Chứng từ gốc giữ nguyên trong kho; dùng Full Backup khi đổi máy."})]);
     if(!window.hakYears||!can("backup.restore"))return card;
     var body=h("div");card.appendChild(body);
-    function clean(){if(dirty){saveNow();if(dirty){alert("Chưa lưu được dữ liệu đang làm; hãy xử lý lỗi lưu trước.");return false;}}return true;}
+    function clean(){if(dirty){saveNow();if(dirty){uiNotice("Chưa lưu được dữ liệu đang làm; hãy xử lý lỗi lưu trước.");return false;}}return true;}
     function waiting(text){body.setAttribute("aria-busy","true");toast(text);}
-    function show(result){body.removeAttribute("aria-busy");if(!result||!result.ok){alert(result&&result.error||"Không đọc được kho năm");return false;}return true;}
+    function show(result){body.removeAttribute("aria-busy");if(!result||!result.ok){uiNotice(result&&result.error||"Không đọc được kho năm");return false;}return true;}
     window.hakYears.list().then(function(info){
       if(!show(info))return;
       body.appendChild(h("div",{class:"hint",text:"Dữ liệu đang làm: "+Math.round(info.activeBytes/1024)+" KB · "+info.years.length+" năm trong kho"}));
@@ -20,9 +20,10 @@
         waiting("Đang kiểm tra hồ sơ năm ở nền…");
         window.hakYears.preview(Number(year.value)).then(function(p){if(!show(p))return;
           var details=Object.keys(p.counts).map(function(t){return t+": "+p.counts[t];}).join("\n");
-          if(!confirm("Chuyển hồ sơ năm "+p.year+" vào kho chỉ xem?\nKỳ: "+p.periods.join(", ")+"\n"+details+"\nDữ liệu đang làm dự kiến: "+Math.round(p.beforeBytes/1024)+" → "+Math.round(p.afterBytes/1024)+" KB.\nApp sẽ sao lưu và kiểm tra hồ sơ trước khi chuyển. Tiếp tục?"))return;
-          waiting("Đang sao lưu, kiểm tra và chuyển hồ sơ năm… Vui lòng giữ ứng dụng mở.");
-          window.hakYears.archive(p.year,p.token).then(function(r){if(show(r)){alert("Đã lưu trữ năm "+p.year+". Dữ liệu đang làm còn "+Math.round(r.afterBytes/1024)+" KB. App sẽ tải lại.");window.location.reload();}});
+          uiConfirm("Chuyển hồ sơ năm "+p.year+" vào kho chỉ xem?\nKỳ: "+p.periods.join(", ")+"\n"+details+"\nDữ liệu đang làm dự kiến: "+Math.round(p.beforeBytes/1024)+" → "+Math.round(p.afterBytes/1024)+" KB.\nApp sẽ sao lưu và kiểm tra hồ sơ trước khi chuyển. Tiếp tục?",function(){
+            waiting("Đang sao lưu, kiểm tra và chuyển hồ sơ năm… Vui lòng giữ ứng dụng mở.");
+            window.hakYears.archive(p.year,p.token).then(function(r){if(show(r)){uiNoticeReload("Đã lưu trữ năm "+p.year+". Dữ liệu đang làm còn "+Math.round(r.afterBytes/1024)+" KB. App sẽ tải lại.");}});
+          },{title:"Lưu trữ hồ sơ năm",okText:"Chuyển vào kho"});
         });
       }));
       if(info.candidates.length)body.appendChild(controls);
@@ -33,7 +34,7 @@
           if(!clean())return;
           askText("Đưa hồ sơ về vùng đang làm","Lý do đưa hồ sơ năm "+ref.year+" về vùng đang làm? Các kỳ vẫn giữ trạng thái đã chốt.",{required:true},function(reason){
             if(!reason||!reason.trim())return;
-            window.hakYears.list().then(function(fresh){if(!show(fresh))return;if(!confirm("Đưa toàn bộ hồ sơ năm "+ref.year+" về dữ liệu đang làm? Hệ thống sẽ sao lưu trước và không ghi đè khi có dữ liệu trùng."))return;window.hakYears.restore(ref.year,reason,fresh.token).then(function(r){if(show(r))window.location.reload();});});
+            window.hakYears.list().then(function(fresh){if(!show(fresh))return;uiConfirm("Đưa toàn bộ hồ sơ năm "+ref.year+" về dữ liệu đang làm? Hệ thống sẽ sao lưu trước và không ghi đè khi có dữ liệu trùng.",function(){window.hakYears.restore(ref.year,reason,fresh.token).then(function(r){if(show(r))window.location.reload();});},{title:"Đưa hồ sơ về vùng đang làm",okText:"Đưa về"});});
           });
         }));body.appendChild(row);
       });

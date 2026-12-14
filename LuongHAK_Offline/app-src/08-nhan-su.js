@@ -53,13 +53,13 @@
   }
 
   // ---------- Kiểm soát thay đổi ảnh hưởng kỳ lương đã chốt (core/period-guard.js) ----------
-  /** Hỏi trước khi ghi 1 thay đổi. Trả true nếu được phép ghi. */
-  function guardChange(table, before, after, what) {
+  /** Hỏi trước khi ghi 1 thay đổi; được phép thì gọi onOk() (v2.1.56: hỏi hồi tố bằng hộp trong app, đồng ý mới gọi onOk). */
+  function guardChange(table, before, after, what, onOk) {
     var imp = GRD.impactChange(db, table, before, after);
-    if (imp.kind === "locked") { alert("Không thể " + what + ": dữ liệu thuộc kỳ " + imp.periods.map(GRD.label).join(", ") + " đã chốt lương. Hãy mở chốt trước."); return false; }
-    if (imp.kind === "retro" && !can("retro.edit")) { alert("⛔ Không thể " + what + ": dữ liệu có hiệu lực trong kỳ lương đã chốt " + imp.periods.map(GRD.label).join(", ") + ".\nChỉ Admin được sửa dữ liệu hồi tố (quy tắc Q-14)."); return false; }
-    if (imp.kind === "retro") return confirm(what.charAt(0).toUpperCase() + what.slice(1) + "?\n\n" + retroText(imp) + "\n\nVẫn lưu thay đổi?");
-    return true;
+    if (imp.kind === "locked") { uiNotice("Không thể " + what + ": dữ liệu thuộc kỳ " + imp.periods.map(GRD.label).join(", ") + " đã chốt lương. Hãy mở chốt trước."); return false; }
+    if (imp.kind === "retro" && !can("retro.edit")) { uiNotice("⛔ Không thể " + what + ": dữ liệu có hiệu lực trong kỳ lương đã chốt " + imp.periods.map(GRD.label).join(", ") + ".\nChỉ Admin được sửa dữ liệu hồi tố (quy tắc Q-14)."); return false; }
+    if (imp.kind === "retro") { uiConfirm(what.charAt(0).toUpperCase() + what.slice(1) + "?\n\n" + retroText(imp) + "\n\nVẫn lưu thay đổi?", onOk, { title: "Sửa dữ liệu có hồi tố", okText: "Vẫn lưu thay đổi", cancelText: "Không lưu" }); return false; }
+    onOk(); return true;
   }
   /** Ghi nhật ký thay đổi có trước/sau; đánh dấu HỒI TỐ nếu chạm kỳ đã chốt. */
   function auditChange(action, table, before, after, ident) {
@@ -132,30 +132,33 @@
     modal((isNew ? "Thêm: " : "Sửa: ") + cfg.ten, body, function (close) {
       return [btn("Hủy", "", close), btn("💾 Lưu", "pri", function () {
         var d = get(), miss = missingReq(fs, d);
-        if (miss.length) { alert("Cần nhập: " + miss.join(", ")); return; }
+        if (miss.length) { uiNotice("Cần nhập: " + miss.join(", ")); return; }
         var bad = fs.filter(function (f) { return f.t === "money" && d[f.k] && isNaN(VAL.parseMoney(d[f.k])); }).map(function (f) { return f.label || f.k; });
-        if (bad.length) { alert("Số tiền không hợp lệ: " + bad.join(", ")); return; }
+        if (bad.length) { uiNotice("Số tiền không hợp lệ: " + bad.join(", ")); return; }
         if (!need("hr.edit", "sửa hồ sơ nhân sự")) return;
         var asNew = ver && mode.v === "new";
-        if (asNew && !(String(d["Hiệu lực từ"] || "") > String(row["Hiệu lực từ"] || ""))) { alert("Thông tin mới phải có 'Hiệu lực từ' SAU bản đang có (" + dispVal({ t: "date" }, row["Hiệu lực từ"]) + ").\nNếu chỉ sửa lỗi nhập sai của bản này, chọn 'Sửa lỗi nhập sai'."); return; }
-        if (!isNew && !asNew && upd && !upd().length) { if (p0 && !p0.ok && (p0.code === "frozen" || p0.code === "locked")) { alert(p0.msg); return; } close(); return; }
+        if (asNew && !(String(d["Hiệu lực từ"] || "") > String(row["Hiệu lực từ"] || ""))) { uiNotice("Thông tin mới phải có 'Hiệu lực từ' SAU bản đang có (" + dispVal({ t: "date" }, row["Hiệu lực từ"]) + ").\nNếu chỉ sửa lỗi nhập sai của bản này, chọn 'Sửa lỗi nhập sai'."); return; }
+        if (!isNew && !asNew && upd && !upd().length) { if (p0 && !p0.ok && (p0.code === "frozen" || p0.code === "locked")) { uiNotice(p0.msg); return; } close(); return; }
         // Trùng khóa, Q-15, kỳ chốt / hồi tố, đổi Số HĐLĐ kéo theo phụ lục: repository kiểm tra HẾT rồi mới ghi (A3-01)
         var vals = isNew ? Object.assign({}, base || {}, d) : asNew ? Object.assign({}, row, d) : d;
         if (asNew) delete vals._id;
         if (key === "nghiphep") {
           var quota = C.leaveReconciliation.checkRequest(db, Object.assign({}, row || {}, vals), isNew ? null : row);
-          if (quota) { alert(quota); return; }
+          if (quota) { uiNotice(quota); return; }
         }
-        var idF = ID.checkWrite(db, key, isNew || asNew ? null : row, vals); if (idF) { alert(idF); return; } // 1 người 1 Mã NV (CCCD)
+        var idF = ID.checkWrite(db, key, isNew || asNew ? null : row, vals); if (idF) { uiNotice(idF); return; } // 1 người 1 Mã NV (CCCD)
         var pF = REPO.plan(isNew || asNew ? "insert" : "update", key, isNew || asNew ? null : row, vals, { what: (isNew ? "thêm " : asNew ? "cập nhật thông tin mới — " : "sửa ") + cfg.ten, checkDup: true });
-        if (!pF.ok) { alert(pF.msg); return; }
-        if (pF.retro && !confirm(pF.confirmMsg)) return;
-        var tables = Object.keys(HRT).concat([key]).filter(function (t,i,a) { return a.indexOf(t) === i; });
-        if (!txn(tables, function () { return !!commit(pF, { action: isNew ? "Thêm hồ sơ" : asNew ? "Cập nhật hồ sơ (bản mới)" : "Sửa hồ sơ" }); })) {
-          if (rowIndex >= 0) row = db[key][rowIndex];
-          alert("Chưa lưu hồ sơ: " + lastTxnError + ". Form giữ nguyên để bạn sửa hoặc thử lại."); return;
-        }
-        close(); toast(asNew ? "Đã thêm thông tin mới từ " + dispVal({ t: "date" }, d["Hiệu lực từ"]) + " — bản cũ giữ làm lịch sử" : "Đã lưu"); (onDone || render)();
+        if (!pF.ok) { uiNotice(pF.msg); return; }
+        var ghi = function () {
+          var tables = Object.keys(HRT).concat([key]).filter(function (t,i,a) { return a.indexOf(t) === i; });
+          if (!txn(tables, function () { return !!commit(pF, { action: isNew ? "Thêm hồ sơ" : asNew ? "Cập nhật hồ sơ (bản mới)" : "Sửa hồ sơ" }); })) {
+            if (rowIndex >= 0) row = db[key][rowIndex];
+            uiNotice("Chưa lưu hồ sơ: " + lastTxnError + ". Form giữ nguyên để bạn sửa hoặc thử lại."); return;
+          }
+          close(); toast(asNew ? "Đã thêm thông tin mới từ " + dispVal({ t: "date" }, d["Hiệu lực từ"]) + " — bản cũ giữ làm lịch sử" : "Đã lưu"); (onDone || render)();
+        };
+        if (pF.retro) { uiConfirm(pF.confirmMsg, ghi, { title: "Sửa dữ liệu có hồi tố", okText: "Vẫn lưu thay đổi", cancelText: "Không lưu" }); return; } // v2.1.56: hỏi hồi tố trong app, Hủy = không ghi
+        ghi();
       })];
     }, { drawer: true, stable: true });
   }
