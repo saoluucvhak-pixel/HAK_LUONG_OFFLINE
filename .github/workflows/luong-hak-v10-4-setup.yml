@@ -626,6 +626,7 @@ jobs:
       - run: npm run check
       - run: npm run test:legacy
       - run: npm run test:kpi
+      - run: npm run test:gs
 
   publish-release:
     if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'publish' && github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'

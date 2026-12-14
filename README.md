@@ -8,7 +8,7 @@
 - `design-system/`, `HAK_SMART_FILTER/`, `HAK_AI_SKILLS/`, `ci/quality-python/`, `HAK_ACCOUNTING_REPORT_STANDARD/`: tài nguyên dùng chung đã có trong dòng V10.4.
 - `experimental/kpi/`: mô-đun, test và dự thảo KPI được giữ riêng. Chưa nạp vào app hoặc dùng để trả lương.
 - `legacy/dev-reference/`: bản tham chiếu của nhánh dev đã hardening, không đóng gói vào app chính. Không chạy HAKDocs hay workflow phát hành trong bản tham chiếu.
-- Các tệp `.gs` và `index.html` ở gốc: nguồn Google Apps Script cũ, không phải entry point của app Electron.
+- `legacy/apps-script-web-cu/`: nguồn web app Google Apps Script cũ, đã ngừng dùng (14/12/2026), không phải entry point của app Electron. Xem README trong thư mục để kiểm tra và lưu trữ link triển khai cũ.
 
 Lịch sử các nhánh được giữ bằng merge commit; [bảng theo dõi nhánh](docs/CONSOLIDATED_BRANCHES.json) ghi rõ commit và cách tích hợp. Không xóa nhánh cũ trong đợt hợp nhất này. Repo `LUONG_HAK` cũ và `HAK_OCR_ENGINE` dùng chung vẫn quản lý riêng.
 
