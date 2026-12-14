@@ -581,6 +581,12 @@
       no.setAttribute("data-ui-ask-cancel", "1"); yes.setAttribute("data-ui-ask-ok", "1"); return [no, yes];
     }, opts.danger ? 0 : 1);
   }
+  // v2.1.56 (Đợt 3): hỏi LẦN LƯỢT nhiều câu (chỉ câu có điều kiện đúng); đồng ý hết mới gọi onYes — thay chuỗi "if (x && !confirm(...)) return;".
+  // items: [[điềuKiện, câuHỏi, opts], ...]. Hủy ở câu nào cũng dừng, không làm gì.
+  function uiConfirmSeq(items, onYes) {
+    var i = 0;
+    (function next() { while (i < items.length && !items[i][0]) i++; if (i >= items.length) { onYes(); return; } var it = items[i++]; uiConfirm(it[1], next, it[2]); })();
+  }
   // Hộp nhập MẬT KHẨU (che ký tự, KHÔNG cắt khoảng trắng, không ghi vào dữ liệu/nhật ký). opts: confirm (nhập 2 lần), optional (cho phép bỏ trống), okText
   function askPassword(title, message, opts, cb) {
     opts = opts || {};

@@ -62,11 +62,11 @@
     tools.appendChild(btn("⬇ Xuất Excel", "", function () {
       if (!rows.length) { toast("Không có dữ liệu"); return; }
       if (!need("export", "xuất dữ liệu ra Excel")) return;
-      if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { alert("Thiếu thư viện Excel"); return; }
+      if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { uiNotice("Thiếu thư viện Excel"); return; }
       var vm = opsRowsVm(title, rows, "BaoCaoNhanSu_" + slug(title));
       window.HAKUi.reportXlsx.build(window.ExcelJS, vm, { chuKy: vm.chuKy }).xlsx.writeBuffer().then(function (buf) {
         download(vm.file + "_" + vm.kyKey + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf); audit("Xuất Excel " + vm.title, vm.soDong + " dòng");
-      }, function (e) { alert("Không tạo được file: " + e.message); });
+      }, function (e) { uiNotice("Không tạo được file: " + e.message); });
     }));
     tools.appendChild(btn("⬇ Xuất PDF", "", function () {
       if (!rows.length) { toast("Không có dữ liệu"); return; }

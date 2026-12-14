@@ -15,20 +15,20 @@
   /** Xuất chính thức chỉ khi không có lỗi nghiêm trọng; bảng thanh toán/kê chỉ xuất từ kỳ ĐÃ CHỐT. */
   function payExportOk(vm, type) {
     if (!need("export", "xuất báo cáo lương")) return false;
-    if (!PRP.KHONG_CAN_CHOT[type] && !vm.chot) { alert("⛔ " + vm.title + " chỉ xuất chính thức từ kỳ ĐÃ CHỐT. Kỳ " + vm.ky + " chưa chốt — chốt kỳ rồi xuất."); return false; }
-    if (vm.loi.length) { alert("⛔ Không xuất chính thức được — " + vm.loi.length + " lỗi nghiêm trọng:\n\n" + vm.loi.slice(0, 10).map(function (x) { return "• " + x; }).join("\n") + (vm.loi.length > 10 ? "\n…" : "") + "\n\nSửa dữ liệu rồi mở lại báo cáo."); return false; }
+    if (!PRP.KHONG_CAN_CHOT[type] && !vm.chot) { uiNotice("⛔ " + vm.title + " chỉ xuất chính thức từ kỳ ĐÃ CHỐT. Kỳ " + vm.ky + " chưa chốt — chốt kỳ rồi xuất."); return false; }
+    if (vm.loi.length) { uiNotice("⛔ Không xuất chính thức được — " + vm.loi.length + " lỗi nghiêm trọng:\n\n" + vm.loi.slice(0, 10).map(function (x) { return "• " + x; }).join("\n") + (vm.loi.length > 10 ? "\n…" : "") + "\n\nSửa dữ liệu rồi mở lại báo cáo."); return false; }
     if (!vm.rows.length) { toast("Không có dòng nào để xuất"); return false; }
     return true;
   }
   function payTamSuffix(vm) { return /chưa chốt|tính tạm/i.test(vm && vm.trangThai || "") ? "_TAM" : ""; }
   function payXlsx(vm, type) {
     if (!payExportOk(vm, type)) return;
-    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { alert("Thiếu thư viện Excel"); return; }
+    if (!window.ExcelJS || !window.HAKUi || !window.HAKUi.reportXlsx) { uiNotice("Thiếu thư viện Excel"); return; }
     var wb = window.HAKUi.reportXlsx.build(window.ExcelJS, Object.assign({}, vm, { ghiChu: vm.canhbao && vm.canhbao.length ? vm.canhbao : undefined }), { chuKy: type === "TIEN_MAT" || type === "THANH_TOAN" ? ["Người lập", "Kế toán trưởng", "Thủ quỹ", "Giám đốc"] : ["Người lập", "Kế toán trưởng", "Giám đốc"], nguoiLap: vm.nguoiLap });
     wb.xlsx.writeBuffer().then(function (buf) {
       download(vm.file + "_" + vm.kyKey + payTamSuffix(vm) + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf);
       audit("Xuất Excel " + vm.title, vm.ky + " · " + vm.soDong + " dòng · phạm vi: " + vm.phamVi);
-    }, function (e) { alert("Không tạo được file: " + e.message); });
+    }, function (e) { uiNotice("Không tạo được file: " + e.message); });
   }
   function payPdf(vm, type) {
     if (!payExportOk(vm, type)) return;
@@ -41,7 +41,7 @@
     if (!need("payment.record", "lập chứng từ thanh toán lương")) return;
     var ky = kyStr(), candidates = RF.apply(src.kq.bangluong, st.rf).rows;
     var pl = PLG.lapChungTu({ ky: ky, ht: ht, rows: candidates, lines: payLines(), nguoi: session ? session.tenDangNhap : "", ngay: HRM.today(), chot: src.chot, blockers: src.chot ? [] : GATE.blockers(src.kq).map(function (b) { return b.code; }) });
-    if (!pl.ok) { alert("⛔ " + pl.msg + (pl.boQua && pl.boQua.length ? "\n\nBỏ qua:\n" + pl.boQua.slice(0, 8).map(function (x) { return "• " + x.maNV + ": " + x.ly; }).join("\n") : "")); return; }
+    if (!pl.ok) { uiNotice("⛔ " + pl.msg + (pl.boQua && pl.boQua.length ? "\n\nBỏ qua:\n" + pl.boQua.slice(0, 8).map(function (x) { return "• " + x.maNV + ": " + x.ly; }).join("\n") : "")); return; }
     var preview = h("div", { "data-pay-preview": "1" }, [
       h("p", { text: ht + " · " + pl.dong.length + " người · " + fmt(pl.tong) + " đ" }),
       simpleTable(pl.dong.map(function (r) { return { "Mã NV": r["Mã NV"], "Họ và tên": r["Họ và tên"], "Số tiền": r["Số tiền"] }; }))
@@ -63,7 +63,7 @@
     if (!need(to === PLG.TT.DUYET && mode === "roles" ? "payment.approve" : "payment.record", "xử lý chứng từ thanh toán lương")) return;
     var run = function (lyDo) {
       var rs = PLG.chuyen(payLines(), so, to, { nguoi: session ? session.tenDangNhap : "", ngay: HRM.today(), lyDo: lyDo, admin: can("system.admin"), mode: mode });
-      if (!rs.ok) { alert("⛔ " + rs.msg); return; }
+      if (!rs.ok) { uiNotice("⛔ " + rs.msg); return; }
       txn(["ttluong"], function () {
         ledgerSet(function (next) { next.forEach(function (l, i) { if (l["Số chứng từ"] === so) next[i] = Object.assign({}, l, rs.patch); }); });
         audit("Chứng từ thanh toán lương → " + to, so + (lyDo ? " · lý do: " + lyDo : "")); return true;
@@ -71,7 +71,7 @@
       render();
     };
     if (to === PLG.TT.HUY) { askText("Hủy chứng từ " + so, "Chứng từ hủy sẽ trả lại khoản phải thanh toán. Ghi rõ lý do.", { label: "Lý do hủy", required: true }, function (d) { run(d); }); return; }
-    if (to === PLG.TT.TRA && !confirm("Xác nhận ĐÃ CHI chứng từ " + so + "? Sau khi ghi nhận, chứng từ bị khóa, không sửa/hủy được.")) return;
+    if (to === PLG.TT.TRA) { uiConfirm("Xác nhận ĐÃ CHI chứng từ " + so + "? Sau khi ghi nhận, chứng từ bị khóa, không sửa/hủy được.", function () { run(""); }, { title: "Ghi nhận đã chi", okText: "Xác nhận đã chi" }); return; }
     run("");
   }
   /** Master–detail: chứng từ thanh toán (cha) → các dòng nhân viên (con). Cha hiển thị trên đầu, con ở bảng bên trong. */
@@ -88,7 +88,7 @@
       if (f["Trạng thái"] === PLG.TT.DUYET && f["Hình thức"] === PLG.HT.CK && can("export")) {
         actions.push(btn("Xuất bảng kê chuyển khoản", "pri", function () {
           if (L.some(function (r) { return !r["Số tài khoản"] || !r["Ngân hàng"]; })) {
-            alert("Chứng từ này thiếu thông tin tài khoản đã lưu lúc lập. Kiểm tra chứng từ trước khi chuyển khoản.");
+            uiNotice("Chứng từ này thiếu thông tin tài khoản đã lưu lúc lập. Kiểm tra chứng từ trước khi chuyển khoản.");
             return;
           }
           var cols = ["Số chứng từ", "Kỳ", "Mã NV", "Họ và tên", "Số tài khoản", "Ngân hàng", "Số tiền"];

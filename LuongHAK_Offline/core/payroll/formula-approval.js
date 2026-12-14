@@ -194,6 +194,33 @@
     return out;
   }
 
+  /**
+   * v2.1.56: công thức động ALLOWANCE chỉ nhận MUC_PHU_CAP = "Số tiền" của mã phụ cấp cha (engine không truyền Lương thỏa thuận hay "Tỷ lệ").
+   * Mã cha trỏ "Loại công thức" tới công thức này mà bỏ trống "Số tiền" (hoặc chỉ khai "Tỷ lệ") → MUC_PHU_CAP = 0 khi tính.
+   * Trả danh sách câu cảnh báo (rỗng = không có gì cần báo). Chỉ đọc, không đổi cách engine tính.
+   */
+  function blankAmount(v) {
+    var s = String(v == null ? "" : v).trim(); if (!s) return true;
+    var n = +s.replace(/[%\s.]/g, "").replace(",", "."); return isFinite(n) && n === 0;
+  }
+  function allowanceParentWarnings(db, rec) {
+    if (!rec || String(rec["Loại"] || "").trim() !== "ALLOWANCE") return [];
+    var key = String(rec["Mã công thức"] || "").trim(); if (!key) return [];
+    var P = PARENT.ALLOWANCE, usesMuc = FML.variablesIn ? FML.variablesIn(String(rec["Biểu thức"] || "")).indexOf("MUC_PHU_CAP") >= 0 : true;
+    var seen = {}, out = [];
+    ((db && db[P.table]) || []).forEach(function (r) {
+      if (!same(keyOfParent("ALLOWANCE", r), key)) return;
+      var ma = String(r[P.code] || "").trim(), tu = String(r["Hiệu lực từ"] || "").trim(), id = ma + "|" + tu;
+      if (!ma || seen[id]) return; seen[id] = 1;
+      var noTien = blankAmount(r["Số tiền"]), coTyLe = !blankAmount(r["Tỷ lệ"]);
+      var nhan = "Mã phụ cấp '" + ma + "'" + (tu ? " (hiệu lực từ " + tu + ")" : "");
+      if (noTien && coTyLe) out.push(nhan + " chỉ khai 'Tỷ lệ' (" + String(r["Tỷ lệ"]).trim() + ") mà bỏ trống 'Số tiền': công thức ALLOWANCE '" + key + "' chỉ nhận MUC_PHU_CAP = Số tiền, không nhận Lương thỏa thuận hay Tỷ lệ — engine sẽ tính với MUC_PHU_CAP = 0. Nhập 'Số tiền' hoặc đổi 'Loại công thức' về CO_DINH.");
+      else if (noTien && usesMuc) out.push(nhan + " bỏ trống 'Số tiền' nhưng công thức ALLOWANCE '" + key + "' dùng MUC_PHU_CAP — engine sẽ tính với MUC_PHU_CAP = 0.");
+      else if (coTyLe) out.push(nhan + " có 'Tỷ lệ' (" + String(r["Tỷ lệ"]).trim() + ") — công thức ALLOWANCE '" + key + "' không dùng Tỷ lệ (chỉ phụ cấp CO_DINH mới dùng), giá trị này bị bỏ qua.");
+    });
+    return out;
+  }
+
   /** Giá trị cho dòng "Sao chép thành phiên bản mới": cùng nội dung, trạng thái Nháp, phiên bản kế tiếp, xóa dấu duyệt. */
   function copyAsDraft(rec, env) {
     var v = {}; Object.keys(rec).forEach(function (k) { if (k !== "_id") v[k] = rec[k]; });
@@ -204,6 +231,6 @@
   }
 
   var api = { STATES: S, TABLE: TABLE, check: check, actionsFor: actionsFor, copyAsDraft: copyAsDraft, conflictWith: conflictWith, nextVersion: nextVersion,
-    LINK: LINK, LINKS: LINKS, PARENT: PARENT, SCOPE: SCOPE, keyOfParent: keyOfParent, scopeProblem: scopeProblem, overlapWith: overlapWith, activationPlan: activationPlan, linkProblem: linkProblem, rangesOverlap: rangesOverlap, prevDay: prevDay };
+    LINK: LINK, LINKS: LINKS, PARENT: PARENT, SCOPE: SCOPE, keyOfParent: keyOfParent, scopeProblem: scopeProblem, overlapWith: overlapWith, activationPlan: activationPlan, linkProblem: linkProblem, rangesOverlap: rangesOverlap, prevDay: prevDay, allowanceParentWarnings: allowanceParentWarnings };
   if (isNode) module.exports = api; else { root.HAKCore = root.HAKCore || {}; root.HAKCore.formulaApproval = api; }
 })(typeof window !== "undefined" ? window : this);

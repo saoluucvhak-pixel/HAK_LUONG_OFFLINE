@@ -128,3 +128,40 @@ Kiểm cục bộ trước PR: `npm test` 1867 PASS / 0 FAIL; lint, build:app (`
 - `node scripts/post-merge-check.cjs 2.1.53 --stable` (13/12/2026): FAIL mục 1, 3, 4, 5, 6, 7 vì chưa có tag/bản phát hành `v2.1.53`. Đúng trạng thái "chưa phát hành"; cần chạy lại sau khi chủ sở hữu phát hành.
 
 **Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN, chỉ dùng khóa QA trong CI); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo); không tự băm lại EXE ngoài CI (SHA-256 lấy từ log build).
+
+---
+
+# Bản 2.1.55 (đã phát hành Stable nội bộ)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.55 (PR [#258](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/258)) |
+| Commit (tag `v2.1.55`) | `f7bf8773678d48b50cc68639d4a5c72ee80745a9` |
+| CI push `luong-hak-v10-4-setup.yml` | [#1020 — 49131489394](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49131489394): success |
+| Phát hành (`release_mode=publish`, chủ sở hữu bấm) | [#1021 — 49134421192](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49134421192): success; [v2.1.55](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.55) Stable nội bộ, Latest |
+| EXE `TinhLuongHAK-V10.4-Setup-2.1.55.exe` SHA-256 | `c15abc25f99efa791bdd6150c63def1aa05a81ffb5df004979e17f671aafd1ca` (khớp `SHA256SUMS.txt`) |
+
+| QA (khóa QA chỉ trong CI) | Run | Kết quả |
+|---|---|---|
+| `qa-2147-p0.yml` | [49140884785](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49140884785) | success |
+| `qa-packaged-tc47.yml` | [49140880160](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49140880160) | success |
+| `qa-tc68-restore.yml` (Windows + Ubuntu) | [49140875401](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49140875401) | success |
+| `qa-legacy-setup-probe.yml` | [49140877950](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49140877950) | success |
+| `luong-hak-setup-gui-probe.yml` | [49140882434](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49140882434) | success |
+
+- `node scripts/post-merge-check.cjs 2.1.55 --stable` (14/12/2026): **PASS** mục 1, 3 (15/15 job xanh ở commit tag), 4, 5, 6, 7.
+- Bằng chứng nghiệp vụ: Đợt 1 và Đợt 2 bỏ hộp thoại gốc (`U-UI-BTN-07..10`), cô lập đọc `payrollApprovals` (`read-isolation-approvals.test.js`, 8 ca), tương phản `.tone-1..3` (`T-25.3`). Không đổi trạng thái tiêu chí nào.
+
+# Bản ứng viên 2.1.56 (chưa phát hành)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.56 (nhánh `fix/v2156-dot3-hop-thoai-phu-cap`, nền `main` `7dd2eec`) |
+| Bằng chứng nghiệp vụ | `v2156-phu-cap-cong-tac.test.js` (PC1–PC6: thử trên Phụ cấp công tác, công chuẩn = 0, cảnh báo Tỷ lệ/Số tiền, khoản 0đ do mã thiếu trên kết quả engine thật); `U-UI-BTN-11`/`11b` (Đợt 3, `retroAsk`) |
+| Kiểm cục bộ, CI, bộ cài, QA | Ghi trong mô tả PR và cập nhật vào đây sau khi CI push trên `main` có EXE |
+| Phát hành | CHƯA — chờ chủ sở hữu (`workflow_dispatch release_mode=publish`), sau đó chạy `post-merge-check.cjs 2.1.56 --stable` |
+
+- Thử công thức trên cột "Phụ cấp công tác" và cảnh báo khoản 0đ chỉ đọc kết quả; năm tệp khóa SHA-256 và hai tệp ngoại lệ (`core/tax-config.js`, `core/payroll/formula-evaluator.js`) không đổi so với `7dd2eec`.
+- Ma trận giữ nguyên **205 tiêu chí**, `TC-50`/`LC-26` `DEFERRED`, bảy `N/A` và quyết định `LU-D01..D08`. Product ID `com.hakgroup.luongoffline`, App ID `vn.hak.luong`, khóa công khai HAK V4 không đổi; `HAKR1/HAKRA1` production vẫn `OFF`.
+
+**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).

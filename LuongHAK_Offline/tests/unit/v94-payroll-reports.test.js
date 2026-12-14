@@ -300,7 +300,7 @@ test("Closed production export uses the frozen allocation even after live depart
   let workbook, warning;
   const c = {
     kyChot: () => snap, kyKey: () => "2026-09", kyLabel: String, kqKy: () => ({ chot: true, kq: payroll }),
-    need: () => true, session: null, n0: Number, download: () => {}, audit: () => {}, alert: msg => { warning = msg; },
+    need: () => true, session: null, n0: Number, download: () => {}, audit: () => {}, uiNotice: msg => { warning = msg; },
     C: { periodReports: require("../../core/reporting/period-reports.js") }, E: require("../../engine.js"),
     window: { ExcelJS: {}, HAKUi: { pbklRules: require("../../ui/pbkl-rules.js"), pbkl: { report: (_, model) => {
       workbook = model;
@@ -361,7 +361,7 @@ test("U-F02-10 exportPBKL kỳ đã chốt: tháng 9 giữ đơn giá/sàn thán
     let model;
     const c = {
       kyChot: () => snap, kyKey: (n, t) => n + "-" + String(t).padStart(2, "0"), kyLabel: String, kqKy: () => ({ chot: true, kq: payroll }),
-      need: () => true, session: null, n0: Number, download: () => {}, audit: () => {}, alert: () => {},
+      need: () => true, session: null, n0: Number, download: () => {}, audit: () => {}, uiNotice: () => {},
       C: { periodReports: require("../../core/reporting/period-reports.js") }, E: require("../../engine.js"), st: {},
       window: { ExcelJS: {}, HAKUi: { pbklRules: require("../../ui/pbkl-rules.js"), pbkl: { report: (_, m) => { model = m; return { xlsx: { writeBuffer: () => Promise.resolve(Buffer.alloc(0)) } }; } } } }
     };

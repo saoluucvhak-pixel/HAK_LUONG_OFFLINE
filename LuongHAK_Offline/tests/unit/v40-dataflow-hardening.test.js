@@ -233,9 +233,9 @@ function setupAppEnv({ deltaResult = { ok: true, baseSig: "sqlite:2" }, saveNowR
   const c = {
     db: { auditlog: [], nhanvien: [{ _id: "nv-01", "Mã NV": "0001" }], congty: [{ ten: "Cty" }], _inputReviews: [], schemaVersion: 5 },
     dirty: false, inputReviewsSaved: true, dbRev: 0, st: { kqStale: false }, baseSig: "sqlite:1",
-    lastTxnError: "", lastSaveError: "", readOnly: false, staleDeclined: false, closingNow: false,
+    lastTxnError: "", lastSaveError: "", readOnly: false, staleDeclined: false, staleAsking: false, closingNow: false,
     lastSaveStale: false, saveTimer: null, KEY: "k", clearTimeout: () => {}, setTimeout: () => 1,
-    toast: (m) => events.push("toast:" + m), alert: () => {}, confirm: () => false,
+    toast: (m) => events.push("toast:" + m), uiNotice: () => {}, uiConfirm: (m, onYes, o) => { if (o && o.onNo) o.onNo(); },
     store: {
       save: () => { events.push("store.save"); return saveNowResult; },
       saveDelta: () => { events.push("store.saveDelta"); return typeof deltaResult === "function" ? deltaResult() : deltaResult; },

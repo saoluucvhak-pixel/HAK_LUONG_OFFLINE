@@ -47,13 +47,17 @@
   // Phiên bản kho mà giao diện đã nạp/lưu gần nhất; gửi kèm mỗi lần lưu để tiến trình chính từ chối ghi đè khi kho đã đổi ở nơi khác (STALE_BASE).
   var baseSig; try { baseSig = (store && !loadError && store.sig) ? String(store.sig()) : undefined; } catch (e) { baseSig = undefined; }
   var inputReviewsSaved = !!(db && db._inputReviews && db.schemaVersion >= 5);
-  var lastSaveStale = false, staleDeclined = false, closingNow = false;
+  var lastSaveStale = false, staleDeclined = false, staleAsking = false, closingNow = false;
   function isStale(r) { return (typeof r === "string" && r.indexOf("STALE_BASE") === 0) || (r && typeof r === "object" && (r.conflict === true || r.code === "STALE_BASE")); }
   /** Kho đã đổi ở nơi khác: bản trong bộ nhớ là bản CŨ. Không ghi; hỏi tải lại (bỏ thay đổi chưa lưu ở màn hình này) hoặc giữ màn hình để xử lý tay. */
   function onStaleBase() {
     if (staleDeclined) return;
-    if (confirm("Dữ liệu đã được thay đổi ở nơi khác (ví dụ khôi phục, lưu trữ năm hoặc thao tác khác) nên bản đang mở là bản CŨ. App KHÔNG ghi để tránh ghi đè dữ liệu mới.\n\nBấm OK để tải lại dữ liệu mới (thay đổi chưa lưu ở màn hình này sẽ bị bỏ).\nBấm Hủy để giữ màn hình này (sao lưu ra file nếu cần).")) { dirty = false; clearTimeout(saveTimer); window.location.reload(); }
-    else staleDeclined = true;
+    // v2.1.56 (Đợt 3): hỏi trong app (không chặn luồng). Đang hỏi thì không mở hộp thứ hai khi lưu thất bại tiếp.
+    if (staleAsking) return;
+    staleAsking = true;
+    uiConfirm("Dữ liệu đã được thay đổi ở nơi khác (ví dụ khôi phục, lưu trữ năm hoặc thao tác khác) nên bản đang mở là bản CŨ. App KHÔNG ghi để tránh ghi đè dữ liệu mới.\n\nTải lại: lấy dữ liệu mới (thay đổi chưa lưu ở màn hình này sẽ bị bỏ).\nGiữ màn hình: để sao lưu ra file nếu cần.",
+      function () { staleAsking = false; dirty = false; clearTimeout(saveTimer); window.location.reload(); },
+      { title: "Dữ liệu đã đổi ở nơi khác", okText: "Tải lại dữ liệu mới", cancelText: "Giữ màn hình này", onNo: function () { staleAsking = false; staleDeclined = true; } });
   }
   var saveTimer = null, dirty = false, dirtyTables = {}, dirtyFull = false, lastSaveError = "", lastTxnError = "";
   function markDirtyTable(t) {
@@ -212,7 +216,7 @@
     var n = backupNow(tag);
     // Máy mới chưa có file dữ liệu (khôi phục/nhập lần đầu): không có gì để sao lưu — không phải lỗi đĩa, đừng chặn
     if (!n && !dirty && store && store.hasDataFile && store.hasDataFile() === false) return true;
-    if (!n) { alert("⛔ KHÔNG tạo được bản sao lưu trước khi " + label + " — dữ liệu CHƯA bị xóa, để tránh mất không thể khôi phục.\nKiểm tra dung lượng đĩa / quyền ghi ở Công ty & Sao lưu rồi thử lại."); return false; }
+    if (!n) { uiNotice("⛔ KHÔNG tạo được bản sao lưu trước khi " + label + " — dữ liệu CHƯA bị xóa, để tránh mất không thể khôi phục.\nKiểm tra dung lượng đĩa / quyền ghi ở Công ty & Sao lưu rồi thử lại."); return false; }
     return true;
   }
   // Người thực hiện: tên người dùng khai báo trên máy này (Công ty & Sao lưu) hoặc tài khoản Windows

@@ -30,6 +30,7 @@ function setupTxnEnv({ deltaResult = { ok: true, baseSig: "sqlite:2" }, saveNowR
     lastSaveError: "",
     readOnly: false,
     staleDeclined: false,
+    staleAsking: false,
     closingNow: false,
     lastSaveStale: false,
     saveTimer: null,
@@ -37,8 +38,9 @@ function setupTxnEnv({ deltaResult = { ok: true, baseSig: "sqlite:2" }, saveNowR
     clearTimeout: () => {},
     setTimeout: () => 1,
     toast: (m) => events.push("toast:" + m),
-    alert: (m) => events.push("alert:" + m),
-    confirm: () => false,
+    // v2.1.56 (Đợt 3): hộp thoại trong app thay alert/confirm; "Giữ màn hình" = onNo
+    uiNotice: (m) => events.push("alert:" + m),
+    uiConfirm: (m, onYes, o) => { events.push("confirm:" + m); if (o && o.onNo) o.onNo(); },
     store: {
       save: (str, sig) => {
         events.push("store.save");

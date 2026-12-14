@@ -10,7 +10,7 @@
   function canSeePay() { return can("payroll.view") || can("hr.edit"); }
   /** Kiểm tra quyền ở tầng nghiệp vụ — gọi ở đầu mọi thao tác ghi/xuất dữ liệu. Trả false (và báo) nếu không có quyền. */
   function need(p, what) {
-    try { PERM.need(session, p, what); return true; } catch (e) { alert("⛔ " + e.message + "."); return false; }
+    try { PERM.need(session, p, what); return true; } catch (e) { uiNotice("⛔ " + e.message + "."); return false; }
   }
   // Băm mật khẩu: bản cài dùng tiến trình chính (Node crypto); bản trình duyệt dùng WebCrypto
   var AUTH = {
@@ -40,8 +40,8 @@
   }
   function logout(reason, forceLock) {
     var pendingFailed = !readOnly && dirty && !saveNow();
-    if (pendingFailed && !forceLock) { alert("Chưa đăng xuất: chưa lưu được thay đổi. " + lastSaveError + "\nGiữ ứng dụng mở để thử lưu lại."); return false; }
-    if (!pendingFailed && !readOnly && session && !txn([], function () { audit("Đăng xuất", reason || ""); }) && !forceLock) { alert("Chưa đăng xuất: " + lastTxnError); return false; }
+    if (pendingFailed && !forceLock) { uiNotice("Chưa đăng xuất: chưa lưu được thay đổi. " + lastSaveError + "\nGiữ ứng dụng mở để thử lưu lại."); return false; }
+    if (!pendingFailed && !readOnly && session && !txn([], function () { audit("Đăng xuất", reason || ""); }) && !forceLock) { uiNotice("Chưa đăng xuất: " + lastTxnError); return false; }
     try { if (store && store.logout) store.logout(); } catch (e) { /* main hết phiên cũng được */ }
     session = null; st.kq = null; render();
     if (pendingFailed) toast("Đã khóa phiên; còn thay đổi chưa lưu — giữ app mở và đăng nhập lại để lưu.");
@@ -74,6 +74,9 @@
       db.auditlog.splice(0, db.auditlog.length - AUDIT_MAX);
     }
   }
+  // NGOẠI LỆ Đợt 3 (v2.1.56, có ghi trong tests/unit/ui-button-conventions.test.js U-UI-BTN-11): main/window-close.js gọi hàm này qua
+  // executeJavaScript và cần câu trả lời ĐỒNG BỘ (true = cho đóng cửa sổ) ngay trong sự kiện "close" — hộp hỏi trong app (bất đồng bộ) không trả kịp,
+  // nên 2 câu hỏi khi đóng cửa sổ dưới đây giữ confirm() gốc. beforeunload không hỏi gì (Chromium chặn hộp thoại ở đó).
   window.hakFlushBeforeClose = function () {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     // 009-C: danh mục đang có bản nháp CHƯA LƯU (danh mục không tự lưu khi nhập) — hỏi trước khi đóng cửa sổ, không để mất nháp âm thầm.

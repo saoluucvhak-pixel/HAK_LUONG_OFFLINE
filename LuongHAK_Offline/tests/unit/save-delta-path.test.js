@@ -44,6 +44,9 @@ function setupSaveEnv({ deltaResult = { ok: true, baseSig: "sqlite:2" }, saveNow
     toast: (m) => events.push("toast:" + m),
     alert: (m) => events.push("alert:" + m),
     confirm: () => false,
+    uiNotice: (m) => events.push("alert:" + m),
+    uiConfirm: (m, onYes, o) => { if (o && o.onNo) o.onNo(); },
+    staleAsking: false,
     store: {
       save: (str, sig) => {
         events.push({ action: "store.save", sig });

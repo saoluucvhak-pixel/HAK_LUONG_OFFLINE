@@ -77,10 +77,10 @@
     modal(isNew ? "Lập đề nghị nghiệp vụ nhân sự" : "Sửa đề nghị " + row["Mã phiếu"], body, function (close) {
       return [btn("Hủy", "", close), btn("💾 Lưu nháp", "pri", function () {
         if (!need("hr.edit", "lập nghiệp vụ nhân sự")) return;
-        var d = get(), miss = missingReq(fs, d); if (miss.length) { alert("Cần nhập: " + miss.join(", ")); return; }
-        if (d["Đến ngày"] && d["Đến ngày"] < d["Từ ngày"]) { alert("'Đến ngày' phải sau hoặc bằng 'Từ ngày'."); return; }
+        var d = get(), miss = missingReq(fs, d); if (miss.length) { uiNotice("Cần nhập: " + miss.join(", ")); return; }
+        if (d["Đến ngày"] && d["Đến ngày"] < d["Từ ngày"]) { uiNotice("'Đến ngày' phải sau hoặc bằng 'Từ ngày'."); return; }
         var quota = C.leaveReconciliation.checkRequest(db, d);
-        if (quota) { alert(quota); return; }
+        if (quota) { uiNotice(quota); return; }
         var vals = isNew ? Object.assign({}, data, d) : d;
         if (!commit(REPO.plan(isNew ? "insert" : "update", "nghiepvu_nhansu", isNew ? null : row, vals, { what: (isNew ? "lập " : "sửa ") + "đề nghị nhân sự", checkDup: true }), { action: isNew ? "Lập đề nghị nhân sự" : "Sửa đề nghị nhân sự" })) return;
         close(); save();
@@ -92,7 +92,7 @@
   function nvnsDoiRaw(r, tt, extra) {
     if (tt === "Chờ duyệt") {
       var quota = C.leaveReconciliation.checkRequest(db, r);
-      if (quota) { alert(quota); return false; }
+      if (quota) { uiNotice(quota); return false; }
     }
     var p = REPO.plan("update", "nghiepvu_nhansu", r, Object.assign({ "Trạng thái": tt }, extra || {}), { what: "đổi trạng thái đề nghị" });
     if (!commit(p, { action: "Nghiệp vụ nhân sự — " + tt + " " + r["Mã phiếu"] })) return false;
@@ -102,12 +102,12 @@
   function nvnsDoi(r, tt, extra) { return txn(["nghiepvu_nhansu"], function () { return nvnsDoiRaw(r, tt, extra); }); }
   function nvnsDuyet(r) {
     if (!need("hr.approve", "duyệt nghiệp vụ nhân sự")) return;
-    if (r["Người đề nghị"] && r["Người đề nghị"] === currentUser() && !can("system.admin")) { alert("Người đề nghị không được tự duyệt phiếu của mình — nhờ người có quyền duyệt khác."); return; }
+    if (r["Người đề nghị"] && r["Người đề nghị"] === currentUser() && !can("system.admin")) { uiNotice("Người đề nghị không được tự duyệt phiếu của mình — nhờ người có quyền duyệt khác."); return; }
     var quota = C.leaveReconciliation.checkRequest(db, r);
-    if (quota) { alert(quota); return; }
+    if (quota) { uiNotice(quota); return; }
     var updatesAnnex = r["Loại nghiệp vụ"] === "Điều chuyển bộ phận" || r["Loại nghiệp vụ"] === "Đổi chức vụ";
     if (!can("hr.edit")) {
-      alert("Phiếu này ghi vào hồ sơ nhân sự. Chuyển cho người có cả quyền duyệt và quyền sửa hồ sơ.");
+      uiNotice("Phiếu này ghi vào hồ sơ nhân sự. Chuyển cho người có cả quyền duyệt và quyền sửa hồ sơ.");
       return;
     }
     var ccTrung = nvnsCongTrung(r), msg = "Duyệt " + r["Loại nghiệp vụ"] + " cho " + r["Mã NV"] + " — " + nvnsTen(r["Mã NV"]) + "?\nSau khi duyệt hệ thống ghi vào hồ sơ và KHÔNG sửa/xóa phiếu nữa." + (ccTrung ? "\n\n⚠ Có dữ liệu chấm công ở " + ccTrung + " ngày trong khoảng nghỉ. Sau khi duyệt, mở Chấm công → Đối chiếu đơn nghỉ để kiểm tra từng hình thức." : "");
@@ -118,16 +118,20 @@
         "\nChức vụ: " + (old.cv || "—") + " → " + (r["Chức vụ mới"] || old.cv || "—") +
         "\nLý do: " + (r["Lý do"] || "—");
     }
-    if (!confirm(msg)) return;
-    var msgOk = "";
-    var done = txn(["nghiepvu_nhansu", "nhanvien", "hopdong", "nghiphep", "nghiom", "congtac", "chitiethd"], function () {
-      var kq = nvnsGhiHoSo(r);
-      if (!kq.ok) { alert("Không duyệt được: " + kq.msg); return false; }
-      msgOk = kq.msg;
-      return nvnsDoiRaw(r, "Đã duyệt", { "Người duyệt": currentUser(), "Ngày duyệt": HRM.today(), "Đã ghi vào hồ sơ": kq.msg });
-    });
-    if (!done) { render(); return; }
-    render(); toast(msgOk);
+    // v2.1.56 (Đợt 3): hỏi trong app; đồng ý mới ghi. Ghi hồi tố (chấm dứt HĐ kỳ đã tính) hỏi tiếp qua retroAsk rồi làm lại.
+    uiConfirm(msg, function () {
+      retroAsk(function () {
+        var msgOk = "", loi = "";
+        var done = txn(["nghiepvu_nhansu", "nhanvien", "hopdong", "nghiphep", "nghiom", "congtac", "chitiethd"], function () {
+          var kq = nvnsGhiHoSo(r);
+          if (!kq.ok) { loi = kq.msg; return false; }
+          msgOk = kq.msg;
+          return nvnsDoiRaw(r, "Đã duyệt", { "Người duyệt": currentUser(), "Ngày duyệt": HRM.today(), "Đã ghi vào hồ sơ": kq.msg });
+        });
+        if (!done) { render(); if (loi && !retroGate.asked) uiNotice("Không duyệt được: " + loi); return; }
+        render(); toast(msgOk);
+      });
+    }, { title: "Duyệt nghiệp vụ nhân sự", okText: "Duyệt và ghi hồ sơ" });
   }
   // @screen tabNghiepVuNS
 

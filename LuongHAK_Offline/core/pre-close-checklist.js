@@ -109,7 +109,35 @@
     return { items: items, loiCount: loiCount, canhbaoCount: canhbaoCount };
   }
 
-  var api = { run: run };
+  /**
+   * v2.1.56: các khoản engine tính 0đ vì MÃ chưa có / hết hiệu lực trong danh mục (engine.js giữ tương thích dữ liệu cũ: không chặn, chỉ ghi "canhbao").
+   * Đọc lại đúng 3 câu cảnh báo của engine: mã phụ cấp (cột "Phụ cấp"), mã hỗ trợ ("Lương hỗ trợ"/"Tiền cơm"), nhãn công tác không có mã ("Phụ cấp công tác").
+   * Trả { tong, nhom: [{ loai, ma, cot, nv: [Mã NV...] }], dong: [câu gốc...] } — chỉ đọc, không đổi kết quả tính.
+   */
+  var ZERO_RULES = [
+    { re: /^(.+?): mã phụ cấp '(.*)' chưa có hoặc hết hiệu lực trong Danh mục phụ cấp/, loai: "Mã phụ cấp", cot: "Phụ cấp" },
+    { re: /^(.+?): mã hỗ trợ '(.*)' chưa có hoặc hết hiệu lực trong Danh mục hỗ trợ/, loai: "Mã hỗ trợ", cot: "Lương hỗ trợ / Tiền cơm" },
+    { re: /^(.+?): nhãn công tác '(.*)' trên chấm công \((\d+) ngày\) chưa có mã phụ cấp tương ứng/, loai: "Nhãn công tác", cot: "Phụ cấp công tác" }
+  ];
+  function zeroCodeWarnings(kq) {
+    var out = { tong: 0, nhom: [], dong: [] }, idx = {};
+    ((kq && kq.canhbao) || []).forEach(function (m) {
+      for (var i = 0; i < ZERO_RULES.length; i++) {
+        var R = ZERO_RULES[i], x = String(m).match(R.re); if (!x) continue;
+        var k = R.loai + "|" + x[2], g = idx[k] || (idx[k] = out.nhom[out.nhom.push({ loai: R.loai, ma: x[2], cot: R.cot, nv: [] }) - 1]);
+        if (g.nv.indexOf(x[1]) < 0) g.nv.push(x[1]);
+        out.dong.push(String(m)); out.tong++; break;
+      }
+    });
+    return out;
+  }
+  /** Một câu tóm tắt (để hiện ở màn Tính lương / Chốt kỳ); rỗng nếu không có. */
+  function zeroCodeSummary(z) {
+    if (!z || !z.tong) return "";
+    return z.tong + " khoản đang tính 0đ vì mã chưa có hoặc hết hiệu lực: " + z.nhom.map(function (g) { return g.loai + " '" + g.ma + "' → cột " + g.cot + " = 0đ (" + g.nv.length + " NV: " + g.nv.slice(0, 5).join(", ") + (g.nv.length > 5 ? "…" : "") + ")"; }).join("; ");
+  }
+
+  var api = { run: run, zeroCodeWarnings: zeroCodeWarnings, zeroCodeSummary: zeroCodeSummary };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else { root.HAKCore = root.HAKCore || {}; root.HAKCore.preClose = api; }
 })(typeof window !== "undefined" ? window : this);

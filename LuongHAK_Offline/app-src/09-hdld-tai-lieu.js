@@ -23,7 +23,7 @@
   }
   /** Xem trước theo yêu cầu (không nạp file khi chỉ hiển thị danh sách). PDF: dựng từng trang bằng pdf.js; ảnh: giải mã trực tiếp. */
   function hdldPreview(row) {
-    if (!can("hr.view")) { alert("Bạn không có quyền xem tài liệu nhân sự."); return; }
+    if (!can("hr.view")) { uiNotice("Bạn không có quyền xem tài liệu nhân sự."); return; }
     var body = h("div"), meta = h("div", { class: "hint", text: "Đang mở " + row["Tên tài liệu"] + "…" }), cv = h("canvas", { style: "max-width:100%;border:1px solid var(--bd,#ccc)" }), nav = h("div", { class: "bar" });
     body.appendChild(meta); body.appendChild(nav); body.appendChild(cv);
     modal("Xem trước — " + row["Tên tài liệu"], body, function (close) { return [btn("Đóng", "", close)]; });
@@ -59,13 +59,13 @@
     var finish = function (res) {
       if (res.ok) save(); render();
       toast("Đã đính kèm " + res.ok + " tài liệu" + (res.dup ? " · bỏ qua " + res.dup + " file trùng nội dung" : "") + (res.err.length ? " · " + res.err.length + " file lỗi" : ""));
-      if (res.err.length) alert("Không đính kèm được:\n• " + res.err.join("\n• "));
+      if (res.err.length) uiNotice("Không đính kèm được:\n• " + res.err.join("\n• "));
     };
     fi.addEventListener("change", function () { if (!fi.files.length) return; if (!need("hr.edit")) return; hdldAdd(fi.files, ma, hd, loaiSel.value, null, finish); fi.value = ""; });
     if (canE) { bar.appendChild(loaiSel); bar.appendChild(btn("＋ Thêm tài liệu (chọn nhiều PDF/ảnh)", "pri", function () { fi.click(); })); bar.appendChild(fi); }
     var verBtn = btn("🛡 Kiểm tra toàn vẹn", "", function () {
       var ids = HDD.active(db.hdld_tailieu, ma, soHD).map(function (r) { return r["DocumentID"]; });
-      window.hakDocs.verify(ids).then(function (r) { var bad = ((r && r.items) || []).filter(function (x) { return x.status !== "ok"; }); alert(bad.length ? "⚠ " + bad.length + " tài liệu có vấn đề:\n" + bad.map(function (x) { return "• " + x.name + " — " + x.status; }).join("\n") : "✓ " + ids.length + " tài liệu: file còn đủ, SHA-256 khớp."); });
+      window.hakDocs.verify(ids).then(function (r) { var bad = ((r && r.items) || []).filter(function (x) { return x.status !== "ok"; }); uiNotice(bad.length ? "⚠ " + bad.length + " tài liệu có vấn đề:\n" + bad.map(function (x) { return "• " + x.name + " — " + x.status; }).join("\n") : "✓ " + ids.length + " tài liệu: file còn đủ, SHA-256 khớp."); });
     });
     bar.appendChild(verBtn);
     var showAll = h("input", { type: "checkbox" }); showAll.checked = !!st.hdldAll; showAll.addEventListener("change", function () { st.hdldAll = showAll.checked; render(); });
@@ -85,13 +85,13 @@
       a.appendChild(btn("🕘", "ghost", function () { hdldHistory(r); }, "Lịch sử các phiên bản"));
       if (canE && r["Trạng thái"] === HDD.TT.OK) {
         var rf = h("input", { type: "file", accept: ".pdf,.png,.jpg,.jpeg", style: "display:none" });
-        rf.addEventListener("change", function () { if (!rf.files.length || !need("hr.edit")) return; hdldAdd([rf.files[0]], ma, hd, r["Loại tài liệu"], r, function (res) { if (res.ok) save(); render(); toast(res.ok ? "Đã thay thế bằng phiên bản mới" : res.dup ? "File giống hệt tài liệu đang có — không thay" : "Không thay được"); if (res.err.length) alert(res.err.join("\n")); }); });
+        rf.addEventListener("change", function () { if (!rf.files.length || !need("hr.edit")) return; hdldAdd([rf.files[0]], ma, hd, r["Loại tài liệu"], r, function (res) { if (res.ok) save(); render(); toast(res.ok ? "Đã thay thế bằng phiên bản mới" : res.dup ? "File giống hệt tài liệu đang có — không thay" : "Không thay được"); if (res.err.length) uiNotice(res.err.join("\n")); }); });
         a.appendChild(rf);
         a.appendChild(btn("🔁", "ghost", function () { rf.click(); }, "Thay thế bằng file mới (giữ bản cũ trong lịch sử)"));
         a.appendChild(btn("✕", "red ghost", function () {
           if (!need("hr.edit")) return;
           askText("Gỡ liên kết tài liệu", "Tài liệu \"" + r["Tên tài liệu"] + "\" sẽ không còn hiện trong hợp đồng. File gốc VẪN nằm trong kho chứng từ và xem lại được ở Lịch sử.", { label: "Lý do gỡ", required: true, okText: "Gỡ liên kết" }, function (why) {
-            try { HDD.unlink(r, currentUser(), why); } catch (ex) { alert(ex.message); return; }
+            try { HDD.unlink(r, currentUser(), why); } catch (ex) { uiNotice(ex.message); return; }
             audit("Gỡ liên kết tài liệu HĐLĐ", ma + " · " + soHD + " · " + r["Tên file gốc"] + " · " + r["DocumentID"] + " — " + why); save(); render();
           });
         }, "Gỡ liên kết (không xóa file)"));
@@ -158,10 +158,11 @@
           ev.stopPropagation();
           if (!need("hr.edit", "xóa hồ sơ nhân sự")) return;
           var pD = REPO.plan("remove", key, r, null, { what: "xóa " + cfg.ten });
-          if (!pD.ok) { alert(pD.msg); return; }
-          if (!confirm("Xóa dòng này?" + (key === "hopdong" ? "\nToàn bộ phụ lục lương, nghỉ phép… của hợp đồng này cũng bị xóa." : "") + (pD.retro ? "\n\n" + retroText(pD.impact) : ""))) return;
-          if (!commit(pD, { action: "Xóa hồ sơ" })) return;
-          save(); render();
+          if (!pD.ok) { uiNotice(pD.msg); return; }
+          uiConfirm("Xóa dòng này?" + (key === "hopdong" ? "\nToàn bộ phụ lục lương, nghỉ phép… của hợp đồng này cũng bị xóa." : "") + (pD.retro ? "\n\n" + retroText(pD.impact) : ""), function () {
+            if (!commit(pD, { action: "Xóa hồ sơ" })) return;
+            save(); render();
+          }, { title: "Xóa hồ sơ", okText: "Xóa", danger: true });
         }, "Xóa"));
         x.appendChild(acts); tb.appendChild(x);
       });
@@ -205,9 +206,9 @@
         miss.forEach(function (x) { if (errs.indexOf(x) < 0 && !/ngày không hợp lệ/.test(x)) errs.unshift("Cần nhập: " + x); });
         miss.filter(function (x) { return /ngày không hợp lệ/.test(x); }).forEach(function (x) { if (!errs.some(function (y) { return y.indexOf(x.split(" (")[0]) >= 0; })) errs.push(x); });
         // KHÔNG lưu nửa chừng: có lỗi → giữ nguyên form (dữ liệu đang nhập), báo rõ từng trường, chưa ghi gì
-        if (errs.length) { alert("⛔ Chưa lưu nhân viên — sửa " + errs.length + " lỗi sau:\n\n" + errs.slice(0, 12).map(function (x) { return "• " + x; }).join("\n")); return; }
+        if (errs.length) { uiNotice("⛔ Chưa lưu nhân viên — sửa " + errs.length + " lỗi sau:\n\n" + errs.slice(0, 12).map(function (x) { return "• " + x; }).join("\n")); return; }
         var m = b["Mã NV"], result = REPO.createEmployee(inp), okNV = result.ok;
-        if (!okNV) { alert("⛔ KHÔNG lưu được nhân viên " + m + ".\n\nLý do: " + (lastTxnError || "Nơi lưu dữ liệu chưa xác nhận thành công") + "\n\nDữ liệu chưa được ghi (không có hồ sơ dở dang). Form vẫn giữ nguyên để bạn sửa/thử lại. Giữ form mở và gửi phần Lý do nếu cần hỗ trợ."); return; }
+        if (!okNV) { uiNotice("⛔ KHÔNG lưu được nhân viên " + m + ".\n\nLý do: " + (lastTxnError || "Nơi lưu dữ liệu chưa xác nhận thành công") + "\n\nDữ liệu chưa được ghi (không có hồ sơ dở dang). Form vẫn giữ nguyên để bạn sửa/thử lại. Giữ form mở và gửi phần Lý do nếu cần hỗ trợ."); return; }
         close(); st.tab = "nv"; st.nv = m; st.nvTab = "canhan"; render(); toast("Đã thêm nhân viên " + b["Họ và tên"]);
       })];
     });
@@ -222,31 +223,36 @@
       return [btn("Hủy", "", close), btn("💾 Lưu", "pri", function () {
         if (!need("hr.edit", "sửa thông tin nhân viên")) return;
         var d = get(), miss = missingReq(HR.nhanvien.f, d);
-        if (miss.length) { alert("Cần nhập: " + miss.join(", ")); return; }
+        if (miss.length) { uiNotice("Cần nhập: " + miss.join(", ")); return; }
         // v2.1.4: "Đã nghỉ việc" chỉ đặt qua phiếu Nghỉ việc (ghi Ngày chấm dứt vào hợp đồng + trạng thái cùng lúc) — sửa tay làm bảng lương vẫn tính người đã nghỉ
-        if (d["Trạng thái"] === "Đã nghỉ việc" && nv["Trạng thái"] !== "Đã nghỉ việc") { alert("Không đặt tay trạng thái 'Đã nghỉ việc'.\nDùng nút \"Đề nghị nghỉ việc\" (phiếu có ngày nghỉ) — khi duyệt, app ghi Ngày chấm dứt vào hợp đồng và đổi trạng thái cùng lúc, để bảng lương dừng tính đúng tháng."); return; }
+        if (d["Trạng thái"] === "Đã nghỉ việc" && nv["Trạng thái"] !== "Đã nghỉ việc") { uiNotice("Không đặt tay trạng thái 'Đã nghỉ việc'.\nDùng nút \"Đề nghị nghỉ việc\" (phiếu có ngày nghỉ) — khi duyệt, app ghi Ngày chấm dứt vào hợp đồng và đổi trạng thái cùng lúc, để bảng lương dừng tính đúng tháng."); return; }
         // NV có trong bảng lương đã chốt → hỏi xác nhận hồi tố TRƯỚC khi ghi bất cứ gì (như hrForm / sửa ô / xóa dòng); Hủy = không lưu, không ghi nhật ký
-        var aNV = Object.assign({}, nv, d);
-        if (GRD.changedFields(nv, aNV).length && !guardChange("nhanvien", nv, aNV, "sửa thông tin cơ bản của " + (nv["Họ và tên"] || nv["Mã NV"]))) return;
-        var old = nv["Mã NV"];
+        var aNV = Object.assign({}, nv, d), old = nv["Mã NV"];
         if (d["Mã NV"] !== old) {
-          if (db.nhanvien.some(function (r) { return r !== nv && r["Mã NV"] === d["Mã NV"]; })) { alert("Mã NV đã tồn tại"); return; }
+          if (db.nhanvien.some(function (r) { return r !== nv && r["Mã NV"] === d["Mã NV"]; })) { uiNotice("Mã NV đã tồn tại"); return; }
           var refs = GRD.references(db, old);
-          if (refs.kyluong || refs.kyluong_lichsu) { alert("Không đổi được Mã NV " + old + ": mã này đã có trong bảng lương ĐÃ CHỐT (" + (refs.kyluong || 0) + " kỳ hiện hành, " + (refs.kyluong_lichsu || 0) + " bản lịch sử). Đổi mã sẽ làm dữ liệu kỳ đã chốt không còn khớp với hồ sơ.\nNếu thật sự cần mã mới: tạo nhân viên mới và chấm dứt hồ sơ cũ."); return; }
-          var refTxt = Object.keys(refs).map(function (k) { return (ALL[k] ? ALL[k].ten : k) + ": " + refs[k]; }).join(", ");
-          if (!confirm("Đổi Mã NV " + old + " → " + d["Mã NV"] + "?\nApp sẽ đổi theo ở: " + (refTxt || "(không có dữ liệu liên quan)"))) return;
+          if (refs.kyluong || refs.kyluong_lichsu) { uiNotice("Không đổi được Mã NV " + old + ": mã này đã có trong bảng lương ĐÃ CHỐT (" + (refs.kyluong || 0) + " kỳ hiện hành, " + (refs.kyluong_lichsu || 0) + " bản lịch sử). Đổi mã sẽ làm dữ liệu kỳ đã chốt không còn khớp với hồ sơ.\nNếu thật sự cần mã mới: tạo nhân viên mới và chấm dứt hồ sơ cũ."); return; }
         }
-        var nvIndex = db.nhanvien.indexOf(nv), bNV = Object.assign({}, nv);
-        var touched = Object.keys(db).filter(function (k) { return Array.isArray(db[k]); });
-        if (!txn(touched, function () {
-          if (d["Mã NV"] !== old) {
-            var renamed = RP.renameEmployeeRefs(db, old, d["Mã NV"]);
-            var renamedTxt = Object.keys(renamed).map(function (k) { return (ALL[k] ? ALL[k].ten : k) + ": " + renamed[k]; }).join(", ");
-            audit("Đổi Mã NV", old + " → " + d["Mã NV"] + " (" + (renamedTxt || "không có dữ liệu liên quan") + ")");
-          }
-          Object.assign(nv, d); auditChange("Sửa thông tin cơ bản", "nhanvien", bNV, nv, nv["Mã NV"]);
-        })) { nv = db.nhanvien[nvIndex]; alert("Chưa lưu hồ sơ: " + lastTxnError + ". Form giữ nguyên để thử lại."); return; }
-        st.nv = d["Mã NV"]; close(); render();
+        var ghiNV = function () {
+          var nvIndex = db.nhanvien.indexOf(nv), bNV = Object.assign({}, nv);
+          var touched = Object.keys(db).filter(function (k) { return Array.isArray(db[k]); });
+          if (!txn(touched, function () {
+            if (d["Mã NV"] !== old) {
+              var renamed = RP.renameEmployeeRefs(db, old, d["Mã NV"]);
+              var renamedTxt = Object.keys(renamed).map(function (k) { return (ALL[k] ? ALL[k].ten : k) + ": " + renamed[k]; }).join(", ");
+              audit("Đổi Mã NV", old + " → " + d["Mã NV"] + " (" + (renamedTxt || "không có dữ liệu liên quan") + ")");
+            }
+            Object.assign(nv, d); auditChange("Sửa thông tin cơ bản", "nhanvien", bNV, nv, nv["Mã NV"]);
+          })) { nv = db.nhanvien[nvIndex]; uiNotice("Chưa lưu hồ sơ: " + lastTxnError + ". Form giữ nguyên để thử lại."); return; }
+          st.nv = d["Mã NV"]; close(); render();
+        };
+        // v2.1.56 (Đợt 3): hỏi trong app theo thứ tự — hồi tố (nếu có) → đổi Mã NV (nếu có) → ghi; Hủy ở bước nào cũng không ghi gì
+        var buocDoiMa = function () {
+          if (d["Mã NV"] === old) { ghiNV(); return; }
+          var refTxt = Object.keys(refs).map(function (k) { return (ALL[k] ? ALL[k].ten : k) + ": " + refs[k]; }).join(", ");
+          uiConfirm("Đổi Mã NV " + old + " → " + d["Mã NV"] + "?\nApp sẽ đổi theo ở: " + (refTxt || "(không có dữ liệu liên quan)"), ghiNV, { title: "Đổi Mã NV", okText: "Đổi Mã NV" });
+        };
+        if (GRD.changedFields(nv, aNV).length) guardChange("nhanvien", nv, aNV, "sửa thông tin cơ bản của " + (nv["Họ và tên"] || nv["Mã NV"]), buocDoiMa); else buocDoiMa();
       })];
     }, { drawer: true, stable: true });
   }
@@ -279,16 +285,19 @@
     modal("Tăng lương / biến động — " + (nv["Họ và tên"] || nv["Mã NV"]), body, function (close) {
       return [btn("Hủy", "", close), btn("💾 Lập phụ lục " + draft["Mã công tác"], "pri", function () {
         var d = get(), ch = upd();
-        if (!d["Hiệu lực từ"]) { alert("Cần nhập 'Hiệu lực từ'"); return; }
-        if (!(String(d["Hiệu lực từ"]) > String(cur["Hiệu lực từ"] || ""))) { alert("Phụ lục mới phải có 'Hiệu lực từ' SAU phụ lục hiện tại (" + dispVal({ t: "date" }, cur["Hiệu lực từ"]) + ")."); return; }
-        if (!ch.length) { alert("Chưa thay đổi gì so với phụ lục hiện tại."); return; }
+        if (!d["Hiệu lực từ"]) { uiNotice("Cần nhập 'Hiệu lực từ'"); return; }
+        if (!(String(d["Hiệu lực từ"]) > String(cur["Hiệu lực từ"] || ""))) { uiNotice("Phụ lục mới phải có 'Hiệu lực từ' SAU phụ lục hiện tại (" + dispVal({ t: "date" }, cur["Hiệu lực từ"]) + ")."); return; }
+        if (!ch.length) { uiNotice("Chưa thay đổi gì so với phụ lục hiện tại."); return; }
         var L = loai.v || (function () { var a = E.money(cur["Lương thỏa thuận"]), b = E.money(d["Lương thỏa thuận"]); return b > a ? "Tăng lương" : b < a ? "Giảm lương" : d["Phòng ban"] !== cur["Phòng ban"] ? "Điều chuyển phòng ban" : d["Chức vụ"] !== cur["Chức vụ"] ? "Bổ nhiệm / đổi chức vụ" : "Điều chỉnh mức đóng BH"; })();
         var rec = Object.assign({}, draft, d, { "Loại biến động": L, "Loại phụ lục": "Phụ lục sửa đổi" }); delete rec._id;
         var pF = REPO.plan("insert", "chitiethd", null, rec, { what: "lập phụ lục " + L.toLowerCase(), checkDup: true });
-        if (!pF.ok) { alert(pF.msg); return; }
-        if (pF.retro && !confirm(pF.confirmMsg)) return;
-        if (!txn(["chitiethd"], function () { return !!commit(pF, { action: "Biến động: " + L }); })) { alert("Chưa lưu phụ lục: " + lastTxnError + ". Form giữ nguyên để thử lại."); return; }
-        close(); st.nvTab = "hopdong"; st.hd = hd["Số HĐLĐ"]; st.hdTab = "chitiethd"; render(); toast("Đã lập phụ lục " + rec["Mã công tác"] + " · " + L + " từ " + dispVal({ t: "date" }, rec["Hiệu lực từ"]));
+        if (!pF.ok) { uiNotice(pF.msg); return; }
+        var ghi = function () {
+          if (!txn(["chitiethd"], function () { return !!commit(pF, { action: "Biến động: " + L }); })) { uiNotice("Chưa lưu phụ lục: " + lastTxnError + ". Form giữ nguyên để thử lại."); return; }
+          close(); st.nvTab = "hopdong"; st.hd = hd["Số HĐLĐ"]; st.hdTab = "chitiethd"; render(); toast("Đã lập phụ lục " + rec["Mã công tác"] + " · " + L + " từ " + dispVal({ t: "date" }, rec["Hiệu lực từ"]));
+        };
+        if (pF.retro) { uiConfirm(pF.confirmMsg, ghi, { title: "Sửa dữ liệu có hồi tố", okText: "Vẫn lưu thay đổi", cancelText: "Không lưu" }); return; } // v2.1.56: hỏi trong app
+        ghi();
       })];
     }, { drawer: true, stable: true });
   }

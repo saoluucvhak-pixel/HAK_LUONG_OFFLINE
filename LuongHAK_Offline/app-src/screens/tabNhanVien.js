@@ -22,12 +22,13 @@
       btn("🗑", "red", function () {
         if (!need("hr.edit", "xóa nhân viên")) return;
         var refs = GRD.references(db, ma), inClosed = refs.kyluong || refs.kyluong_lichsu;
-        if (inClosed && !can("retro.edit")) { alert("⛔ Nhân viên " + ma + " đã có trong bảng lương ĐÃ CHỐT. Chỉ Admin được xóa hồ sơ này (bảng lương đã chốt vẫn giữ nguyên)."); return; }
-        if (!confirm("XÓA hẳn nhân viên " + nv["Họ và tên"] + " và toàn bộ hồ sơ (không xóa chấm công/sản lượng)?" + (inClosed ? "\n\n⚠ Nhân viên này có trong " + inClosed + " bảng lương đã chốt — số đã chốt KHÔNG đổi, nhưng hồ sơ gốc sẽ không còn để đối chiếu." : ""))) return;
-        if (!backupOrBlock("truoc-xoa-nhan-vien", "xóa nhân viên")) return;
-        var result = REPO.removeEmployee(nv, Object.keys(HR));
-        if (!result.ok) { alert("Chưa xóa nhân viên: " + (result.msg || lastTxnError)); render(); return; }
-        st.tab = "nhansu"; render();
+        if (inClosed && !can("retro.edit")) { uiNotice("⛔ Nhân viên " + ma + " đã có trong bảng lương ĐÃ CHỐT. Chỉ Admin được xóa hồ sơ này (bảng lương đã chốt vẫn giữ nguyên)."); return; }
+        uiConfirm("XÓA hẳn nhân viên " + nv["Họ và tên"] + " và toàn bộ hồ sơ (không xóa chấm công/sản lượng)?" + (inClosed ? "\n\n⚠ Nhân viên này có trong " + inClosed + " bảng lương đã chốt — số đã chốt KHÔNG đổi, nhưng hồ sơ gốc sẽ không còn để đối chiếu." : ""), function () {
+          if (!backupOrBlock("truoc-xoa-nhan-vien", "xóa nhân viên")) return;
+          var result = REPO.removeEmployee(nv, Object.keys(HR));
+          if (!result.ok) { uiNotice("Chưa xóa nhân viên: " + (result.msg || lastTxnError)); render(); return; }
+          st.tab = "nhansu"; render();
+        }, { title: "Xóa nhân viên", okText: "Xóa hẳn", danger: true });
       }, "Xóa nhân viên")]));
     w.appendChild(head);
     var horizon = new Date(today + "T00:00:00Z");
