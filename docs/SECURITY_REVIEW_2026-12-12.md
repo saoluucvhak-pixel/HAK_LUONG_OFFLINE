@@ -36,6 +36,10 @@ Mức rủi ro thực tế phụ thuộc deployment đang được phục vụ, 
 
 Tài liệu Apps Script chính thức về deployment: <https://developers.google.com/apps-script/concepts/deployments> (xem phần quản lý deployments trong editor).
 
+### Quyết định (14/12/2026)
+
+Chủ sở hữu chọn **A**: không còn dùng web app cũ. Mã chuyển vào `legacy/apps-script-web-cu/` với `access: MYSELF`, bỏ stack trace khỏi phản hồi. Chủ sở hữu tự archive deployment đang chạy trong Apps Script.
+
 ## 2. Chuỗi npm/Electron
 
 - `LuongHAK_Offline/package.json`: Electron `45.7.0`; `electron-builder` giữ `26.18.0`; thêm overrides cho `@electron/asar`, `@electron/universal`, `cross-spawn`, `glob`, `minimatch`, `rimraf`, `tar`. `package-lock.json` được đồng bộ bằng npm; không thay thư viện runtime của ứng dụng ngoài Electron.
