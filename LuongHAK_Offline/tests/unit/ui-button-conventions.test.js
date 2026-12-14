@@ -102,9 +102,9 @@ test("U-UI-BTN-11 Đợt 3 — mọi màn còn lại không gọi alert()/confir
   const bad = dot3.map((n) => path.join(srcDir, n)).concat(tabs).flatMap(nativeCalls);
   assert.deepStrictEqual(bad, [], bad.join("\n"));
   // Toàn bộ app-src (kể cả 00 commit, 01 saveFlush/onStaleBase, 02 need) — chỉ còn đúng 2 dòng trong hakFlushBeforeClose
-  const all = files.flatMap((f) => fs.readFileSync(f, "utf8").split("\n").map((line, i) => ({ f: path.relative(srcDir, f), i, line })))
+  const all = files.flatMap((f) => fs.readFileSync(f, "utf8").split(/\r?\n/).map((line, i) => ({ f: path.relative(srcDir, f), i, line })))
     .filter((x) => !/^\s*(\/\/|\*|\/\*)/.test(x.line) && NATIVE.test(x.line.replace(/\/\/.*$/, "")));
-  const s02 = fs.readFileSync(path.join(srcDir, "02-dang-nhap-phan-quyen.js"), "utf8").split("\n");
+  const s02 = fs.readFileSync(path.join(srcDir, "02-dang-nhap-phan-quyen.js"), "utf8").split(/\r?\n/);
   const from = s02.findIndex((l) => /window\.hakFlushBeforeClose = function/.test(l));
   const to = from + s02.slice(from).findIndex((l, k) => k > 0 && /^  \};/.test(l));
   const outside = all.filter((x) => !(x.f === "02-dang-nhap-phan-quyen.js" && x.i > from && x.i < to)).map((x) => x.f + ":" + (x.i + 1));
@@ -114,7 +114,7 @@ test("U-UI-BTN-11 Đợt 3 — mọi màn còn lại không gọi alert()/confir
   const s00 = fs.readFileSync(path.join(srcDir, "00-mo-dau-dinh-nghia-bang.js"), "utf8");
   assert.match(s00, /function retroAsk\(fn\)/);
   const uses = files.concat([path.join(__dirname, "../../ui/formula-master.js")])
-    .filter((f) => fs.readFileSync(f, "utf8").split("\n").some((l) => /commit\(/.test(l) && /confirm: true/.test(l) && !/^\s*(\*|\/\/)/.test(l)));
+    .filter((f) => fs.readFileSync(f, "utf8").split(/\r?\n/).some((l) => /commit\(/.test(l) && /confirm: true/.test(l) && !/^\s*(\*|\/\/)/.test(l)));
   assert.ok(uses.length >= 4, "phải tìm thấy các nơi gọi commit có hồi tố: " + uses.map((f) => path.basename(f)).join(", "));
   const noAsk = uses.filter((f) => !/retroAsk\(/.test(fs.readFileSync(f, "utf8"))).map((f) => path.basename(f));
   assert.deepStrictEqual(noAsk, [], "gọi commit có hồi tố mà không bọc retroAsk: " + noAsk.join(", "));
