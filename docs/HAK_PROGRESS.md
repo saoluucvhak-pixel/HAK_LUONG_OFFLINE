@@ -192,3 +192,10 @@ Setup GUI #40 **FAIL**, case cập nhật app tại `tests/e2e/setup-gui.ps1:100
 - Nhánh `fix/bao-mat-webapp-luong-2026-12-12` nâng Electron `45.3.2` lên `45.7.0`, giữ `electron-builder@26.18.0` và cập nhật dependency bắc cầu có cảnh báo. Bản build NSIS đã chạy thành công; bộ cài không ký số trong môi trường kiểm tra. Kết quả test/lint/audit cuối cùng ghi trong báo cáo sau vòng xác minh.
 - Kiểm kê 34 remote branch khác `main`, bao gồm nhóm evidence audit, QA Windows/TC-18, các PR #238/#239 đã đóng và cặp branch trùng tree. Không cherry-pick/xóa branch. Đề xuất cấu trúc repo chỉ ở mức tài liệu; không xóa/di chuyển thư mục, giữ `ci/quality-python/`, archive `docs/releases/`, `LU-D01..D08`, `TC-50`/`LC-26` `DEFERRED`.
 - Ma trận 205 mục không đổi; dependency audit không tự đóng tiêu chí nghiệp vụ nào. Chưa merge, tag/release hoặc deploy Apps Script.
+
+## Quyết định Web App Apps Script cũ — 14/12/2026
+
+- Chủ sở hữu chọn phương án **A** trong [SECURITY_REVIEW_2026-12-12.md](./SECURITY_REVIEW_2026-12-12.md): không còn dùng web app lương cũ trên Google.
+- Mã nguồn Apps Script (`*.gs`, `index.html`, `appsscript.json`) chuyển từ gốc repo vào `legacy/apps-script-web-cu/`; `webapp.access` đổi sang `MYSELF`; các handler `gui*` không còn trả stack trace về client (ghi `console.error`). Kiểm tra: `npm run test:gs` (job `consolidation`).
+- Repo không chứa deployment ID/URL nên việc archive deployment đang chạy do chủ sở hữu thực hiện trong Apps Script (**Deploy → Manage deployments → Archive**), theo hướng dẫn tại `legacy/apps-script-web-cu/README.md`.
+- Ma trận 205 tiêu chí không đổi; không đụng app Electron, công thức lương hay bộ cài.
