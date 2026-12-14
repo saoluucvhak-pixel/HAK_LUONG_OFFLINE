@@ -1,5 +1,14 @@
 // ================= WEB APP =================
 
+/**
+ * Trả về thông báo lỗi ngắn cho trình duyệt; chi tiết kỹ thuật (stack trace)
+ * chỉ ghi vào nhật ký Apps Script (Stackdriver), không gửi ra ngoài.
+ */
+function loiAnToan_(e) {
+  console.error(e && e.stack ? e.stack : e);
+  return (e && e.message) ? String(e.message) : "Đã có lỗi xảy ra.";
+}
+
 function doGet() {
   return HtmlService.createHtmlOutputFromFile("index")
     .setTitle("HAK Group — Tính lương & Kiểm soát bảng lương")
@@ -13,7 +22,7 @@ function guiTinhBangLuong(nam, thang, phuongPhapBu) {
     const kq = tinhBangLuong(nam, Number(thang), phuongPhapBu);
     return { ok: true, soNguoi: kq.soNguoi, tongThucLinh: kq.tongThucLinh };
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -23,7 +32,7 @@ function guiKiemTraBangLuong(nam, thang) {
     const kq = kiemTraBangLuong(nam, Number(thang));
     return { ok: true, soLoi: kq.soLoi, soCanhBao: kq.soCanhBao, tongDong: kq.tongDong };
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -158,7 +167,7 @@ function guiDanhSachNhanSu(baoGomDaNghi) {
   try {
     return { ok: true, data: layDanhSachNhanSu(!!baoGomDaNghi) };
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -166,7 +175,7 @@ function guiDuLieuFormNhanSu() {
   try {
     return { ok: true, data: layDuLieuFormNhanSu() };
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -174,7 +183,7 @@ function guiThemNhanVien(d) {
   try {
     return themNhanVien(d);
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -182,7 +191,7 @@ function guiSuaNhanVien(d) {
   try {
     return suaNhanVien(d);
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -190,7 +199,7 @@ function guiChoNghiViec(maNV, ngayNghi) {
   try {
     return choNghiViec(maNV, ngayNghi);
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
@@ -198,7 +207,7 @@ function guiHuyNghiViec(maNV) {
   try {
     return huyNghiViec(maNV);
   } catch (e) {
-    return { ok: false, loi: e.message + "\n" + e.stack };
+    return { ok: false, loi: loiAnToan_(e) };
   }
 }
 
