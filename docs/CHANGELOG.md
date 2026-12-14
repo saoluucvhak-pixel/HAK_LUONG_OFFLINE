@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.56] — 14/12/2026
+- **Thử công thức trên Phụ cấp công tác, quy tắc công chuẩn = 0, cảnh báo mã cha thiếu Số tiền, báo khoản 0đ do mã thiếu; Đợt 3 hộp thoại trong app:** thẻ Thử so với cột Phụ cấp công tác theo nhãn công tác; công thức không dùng `CONG_CHUAN` vẫn tính khi công chuẩn = 0; cảnh báo mã phụ cấp bỏ trống Số tiền hoặc chỉ khai Tỷ lệ; Tính lương và Chốt kỳ liệt kê khoản 0đ do mã thiếu/hết hiệu lực; bỏ `alert()/confirm()/prompt()` ở các màn còn lại, sửa có hồi tố hỏi trong app qua `retroAsk` (chỉ giữ 2 câu hỏi đồng bộ khi đóng cửa sổ). Chi tiết: `docs/releases/v2.1.56.md`.
+
 ## [2.1.55] — 13/12/2026
 - **Hộp thông báo / xác nhận trong app cho nhập liệu, chứng từ, danh mục, chốt kỳ, khôi phục và tài khoản; cô lập đọc phiếu duyệt bảng lương; màu ô chỉ số theo biến:** bỏ `alert()/confirm()/prompt()` ở Đợt 1 và Đợt 2, hộp hỏi nằm ở lớp riêng nên không làm mất form đang nhập; `payrollApprovals` chỉ trả cho phiên có quyền lương; `.tone-1..3` đạt AA ở 4 giao diện. Chi tiết: `docs/releases/v2.1.55.md`.
 
