@@ -3,7 +3,8 @@
 // Con  = DM_CONGTHUC theo "Loại" (OVERTIME / ALLOWANCE / SUPPORT), nối với cha qua cột liên kết riêng của loại (formula-approval.PARENT).
 // ENGINE KHÔNG đổi cách tra: engine tra công thức theo "Mã công thức" = KHÓA CÔNG THỨC của dòng cha:
 //   • Tăng ca : "Loại công thức" || Mã tăng ca (có công thức mặc định TC1–TC6 trong formula-defaults.js)
-//   • Phụ cấp : "Loại công thức" (chỉ khi KHÁC CO_DINH/TYLE_*; và chỉ khi công chuẩn > 0). Để trống = cách tính lịch sử.
+//   • Phụ cấp : "Loại công thức" (chỉ khi KHÁC CO_DINH/TYLE_*). Công chuẩn = 0: từ v2.1.54 engine vẫn tính nếu biểu thức KHÔNG dùng CONG_CHUAN
+//               (dùng CONG_CHUAN thì 0đ như cũ). Để trống = cách tính lịch sử. Mã phụ cấp còn là NHÃN CÔNG TÁC trên chấm công → cột "Phụ cấp công tác".
 //   • Hỗ trợ  : "Loại công thức" (chỉ khi KHÁC HT_THIEU_CHUAN/HT_THEO_NGAY). Để trống = HT_THIEU_CHUAN (Mã hỗ trợ 2) / HT_THEO_NGAY (Mã hỗ trợ).
 // Cột liên kết cha là liên kết hiển thị/kiểm soát, được kiểm khớp với khóa công thức (formula-approval.linkProblem) — không đổi cách engine tính.
 (function (root) {
@@ -61,7 +62,7 @@
         { label: "Ngưỡng công", tip: "Số công được phép thiếu so với công chuẩn mà vẫn hưởng ĐỦ phụ cấp. Thiếu nhiều hơn thì chia theo tỷ lệ công. “—” = không có ngưỡng.", get: function (b) { var x = vn(b["Tham chiếu"], true); return x === "—" ? x : x + " công"; }, num: true }
       ],
       sample: { MUC_PHU_CAP: 1000000, CONG_CHUAN: 26, CONG_HUONG_PHU_CAP: 24, NGUONG_PHU_CAP: 2, CONG_TINH_LUONG: 24, CONG_LE: 1, CONG_PHEP: 1, CONG_TC: 2 },
-      zeroKeep: { CONG_CHUAN: 26 } // engine chỉ tính theo công thức khi công chuẩn > 0
+      zeroKeep: { CONG_CHUAN: 26 } // v2.1.56: thử div0 với công chuẩn > 0; trường hợp công chuẩn = 0 được kiểm riêng ở mục "cc0" của preActivation (engine v2.1.54)
     },
     SUPPORT: {
       type: "SUPPORT", table: "dm_hotro", code: "Mã hỗ trợ", name: "Tên hỗ trợ", nameCol: "Tên hỗ trợ", noun: "mã hỗ trợ", title: "Danh mục hỗ trợ", short: "Hỗ trợ",
@@ -340,7 +341,11 @@
         [K.sample, zeroSet()].forEach(function (vars) {
           try { var r = FML.evaluate(expr, vars); if (!isFinite(r)) bad = "kết quả không xác định (NaN/vô hạn)"; } catch (ex) { if (ex.code === "DIV_ZERO") dz = ex.message; else bad = ex.message; }
         });
-        out.push({ id: "div0", ok: !dz, level: "error", msg: dz ? "Có nhánh chia cho 0 khi biến bằng 0: " + dz + " — dùng IF để chặn" : "Không chia cho 0 (đã thử bộ biến mẫu và bộ biến bằng 0" + (type === "ALLOWANCE" ? ", công chuẩn giữ > 0 vì engine chỉ tính phụ cấp khi công chuẩn > 0" : "") + ")" });
+        out.push({ id: "div0", ok: !dz, level: "error", msg: dz ? "Có nhánh chia cho 0 khi biến bằng 0: " + dz + " — dùng IF để chặn" : "Không chia cho 0 (đã thử bộ biến mẫu và bộ biến bằng 0" + (type === "ALLOWANCE" ? ", công chuẩn giữ > 0 — trường hợp công chuẩn = 0 xem mục bên dưới" : "") + ")" });
+        if (type === "ALLOWANCE") {
+          var dungCC = (FML.variablesIn ? FML.variablesIn(expr) : []).indexOf("CONG_CHUAN") >= 0;
+          out.push({ id: "cc0", ok: true, level: dungCC ? "warn" : "info", msg: dungCC ? "Biểu thức dùng CONG_CHUAN: nhân viên có công chuẩn = 0 sẽ nhận 0đ phụ cấp (engine không tính công thức dùng CONG_CHUAN khi công chuẩn = 0)" : "Biểu thức không dùng CONG_CHUAN: engine vẫn tính cho nhân viên có công chuẩn = 0 (quy tắc v2.1.54)" });
+        }
         out.push({ id: "finite", ok: !bad, level: "error", msg: bad ? "Phát sinh " + bad : "Kết quả luôn xác định" });
       }
       var key = t(rec["Mã công thức"]);
@@ -352,6 +357,7 @@
       var lp = FAP.linkProblem(db, rec);
       if (lp) out.push({ id: "link", ok: false, level: "error", msg: lp });
       else if (t(rec[LINK]) === "") out.push({ id: "link", ok: true, level: "warn", msg: "Chưa gán " + K.noun + " cha cho công thức này (dùng nút Liên kết công thức cũ hoặc sửa nháp)" });
+      if (type === "ALLOWANCE" && FAP.allowanceParentWarnings) FAP.allowanceParentWarnings(db, rec).forEach(function (m, i) { out.push({ id: "amount" + (i ? i : ""), ok: true, level: "warn", msg: m }); });
       var owners = ownersByKey(db);
       if (type !== "OVERTIME" && !(owners[key] || []).length) out.push({ id: "bound", ok: true, level: "warn", msg: "Chưa có " + K.noun + " nào khai báo Loại công thức = '" + key + "' — công thức Hiệu lực nhưng engine CHƯA dùng cho ai cho đến khi gán Loại công thức này ở danh mục" });
       var cf = FAP.conflictWith(db, rec);
@@ -372,8 +378,40 @@
     function coChamCong(db, maNV, ky) {
       return (db.chamcong || []).some(function (r) { return t(r["Mã NV"]) === maNV && V.rowPeriod("chamcong", r) === ky; });
     }
-    function employeesOf(kq, ma, key) {
-      return ((kq && kq.bangluong) || []).filter(function (b) { return usedBy(b, ma); });
+    /** o (tùy chọn, chỉ phụ cấp) = { db, nam, thang }: thêm nhân viên có ngày mang NHÃN CÔNG TÁC của các mã cùng khóa công thức (cột "Phụ cấp công tác"). */
+    function employeesOf(kq, ma, key, o) {
+      var list = (kq && kq.bangluong) || [];
+      if (type !== "ALLOWANCE" || !o || !o.db) return list.filter(function (b) { return usedBy(b, ma); });
+      var info = allowanceLabels(o.db, ma, key, o.nam, o.thang);
+      return list.filter(function (b) { return usedBy(b, ma) || !!info.holders[t(b["Mã NV"])]; });
+    }
+    // ---------- Phụ cấp công tác theo nhãn chấm công (v2.1.56) — tái lập đúng phần engine.js tính cột "Phụ cấp công tác", CHỈ ĐỌC ----------
+    function ENG() { return isNode ? require("../../engine.js") : root.LuongEngine; }
+    function pcHieuLuc(db, nam, thang) { var E = ENG(); return E ? E.hieuLuc(db.dm_phucap || [], "Mã phụ cấp", nam, thang) : {}; }
+    /** Mã phụ cấp mà engine tính bằng công thức có khóa = key (hoặc chính mã ma) khi xuất hiện làm nhãn công tác; holders = { Mã NV: true } có ngày mang nhãn đó trong kỳ. */
+    function allowanceLabels(db, ma, key, nam, thang) {
+      var E = ENG(), out = { codes: [], labels: [], cc2: [], holders: {} }; if (!E || !nam || !thang) return out;
+      var dm = pcHieuLuc(db, nam, thang), k = t(key || ma);
+      out.codes = Object.keys(dm).filter(function (m) { return m === ma || (k && t(dm[m]["Loại công thức"]) === k); });
+      if (!out.codes.length) return out;
+      var cc = E.tongHopChamCong(db.chamcong || [], nam, thang), seen = {};
+      Object.keys(cc).forEach(function (nv) {
+        var nt = cc[nv].nhanTheoNgay || {};
+        Object.keys(nt).forEach(function (d) { var l = nt[d]; if (l.length === 1 && out.codes.indexOf(l[0]) >= 0) { out.holders[t(nv)] = true; seen[l[0]] = 1; } });
+      });
+      out.labels = out.codes.filter(function (m) { return seen[m]; });
+      out.cc2 = out.codes.filter(function (m) { return E.money(dm[m]["Công chuẩn 2"]) > 0; });
+      return out;
+    }
+    /** Từng nhãn của 1 NV (đúng cách engine đếm: bỏ ngày nhiều nhãn; mã có Công chuẩn 2 = số ngày BT mang nhãn, tính 1 lần/kỳ). */
+    function labelDays(db, maNV, nam, thang) {
+      var E = ENG(); if (!E) return null;
+      var rows = (db.chamcong || []).filter(function (r) { return t(r["Mã NV"]) === maNV; });
+      var c = E.tongHopChamCong(rows, nam, thang)[maNV]; if (!c) return null;
+      var dm = pcHieuLuc(db, nam, thang), dem = {}, bt = {};
+      Object.keys(c.nhanTheoNgay || {}).forEach(function (d) { var l = c.nhanTheoNgay[d]; if (l.length !== 1 || !l[0]) return; dem[l[0]] = (dem[l[0]] || 0) + 1; });
+      Object.keys(c.nhanBTTheoNgay || {}).forEach(function (d) { var l = c.nhanBTTheoNgay[d], all = (c.nhanTheoNgay || {})[d] || []; if (all.length === 1 && l.length === 1) bt[l[0]] = (bt[l[0]] || 0) + 1; });
+      return { c: c, dm: dm, dem: dem, bt: bt };
     }
     function f3(x) { return x == null ? "" : Math.round(x * 1000) / 1000; }
     function evalTry(expr, vars) {
@@ -396,7 +434,7 @@
       o = o || {}; var c = (b && b._ct) || {};
       var nd = function (x) { return o.coChamCong === false ? "Chưa có dữ liệu" : x; };
       if (type === "OVERTIME") return trialOT(b, c, expr, curExpr, nd);
-      if (type === "ALLOWANCE") return trialPC(b, c, expr, curExpr, nd);
+      if (type === "ALLOWANCE") return o.cot === "Phụ cấp công tác" ? trialPCCT(b, c, expr, curExpr, nd, o) : trialPC(b, c, expr, curExpr, nd, o);
       return trialHT(b, c, expr, curExpr, nd, o);
     }
     function trialOT(b, c, expr, curExpr, nd) {
@@ -423,12 +461,22 @@
       return res;
     }
     var NHANH_PC = { CO_DINH: "Cố định (không tính theo công)", TYLE_TRU_LE_PHEP: "Tỷ lệ — trừ lễ + phép", TYLE_TRU_PHEP_TANGCA: "Tỷ lệ — trừ phép + tăng ca", TYLE_KHONG_TRU: "Tỷ lệ — không trừ gì", CONG_THUC: "Công thức cấu hình đang hiệu lực", CONG_CHUAN_0: "Công chuẩn = 0 → không tính" };
-    function trialPC(b, c, expr, curExpr, nd) {
-      var vars = c.bienPC, res = { ok: false, reason: "", rows: [], nhanh: c.nhanhPC || "", selfCheck: null };
+    function dungCongChuan(expr) { return (FML.variablesIn ? FML.variablesIn(t(expr)) : []).indexOf("CONG_CHUAN") >= 0; }
+    function trialPC(b, c, expr, curExpr, nd, o) {
+      o = o || {};
+      var vars = c.bienPC, res = { ok: false, reason: "", rows: [], nhanh: c.nhanhPC || "", selfCheck: null }, cc0 = false;
       if (!b) { res.reason = "Chưa có dữ liệu: nhân viên không có trong bảng lương kỳ này"; return res; }
-      if (!vars) { res.reason = "Chưa có dữ liệu: nhân viên không có phụ cấp trong kỳ hoặc công chuẩn = 0 (engine không tính phụ cấp theo công khi công chuẩn = 0)"; return res; }
+      // v2.1.56: công chuẩn = 0 — engine v2.1.54 vẫn tính công thức ALLOWANCE KHÔNG dùng CONG_CHUAN. Engine không ghi bộ biến khi công thức hiện hành
+      // dùng CONG_CHUAN (nhánh CONG_CHUAN_0), nên dựng lại bộ biến từ chấm công + danh mục để thử biểu thức mới.
+      if (!vars && c.nhanhPC === "CONG_CHUAN_0" && o.db && o.nam && o.thang) {
+        var ld = labelDays(o.db, t(b["Mã NV"]), o.nam, o.thang), pr = ld && ld.dm[t(c.maPhuCap)];
+        if (ld && pr) { var E = ENG(), cg = ld.c; vars = { MUC_PHU_CAP: E.money(pr["Số tiền"]), CONG_CHUAN: 0, CONG_HUONG_PHU_CAP: cg.tongCong, NGUONG_PHU_CAP: E.num(pr["Tham chiếu"]), CONG_TINH_LUONG: cg.tongCong, CONG_LE: cg.congLe, CONG_PHEP: cg.congPhep, CONG_TC: cg.congTangCa }; cc0 = true; }
+      }
+      if (!vars) { res.reason = "Chưa có dữ liệu: nhân viên không có phụ cấp trong kỳ" + (c.nhanhPC === "CONG_CHUAN_0" ? " (công chuẩn = 0: engine chỉ tính khi mã phụ cấp trỏ tới công thức ALLOWANCE không dùng CONG_CHUAN)" : ""); return res; }
       var tien0 = b["Phụ cấp"], tienN = null, err = "", ev = evalTry(expr, vars);
       if (ev.err) err = ev.err; else tienN = Math.round(ev.v);
+      if (+vars.CONG_CHUAN === 0 && dungCongChuan(expr) && !FAP.scopeProblem(type, expr) && FML.validate(t(expr)).ok) { err = ""; tienN = 0; res.ghiChuCC0 = "Công chuẩn = 0 và biểu thức thử dùng CONG_CHUAN → engine không tính (0đ)"; }
+      else if (cc0) res.ghiChuCC0 = "Công chuẩn = 0: biểu thức thử không dùng CONG_CHUAN nên engine vẫn tính (quy tắc v2.1.54)";
       if (curExpr && res.nhanh === "CONG_THUC") {
         try { var rc = Math.round(FML.evaluate(curExpr, vars)); res.selfCheck = { ok: rc === tien0, tai: rc, that: tien0 }; } catch (ex) { res.selfCheck = { ok: false, loi: ex.message }; }
       }
@@ -440,11 +488,50 @@
         { chiTieu: "Công tăng ca", cu: nd(vars.CONG_TC), moi: nd(vars.CONG_TC) },
         { chiTieu: "Ngưỡng phụ cấp (Tham chiếu)", cu: vars.NGUONG_PHU_CAP, moi: vars.NGUONG_PHU_CAP },
         { chiTieu: "Mức phụ cấp (Số tiền)", cu: vars.MUC_PHU_CAP, moi: vars.MUC_PHU_CAP },
-        { chiTieu: "Cách tính hiện tại: " + (NHANH_PC[res.nhanh] || res.nhanh), cu: "", moi: "" , laGhiChu: true },
+        { chiTieu: "Cách tính hiện tại: " + (NHANH_PC[res.nhanh] || res.nhanh), cu: "", moi: "" , laGhiChu: true }
+      ].concat(res.ghiChuCC0 ? [{ chiTieu: res.ghiChuCC0, cu: "", moi: "", laGhiChu: true }] : []).concat([
         { chiTieu: "Tiền phụ cấp", cu: tien0, moi: err ? "⚠" : tienN, laKq: true },
         { chiTieu: "Chênh lệch", cu: "", moi: err ? "" : tienN - tien0, laChenh: true }
-      ];
+      ]);
       res.ok = !err; res.reason = err; res.tien0 = tien0; res.tienN = tienN; res.chenh = err ? null : tienN - tien0; res.bien = vars; res.kyVong = tienN;
+      return res;
+    }
+    /**
+     * v2.1.56: thử công thức trên cột "Phụ cấp công tác" — mã phụ cấp dùng làm NHÃN CÔNG TÁC trên chấm công (giống màn 15, app-src/15-cong-thuc-luong.js).
+     * Tái lập phần của các nhãn có khóa công thức = o.key (hoặc chính o.ma): cũ = theo biểu thức hiện hành (hoặc mặc định Số tiền × ngày / 1 lần/kỳ),
+     * mới = theo biểu thức thử; các nhãn khác của NV giữ nguyên. Phụ cấp công tác mới = cột hiện tại − phần cũ + phần mới.
+     */
+    function trialPCCT(b, c, expr, curExpr, nd, o) {
+      var res = { ok: false, reason: "", rows: [], nhanh: "CONG_TAC", selfCheck: null, cot: "Phụ cấp công tác" };
+      if (!b) { res.reason = "Chưa có dữ liệu: nhân viên không có trong bảng lương kỳ này"; return res; }
+      if (!o.db || !o.nam || !o.thang || !ENG()) { res.reason = "Chưa có dữ liệu chấm công để tính phụ cấp công tác"; return res; }
+      var E = ENG(), maNV = t(b["Mã NV"]), ld = labelDays(o.db, maNV, o.nam, o.thang);
+      var info = allowanceLabels(o.db, t(o.ma), o.key, o.nam, o.thang);
+      if (!ld || !info.codes.length) { res.reason = "Chưa có dữ liệu: nhân viên không có ngày mang nhãn công tác của mã này trong kỳ"; return res; }
+      var cChuan = +c.congChuan || 0, cg = ld.c, tien0 = +b["Phụ cấp công tác"] || 0, cuSum = 0, moiSum = 0, err = "", parts = [];
+      info.codes.forEach(function (n) {
+        var pr = ld.dm[n]; if (!pr) return;
+        var cc2 = E.money(pr["Công chuẩn 2"]) > 0, soNgay = cc2 ? (ld.bt[n] || 0) : (ld.dem[n] || 0); if (!soNgay) return;
+        var vars = { MUC_PHU_CAP: E.money(pr["Số tiền"]), CONG_HUONG_PHU_CAP: soNgay, CONG_CHUAN: cChuan, NGUONG_PHU_CAP: E.num(pr["Tham chiếu"]), CONG_TINH_LUONG: cg.tongCong, CONG_LE: cg.congLe, CONG_PHEP: cg.congPhep, CONG_TC: cg.congTangCa };
+        var macDinh = cc2 ? vars.MUC_PHU_CAP : soNgay * vars.MUC_PHU_CAP, cu = macDinh;
+        if (curExpr && t(pr["Loại công thức"]) && !{ CO_DINH: 1, TYLE_KHONG_TRU: 1, TYLE_TRU_PHEP_TANGCA: 1, TYLE_TRU_LE_PHEP: 1 }[t(pr["Loại công thức"])]) { try { cu = Math.round(FML.evaluate(curExpr, vars)); } catch (ex) { cu = 0; } }
+        var ev = evalTry(expr, vars), moi = null; if (ev.err) err = ev.err; else moi = Math.round(ev.v);
+        cuSum += cu; if (moi != null) moiSum += moi;
+        parts.push({ ma: n, soNgay: soNgay, cc2: cc2, vars: vars, cu: cu, moi: moi });
+      });
+      if (!parts.length) { res.reason = "Chưa có dữ liệu: nhân viên không có ngày mang nhãn công tác của mã này trong kỳ"; return res; }
+      var tienN = err ? null : tien0 - cuSum + moiSum;
+      res.rows = [{ chiTieu: "Công chuẩn", cu: nd(cChuan), moi: nd(cChuan) }];
+      parts.forEach(function (x) {
+        res.rows.push({ chiTieu: "Nhãn " + x.ma + (x.cc2 ? " — ngày BT mang nhãn (Công chuẩn 2: 1 lần/kỳ)" : " — số ngày mang nhãn (CONG_HUONG_PHU_CAP)"), cu: nd(x.soNgay), moi: nd(x.soNgay) });
+        res.rows.push({ chiTieu: "Nhãn " + x.ma + " — mức (Số tiền)", cu: x.vars.MUC_PHU_CAP, moi: x.vars.MUC_PHU_CAP });
+        res.rows.push({ chiTieu: "Nhãn " + x.ma + " — tiền", cu: x.cu, moi: x.moi == null ? "⚠" : x.moi });
+      });
+      if (cChuan === 0 && dungCongChuan(expr)) res.rows.push({ chiTieu: "Công chuẩn = 0 và biểu thức dùng CONG_CHUAN — kiểm tra nhánh chia cho 0", cu: "", moi: "", laGhiChu: true });
+      res.rows.push({ chiTieu: "Phụ cấp công tác (mọi nhãn của nhân viên)", cu: tien0, moi: err ? "⚠" : tienN, laKq: true });
+      res.rows.push({ chiTieu: "Chênh lệch", cu: "", moi: err ? "" : tienN - tien0, laChenh: true });
+      res.selfCheck = cuSum <= tien0 ? null : { ok: false, tai: cuSum, that: tien0 };
+      res.ok = !err; res.reason = err; res.tien0 = tien0; res.tienN = tienN; res.chenh = err ? null : tienN - tien0; res.bien = parts.length === 1 ? parts[0].vars : null; res.kyVong = parts.length === 1 ? parts[0].moi : null; res.nhan = parts;
       return res;
     }
     var NHANH_HT = { HT_THEO_NGAY: "Theo ngày (ngày × số tiền)", HT_THIEU_CHUAN: "Bù thiếu công chuẩn", CONG_THUC: "Công thức cấu hình đang hiệu lực" };
@@ -537,7 +624,7 @@
       formulaKey: formulaKey, isBuiltin: isBuiltin, parentCodes: parentCodes, parentRows: parentRows, effectiveRow: effectiveRow, ownersByKey: ownersByKey,
       parentOf: parentOf, formulasOf: formulasOf, versionsForTab: versionsForTab, sharedWith: sharedWith, applied: applied, summary: summary,
       linkPlan: linkPlan, linkOps: linkOps, rollbackOps: rollbackOps, batches: batches, integrityDiff: integrityDiff,
-      validateInfo: validateInfo, usage: usage, deleteCheck: deleteCheck, preActivation: preActivation,
+      validateInfo: validateInfo, usage: usage, deleteCheck: deleteCheck, preActivation: preActivation, allowanceLabels: allowanceLabels,
       coChamCong: coChamCong, employeesOf: employeesOf, supportSlots: supportSlots, trial: trial, runSaved: runSaved,
       explain: explain, chips: chips, joinTokens: joinTokens, varLibrary: varLibrary, compareTemplateToDefault: compareTemplateToDefault
     };

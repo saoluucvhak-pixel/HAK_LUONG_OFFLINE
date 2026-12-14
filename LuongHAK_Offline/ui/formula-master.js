@@ -708,7 +708,7 @@
       var bar = h("div", { class: "bar" });
       var kyIn = h("input", { type: "month", value: ky(), "aria-label": "Kỳ lương", "data-ot-test-ky": "1" });
       kyIn.addEventListener("change", function () { if (kyIn.value) { var m = kyIn.value.split("-"); S.nam = +m[0]; S.thang = +m[1]; Tt.nv = ""; draw(); } });
-      var res = A.kqKy(S.nam, S.thang), kq = res.kq, emps = OM.employeesOf(kq, M.ma, sh.key);
+      var res = A.kqKy(S.nam, S.thang), kq = res.kq, pcCT = type === "ALLOWANCE" && OM.allowanceLabels ? OM.allowanceLabels(db(), M.ma, sh.key, S.nam, S.thang) : null, emps = OM.employeesOf(kq, M.ma, sh.key, pcCT ? { db: db(), nam: S.nam, thang: S.thang } : null);
       if (Tt.nv && !emps.some(function (x) { return x["Mã NV"] === Tt.nv; })) Tt.nv = "";
       var selNV = h("select", { "aria-label": "Nhân viên", "data-ot-test-nv": "1" }); selNV.appendChild(h("option", { value: "", text: emps.length ? "— Chọn nhân viên —" : "(không có nhân viên dùng mã này trong kỳ)" }));
       emps.forEach(function (b) { selNV.appendChild(h("option", { value: b["Mã NV"], text: b["Mã NV"] + " — " + (b["Họ và tên"] || "") })); }); selNV.value = Tt.nv;
@@ -721,6 +721,16 @@
       selV.value = Tt.ver; selV.addEventListener("change", function () { Tt.ver = selV.value; if (Tt.ver === "__draft" && M.fd) Tt.expr = M.fd.f.expr; draw(); });
       bar.appendChild(h("label", { text: "Kỳ " })); bar.appendChild(kyIn); bar.appendChild(h("label", { text: " Nhân viên " })); bar.appendChild(selNV); bar.appendChild(h("label", { text: " Phiên bản thử " })); bar.appendChild(selV);
       w.appendChild(bar);
+      // v2.1.56: mã phụ cấp đang là NHÃN CÔNG TÁC trên chấm công → cho đối chiếu với cột "Phụ cấp công tác" (đồng bộ màn 15 Công thức lương)
+      if (pcCT && pcCT.labels.length) {
+        var selCot = h("select", { "aria-label": "Đối chiếu với cột", "data-ot-test-cot": "1" });
+        [["Phụ cấp", "Phụ cấp (theo Mã phụ cấp của nhân viên)"], ["Phụ cấp công tác", "Phụ cấp công tác (theo nhãn chấm công)"]].forEach(function (x) { selCot.appendChild(h("option", { value: x[0], text: x[1] })); });
+        if (!Tt.cot) Tt.cot = "Phụ cấp công tác";
+        selCot.value = Tt.cot; selCot.addEventListener("change", function () { Tt.cot = selCot.value; draw(); });
+        w.appendChild(h("div", { class: "bar" }, [h("label", { text: "Đối chiếu với cột " }), selCot]));
+        w.appendChild(h("div", { class: "hint", "data-ot-test-cthint": "1", text: "Mã " + pcCT.labels.join(", ") + " đang là nhãn công tác trên chấm công kỳ " + S.thang + "/" + S.nam + ": phụ cấp công tác tính theo số ngày mang nhãn (biến CONG_HUONG_PHU_CAP), cộng dồn mọi nhãn của nhân viên." }));
+        if (pcCT.cc2.length) w.appendChild(h("div", { class: "warn", "data-ot-test-cc2": "1", text: "⚠ Mã " + pcCT.cc2.join(", ") + " có 'Công chuẩn 2': phụ cấp công tác tính 1 lần/kỳ khi có ít nhất 1 công BT mang nhãn (CONG_HUONG_PHU_CAP = số ngày BT mang nhãn)." }));
+      } else Tt.cot = "";
       if (res.chot) w.appendChild(h("div", { class: "hint", text: "Kỳ này ĐÃ CHỐT — đang đọc số liệu trong bản chốt (chỉ xem, không tính lại)." }));
       var expr = "";
       if (Tt.ver === "__draft") expr = M.fd ? M.fd.f.expr : Tt.expr; else if (Tt.ver === "__manual") {
@@ -729,7 +739,7 @@
       if (!Tt.nv || !expr) { w.appendChild(h("div", { class: "empty", text: !Tt.nv ? "Chọn nhân viên để xem số liệu thật." : "Chọn phiên bản cần thử." })); w.appendChild(savedTests(expr)); return w; }
       var b = emps.filter(function (x) { return x["Mã NV"] === Tt.nv; })[0];
       var ap = OM.applied(db(), M.ma, S.nam, S.thang);
-      var out = OM.trial(b, expr, ap.bieuThuc, { coChamCong: OM.coChamCong(db(), Tt.nv, ky()), ma: M.ma, slot: Tt.slot });
+      var out = OM.trial(b, expr, ap.bieuThuc, { coChamCong: OM.coChamCong(db(), Tt.nv, ky()), ma: M.ma, key: sh.key, slot: Tt.slot, cot: Tt.cot, db: db(), nam: S.nam, thang: S.thang });
       if (type === "SUPPORT" && out.slots && out.slots.length > 1) { var ss = h("select", { "aria-label": "Vị trí gán hỗ trợ", "data-ot-test-slot": "1" }, out.slots.map(function (x) { return h("option", { value: x, text: x === "ht1" ? "Mã hỗ trợ (tiền cơm)" : "Mã hỗ trợ 2 (hỗ trợ lương)" }); })); ss.value = out.slot; ss.addEventListener("change", function () { Tt.slot = ss.value; draw(); }); w.appendChild(h("div", { class: "bar" }, [h("label", { text: "Vị trí gán " }), ss])); }
       if (!out.rows.length) { w.appendChild(h("div", { class: "warn", "data-ot-nodata": "1", text: out.reason })); w.appendChild(savedTests(expr)); return w; }
       var t = h("table", { "data-ot-trial": "1" });

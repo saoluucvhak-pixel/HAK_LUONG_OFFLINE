@@ -4560,7 +4560,9 @@
     var ck = PCC.run({ db: db, kq: fresh, slAlloc: slA, bdAlloc: bdA, quyChe: quyChe() });
     if (!ck.loiCount && !ck.canhbaoCount) { onContinue(); return; }
     var ICON = { ok: "✔", canhbao: "⚠", loi: "⛔" };
-    var body = h("div");
+    var body = h("div"), zc = PCC.zeroCodeWarnings ? PCC.zeroCodeWarnings(fresh) : null;
+    // v2.1.56: khoản 0đ vì mã chưa có / hết hiệu lực — hiện đủ, lên đầu (bảng bên dưới chỉ hiện 5 dòng mỗi điểm)
+    if (zc && zc.tong) body.appendChild(h("div", { class: "warn", "data-zero-codes": String(zc.tong), html: "<b>⚠ " + zc.tong + " khoản đang tính 0đ vì mã chưa có hoặc hết hiệu lực:</b><br>" + zc.nhom.map(function (g) { return esc(g.loai + " '" + g.ma + "'") + " → cột <b>" + esc(g.cot) + "</b> = 0đ · " + g.nv.length + " NV: " + esc(g.nv.join(", ")); }).join("<br>") + "<br>Chốt kỳ sẽ lưu các khoản này đúng bằng 0đ." }));
     body.appendChild(h("div", { class: ck.loiCount ? "warn" : "hint", html: "Checklist trước khi chốt kỳ — <b>" + ck.loiCount + " lỗi</b>, <b>" + ck.canhbaoCount + "</b> cảnh báo trên " + ck.items.length + " điểm." +
       (ck.loiCount ? " ⛔ Lỗi là BLOCKER (mục XIV) — phải sửa dữ liệu rồi tính lại, KHÔNG thể vượt qua." : " Cảnh báo có thể chốt nếu đã kiểm tra là đúng.") }));
     var t = h("table");
@@ -4733,9 +4735,10 @@
     }, { wide: true });
   }
   function chotKyTiep(ky, fresh, now2, method, revision, leaveReview) {
-    var w = fresh.canhbao.length;
+    var w = fresh.canhbao.length, zc = PCC && PCC.zeroCodeWarnings ? PCC.zeroCodeWarnings(fresh) : null;
     askText("Chốt " + kyLabel(ky), now2.soNV + " nhân viên · Tổng thực lĩnh " + fmt(now2.thucLinh) + " đ" +
       (w ? "\n⚠ Còn " + w + " cảnh báo dữ liệu chưa xử lý (xem trên màn hình Tính lương)." : "") +
+      (zc && zc.tong ? "\n⚠ " + PCC.zeroCodeSummary(zc) + "." : "") +
       "\nSau khi chốt: lưu bảng lương + dữ liệu đầu vào của kỳ, khóa chấm công/sản lượng/thưởng/tạm ứng của kỳ.", { label: "Ghi chú (không bắt buộc)", okText: "🔒 Chốt kỳ lương" }, function (note) {
     var doClose = function () {
       if (kyChot(ky)) { uiNotice(kyLabel(ky) + " đã được chốt (có thể do bấm 2 lần) — không chốt lại."); return; } // V9: chống chốt 2 lần
@@ -6108,6 +6111,9 @@
       h("div", { class: "kpi main", html: "<small>Tổng thực lĩnh</small><b>" + fmt(sum("Thực lĩnh")) + "</b>" })]));
     card.appendChild(reportFilterBar(rAll.bangluong));
     if (!RF.isEmpty(st.rf)) card.appendChild(h("div", { class: "hint", text: "Đang lọc: " + RF.describe(st.rf).join(" · ") + " — " + rf.kept + "/" + rf.total + " dòng (Excel xuất ra cũng theo bộ lọc này)." }));
+    // v2.1.56: khoản 0đ do mã chưa có / hết hiệu lực — báo riêng, rõ cột nào, trước khi chốt kỳ
+    var zc = PCC && PCC.zeroCodeWarnings ? PCC.zeroCodeWarnings(rAll) : null;
+    if (zc && zc.tong) card.appendChild(h("div", { class: "warn", "data-zero-codes": String(zc.tong), html: "<b>⚠ " + zc.tong + " khoản đang tính 0đ vì mã chưa có hoặc hết hiệu lực</b> — kiểm tra danh mục trước khi chốt kỳ:<br>" + zc.nhom.map(function (g) { return esc(g.loai + " '" + g.ma + "'") + " → cột <b>" + esc(g.cot) + "</b> = 0đ · " + g.nv.length + " NV: " + esc(g.nv.slice(0, 8).join(", ") + (g.nv.length > 8 ? "…" : "")); }).join("<br>") }));
     if (r.canhbao.length) card.appendChild(h("div", { class: "warn", html: "<b>⚠ Cần kiểm tra dữ liệu:</b><br>" + r.canhbao.map(esc).join("<br>") }));
     var noC = r.bangluong.filter(function (x) { return !x["Tổng công"]; });
     if (noC.length) card.appendChild(h("div", { class: "warn", html: "<b>⚠ " + noC.length + " nhân viên chưa có công trong kỳ:</b> " + noC.slice(0, 12).map(function (x) { return esc(x["Họ và tên"]); }).join(", ") + (noC.length > 12 ? "…" : "") }));

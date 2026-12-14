@@ -71,6 +71,9 @@
       h("div", { class: "kpi main", html: "<small>Tổng thực lĩnh</small><b>" + fmt(sum("Thực lĩnh")) + "</b>" })]));
     card.appendChild(reportFilterBar(rAll.bangluong));
     if (!RF.isEmpty(st.rf)) card.appendChild(h("div", { class: "hint", text: "Đang lọc: " + RF.describe(st.rf).join(" · ") + " — " + rf.kept + "/" + rf.total + " dòng (Excel xuất ra cũng theo bộ lọc này)." }));
+    // v2.1.56: khoản 0đ do mã chưa có / hết hiệu lực — báo riêng, rõ cột nào, trước khi chốt kỳ
+    var zc = PCC && PCC.zeroCodeWarnings ? PCC.zeroCodeWarnings(rAll) : null;
+    if (zc && zc.tong) card.appendChild(h("div", { class: "warn", "data-zero-codes": String(zc.tong), html: "<b>⚠ " + zc.tong + " khoản đang tính 0đ vì mã chưa có hoặc hết hiệu lực</b> — kiểm tra danh mục trước khi chốt kỳ:<br>" + zc.nhom.map(function (g) { return esc(g.loai + " '" + g.ma + "'") + " → cột <b>" + esc(g.cot) + "</b> = 0đ · " + g.nv.length + " NV: " + esc(g.nv.slice(0, 8).join(", ") + (g.nv.length > 8 ? "…" : "")); }).join("<br>") }));
     if (r.canhbao.length) card.appendChild(h("div", { class: "warn", html: "<b>⚠ Cần kiểm tra dữ liệu:</b><br>" + r.canhbao.map(esc).join("<br>") }));
     var noC = r.bangluong.filter(function (x) { return !x["Tổng công"]; });
     if (noC.length) card.appendChild(h("div", { class: "warn", html: "<b>⚠ " + noC.length + " nhân viên chưa có công trong kỳ:</b> " + noC.slice(0, 12).map(function (x) { return esc(x["Họ và tên"]); }).join(", ") + (noC.length > 12 ? "…" : "") }));
