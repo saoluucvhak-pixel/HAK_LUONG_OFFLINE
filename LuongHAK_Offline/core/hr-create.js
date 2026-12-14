@@ -36,7 +36,7 @@
       if (!/^\d{12}$/.test(cccd)) e.push("Số CCCD phải đủ 12 chữ số (đang nhập '" + cccd + "')");
       else if ((db.canhan || []).some(function (r) { return s(r["Số CCCD"]) === cccd && norm(r["Mã NV"]) !== norm(ma); }) || (db.nhanvien || []).some(function (r) { return s(r["Số CCCD"]) === cccd && norm(r["Mã NV"]) !== norm(ma); })) e.push("Số CCCD " + cccd + " đã thuộc nhân viên khác");
     }
-    var mst = s(c["Mã số thuế"]); if (mst && !/^(\d{10}|\d{13}|\d{10}-\d{3})$/.test(mst)) e.push("Mã số thuế phải gồm 10 hoặc 13 chữ số");
+    var mst = s(c["Mã số thuế"]); if (mst && !/^(\d{10}|\d{12}|\d{13}|\d{10}-\d{3})$/.test(mst)) e.push("Mã số thuế phải gồm 10, 12 (số CCCD, áp dụng từ 01/07/2025) hoặc 13 chữ số");
     var ck = /chuy[ểe]n kho[ảa]n/i.test(s(l["HTTT"]));
     if (ck && !s(tk["Số tài khoản"])) e.push("Hình thức thanh toán là Chuyển khoản nhưng chưa nhập Số tài khoản");
     if (s(tk["Số tài khoản"]) && !s(tk["Tên ngân hàng"])) e.push("Có Số tài khoản thì phải nhập Tên ngân hàng");

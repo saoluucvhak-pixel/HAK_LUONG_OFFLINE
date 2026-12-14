@@ -152,16 +152,39 @@ Kiểm cục bộ trước PR: `npm test` 1867 PASS / 0 FAIL; lint, build:app (`
 - `node scripts/post-merge-check.cjs 2.1.55 --stable` (14/12/2026): **PASS** mục 1, 3 (15/15 job xanh ở commit tag), 4, 5, 6, 7.
 - Bằng chứng nghiệp vụ: Đợt 1 và Đợt 2 bỏ hộp thoại gốc (`U-UI-BTN-07..10`), cô lập đọc `payrollApprovals` (`read-isolation-approvals.test.js`, 8 ca), tương phản `.tone-1..3` (`T-25.3`). Không đổi trạng thái tiêu chí nào.
 
-# Bản ứng viên 2.1.56 (chưa phát hành)
+# Bản 2.1.56 (đã phát hành Pre-release)
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | 2.1.56 (nhánh `fix/v2156-dot3-hop-thoai-phu-cap`, nền `main` `7dd2eec`) |
-| Bằng chứng nghiệp vụ | `v2156-phu-cap-cong-tac.test.js` (PC1–PC6: thử trên Phụ cấp công tác, công chuẩn = 0, cảnh báo Tỷ lệ/Số tiền, khoản 0đ do mã thiếu trên kết quả engine thật); `U-UI-BTN-11`/`11b` (Đợt 3, `retroAsk`) |
-| Kiểm cục bộ, CI, bộ cài, QA | Ghi trong mô tả PR và cập nhật vào đây sau khi CI push trên `main` có EXE |
-| Phát hành | CHƯA — chờ chủ sở hữu (`workflow_dispatch release_mode=publish`), sau đó chạy `post-merge-check.cjs 2.1.56 --stable` |
+| Phiên bản | 2.1.56 (PR [#262](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/262), gồm PR [#261](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/261)) |
+| Commit (tag `v2.1.56`) | `45546121144734138ab463c8378b6fada97e68dd` |
+| CI PR #262 (head `e585134`) | [49209652293](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49209652293): success (8 job) |
+| CI push `luong-hak-v10-4-setup.yml` | [#1031 — 49212392574](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49212392574): success; `publish-release` bỏ qua đúng thiết kế |
+| Phát hành (`release_mode=publish`) | [#1032 — 49216212154](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49216212154): success; [v2.1.56](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.56) Pre-release (thử nghiệm có kiểm soát), Latest vẫn `v2.1.55` |
+| EXE `TinhLuongHAK-V10.4-Setup-2.1.56.exe` SHA-256 | `b2efede78bc7d5a81e629c62ce0a7b26c331bdb6acf5c1a94bcbafa35f871438` (log build `SETUP_SHA256`, khớp `SHA256SUMS.txt`) |
 
-- Thử công thức trên cột "Phụ cấp công tác" và cảnh báo khoản 0đ chỉ đọc kết quả; năm tệp khóa SHA-256 và hai tệp ngoại lệ (`core/tax-config.js`, `core/payroll/formula-evaluator.js`) không đổi so với `7dd2eec`.
+| QA (khóa QA chỉ trong CI) | Run | Kết quả |
+|---|---|---|
+| `qa-2147-p0.yml` (trên EXE của run #1031, đối chiếu SHA-256 trên) | [49215147102](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49215147102) | success |
+| `qa-packaged-tc47.yml` (tự build trên `main` `4554612`) | [49215191517](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49215191517) | success |
+| `qa-tc68-restore.yml` (Windows + Ubuntu) | [49215193618](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49215193618) | success |
+| `qa-legacy-setup-probe.yml` | [49215195816](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49215195816) | success |
+| `luong-hak-setup-gui-probe.yml` | [49215198042](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49215198042) | success |
+
+- `node scripts/post-merge-check.cjs 2.1.56 --stable` (14/12/2026): **PASS** mục 1, 3 (15/15 job xanh ở commit tag), 4, 5, 6, 7 (nhãn Pre-release).
+- Bằng chứng nghiệp vụ: `v2156-phu-cap-cong-tac.test.js` (PC1–PC6), `U-UI-BTN-11`/`11b` (Đợt 3, `retroAsk`). Kiểm cục bộ trước PR: `npm test` 1908/1908, E2E 303/303. Ngoại lệ CI do chủ sở hữu duyệt 14/12/2026: `core/payroll/formula-master.js`, `core/payroll/formula-approval.js`.
 - Ma trận giữ nguyên **205 tiêu chí**, `TC-50`/`LC-26` `DEFERRED`, bảy `N/A` và quyết định `LU-D01..D08`. Product ID `com.hakgroup.luongoffline`, App ID `vn.hak.luong`, khóa công khai HAK V4 không đổi; `HAKR1/HAKRA1` production vẫn `OFF`.
 
-**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); `TC-50`/`LC-26`/`LU-D01..D08` vẫn DEFERRED; chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
+**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
+
+# Bản ứng viên 2.1.57 (chưa phát hành)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.57 (nhánh `fix/v2157-mst-cccd-12`, nền `main` `4554612`) |
+| Bằng chứng nghiệp vụ | `v2157-mst-cccd.test.js` (MST1–MST5: thêm nhân viên và người phụ thuộc nhận Mã số thuế 12 số theo số CCCD; 10/13/10-3 số vẫn nhận; độ dài khác vẫn chặn) |
+| Kiểm cục bộ, CI, bộ cài, QA | Ghi trong mô tả PR; cập nhật vào đây ở bản kế tiếp |
+| Phát hành | CHƯA |
+
+- Ngoại lệ CI do chủ sở hữu duyệt 14/12/2026: `core/hr-create.js`, `core/dependents.js` (chỉ nới quy tắc Mã số thuế). Năm tệp khóa SHA-256 và hai tệp ngoại lệ (`core/tax-config.js`, `core/payroll/formula-evaluator.js`) không đổi; câu gợi ý "10 hoặc 13 số" ở ô Mã số thuế người phụ thuộc nằm trong `hr.js` (tệp khóa) nên giữ nguyên.
+- Ma trận, `TC-50`/`LC-26`, `LU-D01..D08`, Product ID, App ID, khóa HAK V4, `HAKR1/HAKRA1` production `OFF`: không đổi.

@@ -39,7 +39,7 @@
     var add = function (level, msg) { out.push({ level: level, msg: ten + ": " + msg }); };
     var c = s(r[F.cccd]), m = s(r[F.mst]);
     if (c && !/^\d{9}$|^\d{12}$/.test(c)) add("Medium", "Số CCCD/CMND '" + c + "' không đúng dạng 9 hoặc 12 chữ số");
-    if (m && !/^\d{10}$|^\d{10}-\d{3}$|^\d{13}$/.test(m)) add("Medium", "Mã số thuế '" + m + "' không đúng dạng 10 hoặc 13 chữ số");
+    if (m && !/^\d{10}$|^\d{10}-\d{3}$|^\d{12}$|^\d{13}$/.test(m)) add("Medium", "Mã số thuế '" + m + "' không đúng dạng 10, 12 (số CCCD) hoặc 13 chữ số");
     ["cap", "sinh"].forEach(function (k) { if (s(r[F[k]]) && !isDate(r[F[k]])) add("Medium", F[k] + " '" + r[F[k]] + "' không phải ngày hợp lệ"); });
     if (isDate(r[F.cap]) && isDate(r[F.sinh]) && s(r[F.cap]) < s(r[F.sinh])) add("Medium", "Ngày cấp CCCD trước ngày sinh");
     if (today && isDate(r[F.cap]) && s(r[F.cap]) > today) add("Medium", "Ngày cấp CCCD ở tương lai");
