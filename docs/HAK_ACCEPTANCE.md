@@ -177,14 +177,42 @@ Kiểm cục bộ trước PR: `npm test` 1867 PASS / 0 FAIL; lint, build:app (`
 
 **Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
 
-# Bản ứng viên 2.1.57 (chưa phát hành)
+# Bản 2.1.57 (đã phát hành Pre-release)
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | 2.1.57 (nhánh `fix/v2157-mst-cccd-12`, nền `main` `4554612`) |
-| Bằng chứng nghiệp vụ | `v2157-mst-cccd.test.js` (MST1–MST5: thêm nhân viên và người phụ thuộc nhận Mã số thuế 12 số theo số CCCD; 10/13/10-3 số vẫn nhận; độ dài khác vẫn chặn) |
-| Kiểm cục bộ, CI, bộ cài, QA | Ghi trong mô tả PR; cập nhật vào đây ở bản kế tiếp |
+| Phiên bản | 2.1.57 (PR [#263](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/263)) |
+| Commit (tag `v2.1.57`) | `0aa4545a2c11bcac2451bb840ff489488d1e64dc` |
+| CI PR #263 (head `ded5ee9`) | [#1033 — 49240189968](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49240189968): success |
+| CI push `luong-hak-v10-4-setup.yml` | [#1034 — 49270817412](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49270817412): success ở lần chạy thứ 2. Lần 1 job `electron-e2e` đỏ một lần (`year-archive.cjs` hết giờ chờ màn đăng nhập), cùng cây mã với PR #263 đã xanh; chạy lại job một lần thì xanh. `publish-release` bỏ qua đúng thiết kế |
+| Phát hành (`release_mode=publish`) | [#1035 — 49277923306](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49277923306): success; [v2.1.57](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.57) Pre-release (thử nghiệm có kiểm soát) |
+| EXE `TinhLuongHAK-V10.4-Setup-2.1.57.exe` SHA-256 | `da2466091167c6101e47de7d0fed075d11d755cd953f0a1e71642fd9e4bf2a0b` (log build `SETUP_SHA256`, khớp `SHA256SUMS.txt`) |
+
+| QA (khóa QA chỉ trong CI) | Run | Kết quả |
+|---|---|---|
+| `qa-2147-p0.yml` (trên EXE của run #1034, đối chiếu SHA-256 trên) | [49276613710](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49276613710) | success |
+| `qa-packaged-tc47.yml` (tự build trên `main` `0aa4545`) | [49276617928](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49276617928) | success |
+| `qa-tc68-restore.yml` (Windows + Ubuntu) | [49276621801](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49276621801) | success |
+| `qa-legacy-setup-probe.yml` | [49276625401](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49276625401) | success |
+| `luong-hak-setup-gui-probe.yml` | [49276629946](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49276629946) | success |
+
+- `node scripts/post-merge-check.cjs 2.1.57 --stable` (14/12/2026): **PASS**.
+- Bằng chứng nghiệp vụ: `v2157-mst-cccd.test.js` (MST1–MST5: thêm nhân viên và người phụ thuộc nhận Mã số thuế 12 số theo số CCCD; 10/13/10-3 số vẫn nhận; độ dài khác vẫn chặn).
+- Ngoại lệ CI do chủ sở hữu duyệt 14/12/2026: `core/hr-create.js`, `core/dependents.js` (chỉ nới quy tắc Mã số thuế). Năm tệp khóa SHA-256 và hai tệp ngoại lệ (`core/tax-config.js`, `core/payroll/formula-evaluator.js`) không đổi.
+- Ma trận, `TC-50`/`LC-26`, `LU-D01..D08`, Product ID, App ID, khóa HAK V4, `HAKR1/HAKRA1` production `OFF`: không đổi.
+
+**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
+
+# Bản ứng viên 2.1.58 (chưa phát hành)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.58 (gồm PR [#264](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/264), gộp `5bf29ae`) |
+| CI PR #264 (head `872e275`) | [#1036 — 49460993330](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49460993330): success (gồm dựng bộ cài Windows) |
+| Bằng chứng nghiệp vụ | `ngay-vn-utc.test.js` (NGAY-VN0..5, chạy `TZ=UTC` lúc 00:30 giờ Việt Nam: ngày hôm nay, mốc hợp đồng sắp hết hạn, khóa bộ đệm báo cáo); `snapshot-cache.cjs` chạy lặp 30 lần liên tiếp đều 21/21 |
+| Kiểm cục bộ | `npm test` 1919/1919, E2E 303/303 |
+| CI push, bộ cài, QA | Cập nhật vào đây ở bản kế tiếp |
 | Phát hành | CHƯA |
 
-- Ngoại lệ CI do chủ sở hữu duyệt 14/12/2026: `core/hr-create.js`, `core/dependents.js` (chỉ nới quy tắc Mã số thuế). Năm tệp khóa SHA-256 và hai tệp ngoại lệ (`core/tax-config.js`, `core/payroll/formula-evaluator.js`) không đổi; câu gợi ý "10 hoặc 13 số" ở ô Mã số thuế người phụ thuộc nằm trong `hr.js` (tệp khóa) nên giữ nguyên.
+- Không đổi tệp nào trong `core/`, `main/`, năm tệp khóa SHA-256 và các tệp ngoại lệ; không thêm ngoại lệ CI.
 - Ma trận, `TC-50`/`LC-26`, `LU-D01..D08`, Product ID, App ID, khóa HAK V4, `HAKR1/HAKRA1` production `OFF`: không đổi.
