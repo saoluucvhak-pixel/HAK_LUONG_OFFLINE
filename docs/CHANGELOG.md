@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.58] — 15/12/2026
+- **Ngày "hôm nay" theo giờ Việt Nam; sửa bài E2E bộ đệm báo cáo con chập chờn:** hồ sơ nhân viên (mốc "Hợp đồng sắp hết hạn") và khóa bộ đệm màn hình báo cáo lấy ngày theo giờ Việt Nam qua tiện ích dùng chung `vnToday()`, không còn lùi về hôm trước từ 0h đến 7h sáng khi máy đặt giờ UTC. Bài `snapshot-cache.cjs` sửa ô như người dùng và chờ ghi nền xong (gốc: sự kiện "change" giả khiến app ghi lần hai). Không đổi engine, công thức, `core/`, `main/`. Chi tiết: `docs/releases/v2.1.58.md`.
+
 ## [2.1.57] — 14/12/2026
 - **Nhận Mã số thuế 12 số (số CCCD) khi thêm nhân viên và người phụ thuộc:** từ 01/07/2025 số CCCD dùng làm mã số thuế cá nhân; 10, 13 và 10-3 số vẫn nhận, độ dài khác vẫn chặn. Ghi bằng chứng phát hành 2.1.56 vào HAK_ACCEPTANCE. Chi tiết: `docs/releases/v2.1.57.md`.
 
