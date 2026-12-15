@@ -474,6 +474,26 @@
   }
   applySkin(curSkin());
   applyTheme(curTheme());
+  // ---------- Ngày "hôm nay" theo giờ Việt Nam (Asia/Ho_Chi_Minh) ----------
+  // Trước đây vài chỗ cắt ngày từ toISOString() (ngày theo giờ UTC): từ 0h đến 7h sáng giờ Việt Nam bị lùi về hôm trước.
+  // Dùng chung cho mọi chỗ cần "hôm nay" dạng yyyy-mm-dd. Không phụ thuộc múi giờ của máy. Hàm thuần — test lấy nguyên văn từ app.js.
+  // DATE-VN-BEGIN
+  function vnToday(now) {
+    var t = now == null ? Date.now() : now instanceof Date ? now.getTime() : +now;
+    try {
+      var p = {};
+      new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+      if (/^\d{4}$/.test(p.year) && /^\d\d$/.test(p.month) && /^\d\d$/.test(p.day)) return p.year + "-" + p.month + "-" + p.day;
+    } catch (e) { /* không có dữ liệu múi giờ → dùng UTC+7 bên dưới */ }
+    return new Date(t + 7 * 3600000).toISOString().slice(0, 10); // Việt Nam: UTC+7, không đổi giờ mùa hè
+  }
+  /** Cộng n ngày vào ngày yyyy-mm-dd (tính theo lịch, không theo múi giờ của máy). */
+  function addDaysYmd(ymd, n) {
+    var d = new Date(String(ymd).slice(0, 10) + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  // DATE-VN-END
   // ---------- Phân trang + tìm kiếm (PERF-03: 1.000 NV mở lưới chấm công 6,9 s, gõ 4 ký tự 19,9 s khi vẽ toàn bộ) ----------
   var PAGE_SIZES = [50, 100, 200, 500];
   function qOf(key) { return fold(String(st.qs[key] || "").trim()); }
@@ -2566,7 +2586,7 @@
   function tabNhanVien() {
     var nv = db.nhanvien.filter(function (r) { return r["Mã NV"] === st.nv; })[0];
     if (!nv) { st.tab = "nhansu"; return tabNhanSu(); }
-    var ma = nv["Mã NV"], today = HRM.today(), hh = HRM.hienHanh(db, ma, today), w = h("div");
+    var ma = nv["Mã NV"], today = vnToday(), hh = HRM.hienHanh(db, ma, today), w = h("div");
     var active = HRM.activeHD(db, ma, today, today);
     var effective = hh.ct && (!hh.ct["Hiệu lực từ"] || VAL.normDate(hh.ct["Hiệu lực từ"]) <= today) ? hh.ct : null;
     var endDate = hh.hd && VAL.normDate(hh.hd["Ngày chấm dứt"]);
@@ -2596,14 +2616,13 @@
         }, { title: "Xóa nhân viên", okText: "Xóa hẳn", danger: true });
       }, "Xóa nhân viên")]));
     w.appendChild(head);
-    var horizon = new Date(today + "T00:00:00Z");
-    horizon.setUTCDate(horizon.getUTCDate() + 30);
+    var horizon = addDaysYmd(today, 30); // mốc "sắp hết hạn": hôm nay (giờ Việt Nam) + 30 ngày
     var notice = !hh.hd ? "Chưa có hợp đồng lao động."
       : !active ? "Hồ sơ đang hiển thị hợp đồng gần nhất. Hôm nay không có hợp đồng hiệu lực."
       : !effective ? "Hợp đồng chưa có phụ lục lương hiệu lực hôm nay."
       : endDate && endDate >= today ? "Ngày chấm dứt hợp đồng: " + endDate + "."
       : expiry && expiry < today ? "Hợp đồng đã quá hạn: " + expiry + "."
-      : expiry && expiry <= horizon.toISOString().slice(0, 10) ? "Hợp đồng sắp hết hạn: " + expiry + "."
+      : expiry && expiry <= horizon ? "Hợp đồng sắp hết hạn: " + expiry + "."
       : "";
     if (notice) w.appendChild(h("div", { class: "warn" }, [
       h("span", { text: notice + " " }),
@@ -8495,7 +8514,7 @@
   function screenSnap(build) {
     if (!screenCache || !SNAP_TABS[st.tab] || snapOff() || loadError || !session) return build();
     var fromNav = renderFromNav;
-    var fpOf = function () { return [st.tab, session.tenDangNhap, session.vaiTro, readOnly ? 1 : 0, new Date().toISOString().slice(0, 10), SC.fingerprint(st, SNAP_SKIP)].join("|"); };
+    var fpOf = function () { return [st.tab, session.tenDangNhap, session.vaiTro, readOnly ? 1 : 0, vnToday(), SC.fingerprint(st, SNAP_SKIP)].join("|"); };
     var fp = fpOf(), rev = dbRev + "|" + storeSig();
     var r = screenCache.get(fp, rev, build, { useCache: fromNav });
     // Màn hình có thể điền giá trị mặc định vào st khi dựng → lần quay lại, trạng thái là bản SAU khi dựng: lưu cả dưới dấu vân tay đó

@@ -1,7 +1,7 @@
   function tabNhanVien() {
     var nv = db.nhanvien.filter(function (r) { return r["Mã NV"] === st.nv; })[0];
     if (!nv) { st.tab = "nhansu"; return tabNhanSu(); }
-    var ma = nv["Mã NV"], today = HRM.today(), hh = HRM.hienHanh(db, ma, today), w = h("div");
+    var ma = nv["Mã NV"], today = vnToday(), hh = HRM.hienHanh(db, ma, today), w = h("div");
     var active = HRM.activeHD(db, ma, today, today);
     var effective = hh.ct && (!hh.ct["Hiệu lực từ"] || VAL.normDate(hh.ct["Hiệu lực từ"]) <= today) ? hh.ct : null;
     var endDate = hh.hd && VAL.normDate(hh.hd["Ngày chấm dứt"]);
@@ -31,14 +31,13 @@
         }, { title: "Xóa nhân viên", okText: "Xóa hẳn", danger: true });
       }, "Xóa nhân viên")]));
     w.appendChild(head);
-    var horizon = new Date(today + "T00:00:00Z");
-    horizon.setUTCDate(horizon.getUTCDate() + 30);
+    var horizon = addDaysYmd(today, 30); // mốc "sắp hết hạn": hôm nay (giờ Việt Nam) + 30 ngày
     var notice = !hh.hd ? "Chưa có hợp đồng lao động."
       : !active ? "Hồ sơ đang hiển thị hợp đồng gần nhất. Hôm nay không có hợp đồng hiệu lực."
       : !effective ? "Hợp đồng chưa có phụ lục lương hiệu lực hôm nay."
       : endDate && endDate >= today ? "Ngày chấm dứt hợp đồng: " + endDate + "."
       : expiry && expiry < today ? "Hợp đồng đã quá hạn: " + expiry + "."
-      : expiry && expiry <= horizon.toISOString().slice(0, 10) ? "Hợp đồng sắp hết hạn: " + expiry + "."
+      : expiry && expiry <= horizon ? "Hợp đồng sắp hết hạn: " + expiry + "."
       : "";
     if (notice) w.appendChild(h("div", { class: "warn" }, [
       h("span", { text: notice + " " }),

@@ -31,7 +31,11 @@ const account = (u, n, r) => { const salt = crypto.randomBytes(16).toString("hex
   const textBefore = await w.evaluate(() => { document.querySelector("#nav button[data-k=rp_tonghop]").click(); return document.querySelector("#main").innerText.slice(0, 4000); });
   // Dữ liệu đổi → phải trượt. Sửa một ô công trong lưới chấm công bằng giao diện thật.
   await go("chamcong"); await w.waitForSelector("main tbody tr");
-  const cell = w.locator("main tbody tr").first().locator("td.day input").first(); await cell.fill("2"); await cell.dispatchEvent("change");
+  // Sửa như người dùng: gõ rồi Tab ra khỏi ô → trình duyệt phát đúng MỘT sự kiện "change" → ghi một lần.
+  // (Trước đây bài gửi "change" giả trong khi ô vẫn đang được chọn: khi màn hình vẽ lại, trình duyệt phát thêm "change" thật
+  //  → ghi lần hai, bản ghi nền của lần đó (sau 400 ms) đổi dbRev giữa hai lần mở báo cáo con → lần mở sau trượt bản chụp.)
+  const cell = w.locator("main tbody tr").first().locator("td.day input").first(); await cell.fill("2"); await cell.press("Tab");
+  // Chờ ghi nền xong: app hẹn ghi sau 400 ms (save → saveFlush); hẹn giờ 600 ms đặt SAU nên luôn chạy sau lần ghi đó.
   await w.evaluate(() => new Promise((r) => setTimeout(r, 600)));
   await go("home"); const afterEdit = await go("rp_tonghop");
   ok("dữ liệu vừa đổi: báo cáo KHÔNG lấy bản cũ (trượt, dựng mới)", afterEdit && afterEdit.hit === false, JSON.stringify(afterEdit));

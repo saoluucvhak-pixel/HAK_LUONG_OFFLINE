@@ -223,7 +223,7 @@
   function screenSnap(build) {
     if (!screenCache || !SNAP_TABS[st.tab] || snapOff() || loadError || !session) return build();
     var fromNav = renderFromNav;
-    var fpOf = function () { return [st.tab, session.tenDangNhap, session.vaiTro, readOnly ? 1 : 0, new Date().toISOString().slice(0, 10), SC.fingerprint(st, SNAP_SKIP)].join("|"); };
+    var fpOf = function () { return [st.tab, session.tenDangNhap, session.vaiTro, readOnly ? 1 : 0, vnToday(), SC.fingerprint(st, SNAP_SKIP)].join("|"); };
     var fp = fpOf(), rev = dbRev + "|" + storeSig();
     var r = screenCache.get(fp, rev, build, { useCache: fromNav });
     // Màn hình có thể điền giá trị mặc định vào st khi dựng → lần quay lại, trạng thái là bản SAU khi dựng: lưu cả dưới dấu vân tay đó

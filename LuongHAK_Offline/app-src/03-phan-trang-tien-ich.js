@@ -1,3 +1,23 @@
+  // ---------- Ngày "hôm nay" theo giờ Việt Nam (Asia/Ho_Chi_Minh) ----------
+  // Trước đây vài chỗ cắt ngày từ toISOString() (ngày theo giờ UTC): từ 0h đến 7h sáng giờ Việt Nam bị lùi về hôm trước.
+  // Dùng chung cho mọi chỗ cần "hôm nay" dạng yyyy-mm-dd. Không phụ thuộc múi giờ của máy. Hàm thuần — test lấy nguyên văn từ app.js.
+  // DATE-VN-BEGIN
+  function vnToday(now) {
+    var t = now == null ? Date.now() : now instanceof Date ? now.getTime() : +now;
+    try {
+      var p = {};
+      new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+      if (/^\d{4}$/.test(p.year) && /^\d\d$/.test(p.month) && /^\d\d$/.test(p.day)) return p.year + "-" + p.month + "-" + p.day;
+    } catch (e) { /* không có dữ liệu múi giờ → dùng UTC+7 bên dưới */ }
+    return new Date(t + 7 * 3600000).toISOString().slice(0, 10); // Việt Nam: UTC+7, không đổi giờ mùa hè
+  }
+  /** Cộng n ngày vào ngày yyyy-mm-dd (tính theo lịch, không theo múi giờ của máy). */
+  function addDaysYmd(ymd, n) {
+    var d = new Date(String(ymd).slice(0, 10) + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  // DATE-VN-END
   // ---------- Phân trang + tìm kiếm (PERF-03: 1.000 NV mở lưới chấm công 6,9 s, gõ 4 ký tự 19,9 s khi vẽ toàn bộ) ----------
   var PAGE_SIZES = [50, 100, 200, 500];
   function qOf(key) { return fold(String(st.qs[key] || "").trim()); }
