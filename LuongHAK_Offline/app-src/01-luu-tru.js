@@ -135,8 +135,8 @@
    * Ghi xuống đĩa NGAY trong một lần lưu duy nhất — main thấy trọn bộ thay đổi (vd. duyệt nghỉ việc = phiếu + hợp đồng + nhân viên) hoặc không thấy gì. */
   function txn(tables, fn) {
     lastTxnError = "";
-    var names = tables.concat(["auditlog"]), snap = {}, ok = false, wasDirty = dirty, sessionName = session && session.tenDangNhap;
-    names.forEach(function (k) { snap[k] = JSON.stringify(db[k]); });
+    var names = tables.concat(["auditlog"]), snap = {}, rowRefs = {}, ok = false, wasDirty = dirty, sessionName = session && session.tenDangNhap;
+    names.forEach(function (k) { snap[k] = JSON.stringify(db[k]); if (Array.isArray(db[k])) rowRefs[k] = db[k].slice(); });
     try { ok = fn() !== false; if (!ok) lastTxnError = "Thao tác kiểm tra dữ liệu không cho phép ghi"; } catch (e) { ok = false; lastTxnError = String(e && e.message || e); toast("⛔ Lỗi khi xử lý: " + lastTxnError); }
     if (ok) {
       var hasReviews = (typeof inputReviewsSaved !== "undefined") ? inputReviewsSaved : true;
@@ -167,8 +167,20 @@
         if (!ok) lastTxnError = lastSaveError;
       }
     } // dữ liệu đã đổi → làm hết hiệu lực bản tính lương tạm
-    if (!ok) { names.forEach(function (k) { if (snap[k] === undefined) delete db[k]; else db[k] = JSON.parse(snap[k]); }); dbRev++; st.kqStale = true; dirty = wasDirty; if (names.indexOf("nguoidung") >= 0) session = sessionName ? PERM.findUser(db, sessionName) : null; if (wasDirty) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); } }
+    if (!ok) { names.forEach(function (k) { if (snap[k] === undefined) delete db[k]; else db[k] = txnRestore(JSON.parse(snap[k]), rowRefs[k]); }); dbRev++; st.kqStale = true; dirty = wasDirty; if (names.indexOf("nguoidung") >= 0) session = sessionName ? PERM.findUser(db, sessionName) : null; if (wasDirty) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); } }
     return ok;
+  }
+  /** Hoàn tác 1 bảng về bản chụp NHƯNG giữ nguyên object của từng dòng cũ (chép lại giá trị vào chính object đó).
+   * Màn hình và retroAsk còn giữ tham chiếu tới dòng: nếu thay bằng object mới thì lần ghi sau (REPO.plan kiểm db[bảng].indexOf(dòng))
+   * báo "Dòng này không còn trong dữ liệu" dù người dùng chưa đổi gì — lỗi "Vẫn lưu thay đổi" không lưu được (v2.1.56–2.1.58). */
+  function txnRestore(saved, refs) {
+    if (!Array.isArray(saved) || !refs || refs.length !== saved.length) return saved;
+    return saved.map(function (v, i) {
+      var o = refs[i];
+      if (!o || typeof o !== "object" || Array.isArray(o) || !v || typeof v !== "object" || Array.isArray(v) || Object.isFrozen(o)) return v;
+      Object.keys(o).forEach(function (key) { delete o[key]; });
+      return Object.assign(o, v);
+    });
   }
   function save() {
     var table = arguments[0];

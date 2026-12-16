@@ -233,8 +233,8 @@
    * Ghi xuống đĩa NGAY trong một lần lưu duy nhất — main thấy trọn bộ thay đổi (vd. duyệt nghỉ việc = phiếu + hợp đồng + nhân viên) hoặc không thấy gì. */
   function txn(tables, fn) {
     lastTxnError = "";
-    var names = tables.concat(["auditlog"]), snap = {}, ok = false, wasDirty = dirty, sessionName = session && session.tenDangNhap;
-    names.forEach(function (k) { snap[k] = JSON.stringify(db[k]); });
+    var names = tables.concat(["auditlog"]), snap = {}, rowRefs = {}, ok = false, wasDirty = dirty, sessionName = session && session.tenDangNhap;
+    names.forEach(function (k) { snap[k] = JSON.stringify(db[k]); if (Array.isArray(db[k])) rowRefs[k] = db[k].slice(); });
     try { ok = fn() !== false; if (!ok) lastTxnError = "Thao tác kiểm tra dữ liệu không cho phép ghi"; } catch (e) { ok = false; lastTxnError = String(e && e.message || e); toast("⛔ Lỗi khi xử lý: " + lastTxnError); }
     if (ok) {
       var hasReviews = (typeof inputReviewsSaved !== "undefined") ? inputReviewsSaved : true;
@@ -265,8 +265,20 @@
         if (!ok) lastTxnError = lastSaveError;
       }
     } // dữ liệu đã đổi → làm hết hiệu lực bản tính lương tạm
-    if (!ok) { names.forEach(function (k) { if (snap[k] === undefined) delete db[k]; else db[k] = JSON.parse(snap[k]); }); dbRev++; st.kqStale = true; dirty = wasDirty; if (names.indexOf("nguoidung") >= 0) session = sessionName ? PERM.findUser(db, sessionName) : null; if (wasDirty) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); } }
+    if (!ok) { names.forEach(function (k) { if (snap[k] === undefined) delete db[k]; else db[k] = txnRestore(JSON.parse(snap[k]), rowRefs[k]); }); dbRev++; st.kqStale = true; dirty = wasDirty; if (names.indexOf("nguoidung") >= 0) session = sessionName ? PERM.findUser(db, sessionName) : null; if (wasDirty) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); } }
     return ok;
+  }
+  /** Hoàn tác 1 bảng về bản chụp NHƯNG giữ nguyên object của từng dòng cũ (chép lại giá trị vào chính object đó).
+   * Màn hình và retroAsk còn giữ tham chiếu tới dòng: nếu thay bằng object mới thì lần ghi sau (REPO.plan kiểm db[bảng].indexOf(dòng))
+   * báo "Dòng này không còn trong dữ liệu" dù người dùng chưa đổi gì — lỗi "Vẫn lưu thay đổi" không lưu được (v2.1.56–2.1.58). */
+  function txnRestore(saved, refs) {
+    if (!Array.isArray(saved) || !refs || refs.length !== saved.length) return saved;
+    return saved.map(function (v, i) {
+      var o = refs[i];
+      if (!o || typeof o !== "object" || Array.isArray(o) || !v || typeof v !== "object" || Array.isArray(v) || Object.isFrozen(o)) return v;
+      Object.keys(o).forEach(function (key) { delete o[key]; });
+      return Object.assign(o, v);
+    });
   }
   function save() {
     var table = arguments[0];
@@ -2655,7 +2667,7 @@
       nc.appendChild(h("div", { class: "bar", style: "margin:0" }, [
         h("div", { html: "Nhân viên <b>" + esc(ma) + "</b> có <b>" + nptRows.length + "</b> người thân / người phụ thuộc đã khai." }),
         h("span", { class: "sp" }),
-        btn("Chi tiết người phụ thuộc", "pri", function () { if (!leaveOk()) return; nptModal(ma); }, "Mở cửa sổ cha–con để xem, thêm, sửa người phụ thuộc của nhân viên này")]));
+        btn("Chi tiết người phụ thuộc", "pri", function goNpt() { if (!leaveOk(goNpt)) return; nptModal(ma); }, "Mở cửa sổ cha–con để xem, thêm, sửa người phụ thuộc của nhân viên này")]));
       if (nptRows.length) {
         var nt = h("table"); nt.appendChild(h("tr", {}, [h("th", { text: "Họ tên" }), h("th", { text: "Quan hệ" })]));
         nptRows.forEach(function (r) { nt.appendChild(h("tr", {}, [h("td", { class: "t", text: r["Họ tên nhân thân"] || "" }), h("td", { class: "t", text: r["Quan hệ"] || "" })])); });
@@ -2675,7 +2687,7 @@
     mc.appendChild(h("div", { class: "bar", style: "margin:0" }, [
       h("div", { html: "Hợp đồng đang chọn: <b>" + esc(cur["Số HĐLĐ"]) + "</b> (" + esc(cur["Hình thức HĐLĐ"] || "") + ") · " + nPL + " dòng lương & phụ lục. Bấm vào hợp đồng khác ở bảng trên để chuyển." }),
       h("span", { class: "sp" }),
-      btn("📂 Chi tiết hợp đồng", "pri", function () { if (!leaveOk()) return; hdChiTietModal(ma, cur["Số HĐLĐ"]); }, "Mở cửa sổ cha–con: lương & phụ lục, nghỉ phép, tài liệu… của đúng hợp đồng này")]));
+      btn("📂 Chi tiết hợp đồng", "pri", function goHd() { if (!leaveOk(goHd)) return; hdChiTietModal(ma, cur["Số HĐLĐ"]); }, "Mở cửa sổ cha–con: lương & phụ lục, nghỉ phép, tài liệu… của đúng hợp đồng này")]));
     w.appendChild(mc);
     return w;
   }
@@ -3532,10 +3544,10 @@
   function tabDanhMuc() {
     var w = h("div"), bar = h("div", { class: "bar" });
     if (DM_CAI_DAT[st.dm]) st.dm = Object.keys(DM).filter(function (k) { return !DM_CAI_DAT[k]; })[0];
-    Object.keys(DM).filter(function (k) { return !DM_CAI_DAT[k]; }).forEach(function (k) { bar.appendChild(btn(DM[k].ten + (countOf(k) ? " (" + countOf(k) + ")" : ""), st.dm === k ? "pri" : "", function () { if (st.dm !== k && !leaveOk()) return; st.dm = k; st.benefitCatalog = false; saveUi(); render(); })); });
+    Object.keys(DM).filter(function (k) { return !DM_CAI_DAT[k]; }).forEach(function (k) { bar.appendChild(btn(DM[k].ten + (countOf(k) ? " (" + countOf(k) + ")" : ""), st.dm === k ? "pri" : "", function goDm() { if (st.dm !== k && !leaveOk(goDm)) return; st.dm = k; st.benefitCatalog = false; saveUi(); render(); })); });
     bar.appendChild(h("div", { class: "hak-catalog-side-title", text: "CẤP PHÁT" }));
-    bar.appendChild(btn("Tiêu chuẩn phúc lợi", st.benefitCatalog === "std" ? "pri" : "", function () { if (!leaveOk()) return; st.benefitCatalog = st.benefitCatalog === "std" ? false : "std"; render(); }));
-    bar.appendChild(btn("Đồ bảo hộ lao động", st.benefitCatalog === "ppe" ? "pri" : "", function () { if (!leaveOk()) return; st.benefitCatalog = st.benefitCatalog === "ppe" ? false : "ppe"; render(); }));
+    bar.appendChild(btn("Tiêu chuẩn phúc lợi", st.benefitCatalog === "std" ? "pri" : "", function goStd() { if (!leaveOk(goStd)) return; st.benefitCatalog = st.benefitCatalog === "std" ? false : "std"; render(); }));
+    bar.appendChild(btn("Đồ bảo hộ lao động", st.benefitCatalog === "ppe" ? "pri" : "", function goPpe() { if (!leaveOk(goPpe)) return; st.benefitCatalog = st.benefitCatalog === "ppe" ? false : "ppe"; render(); }));
     var layout = h("div", { class: "hak-catalog-layout" });
     var side = h("aside", { class: "hak-catalog-side", "aria-label": "Chọn danh mục" });
     side.appendChild(h("div", { class: "hak-catalog-side-title", text: "DANH MỤC HỆ THỐNG" }));
@@ -3895,7 +3907,7 @@
     var w = h("div"), bar = h("div", { class: "bar" });
     var SUBS = [["ct", "Công thức lương / tăng ca / phụ cấp / hỗ trợ"], ["bu", "Phương pháp bù sản lượng"], ["qc", "Quy chế tính lương"]];
     if (!SUBS.some(function (tab) { return tab[0] === st.cd; })) st.cd = "ct";
-    SUBS.forEach(function (x) { bar.appendChild(btn(x[1], st.cd === x[0] ? "pri" : "", function () { if (st.cd !== x[0] && !leaveOk()) return; st.cd = x[0]; render(); })); });
+    SUBS.forEach(function (x) { bar.appendChild(btn(x[1], st.cd === x[0] ? "pri" : "", function goSub() { if (st.cd !== x[0] && !leaveOk(goSub)) return; st.cd = x[0]; render(); })); });
     w.appendChild(bar);
     if (st.cd === "bu") w.appendChild(buChinhThucPanel());
     else if (st.cd === "qc") {
@@ -5626,8 +5638,8 @@
     var links = h("div", { class: "bar" });
     [["chamcong", "Đầu vào chấm công"], ["sanluong", "Đầu vào sản lượng"], ["ktbl", "Kiểm tra"],
       ["rp_tonghop", "Báo cáo lương"], ["rp_thanhtoan", "Thanh toán"], ["rp_soct", "Sổ chứng từ"]].forEach(function (item) {
-      if (tabAllowed(item[0])) links.appendChild(btn(item[1], "ghost", function () {
-        if (!leaveOk()) return;
+      if (tabAllowed(item[0])) links.appendChild(btn(item[1], "ghost", function goLink() {
+        if (!leaveOk(goLink)) return;
         st.tab = item[0]; saveUi(); render();
       }));
     });
@@ -5636,8 +5648,8 @@
       var work = h("div", { class: "bar", "data-period-work": "1" });
       C.inputReview.pending(db, kyStr()).forEach(function (r) {
         if (!tabAllowed(r.table)) return;
-        work.appendChild(btn("Nháp: " + ALL[r.table].ten + " · " + kyLabel(r.period), "ghost", function () {
-          if (!leaveOk()) return;
+        work.appendChild(btn("Nháp: " + ALL[r.table].ten + " · " + kyLabel(r.period), "ghost", function goDraft() {
+          if (!leaveOk(goDraft)) return;
           st.tab = r.table; st.nam = +r.period.slice(0, 4); st.thang = +r.period.slice(5, 7);
           if (r.kind) st.pumpMode = r.kind;
           saveUi(); render();
@@ -9064,7 +9076,7 @@
     drawNorms();
     var normBox = h("div", { class: "card" }, [h("h4", { text: "Định mức theo chức vụ và chu kỳ" }),
       h("p", { class: "hint", text: "Ví dụ 2 đôi mỗi 12 tháng. Chu kỳ tính lùi từ ngày cấp; cấp vượt thì app cảnh báo nhưng vẫn cho lưu và xác nhận." }),
-      normHost, h("div", { class: "grid" }, [h("label", { class: "fld" }, ["Chức vụ", titleSel]), nQty.field, nMonths.field, nFrom.field]), addNorm]);
+      normHost, h("div", { class: "fgrid" }, [h("label", { class: "fld" }, ["Chức vụ", titleSel]), nQty.field, nMonths.field, nFrom.field]), addNorm]);
     modal(isNew ? "Thêm vật tư bảo hộ" : "Sửa vật tư " + item.code, h("div", {}, [code.field, name.field, h("label", { class: "fld" }, ["Nhóm hàng", group]), other.field, unit.field, spec.field, sizes.field, normBox, h("label", { class: "chk" }, [active, " Đang sử dụng"])]), function (close) {
       return [btn("Hủy", "", close), btn("Lưu vật tư", "pri", function () {
         var row = { code: code.input.value.trim(), name: name.input.value.trim(), group: group.value === "Nhóm khác" ? other.input.value.trim() : group.value, unit: unit.input.value.trim(), spec: spec.input.value.trim(),

@@ -31,6 +31,11 @@ test("normDate / normKy / normId", () => {
   assert.equal(V.normKy("13/2026"), null);
   assert.equal(V.normId("Số CCCD", 49090001234), "049090001234");
   assert.equal(V.normId("Số điện thoại", "905123456"), "0905123456");
+  // Excel bỏ số 0 đầu của MST 10/12 số → bù lại; 13 số (có gạch) và số đã đủ thì giữ nguyên
+  assert.equal(V.normId("Mã số thuế", 401234567), "0401234567");
+  assert.equal(V.normId("Mã số thuế", "49201001234"), "049201001234");
+  assert.equal(V.normId("Mã số thuế", "0401234567"), "0401234567");
+  assert.equal(V.normId("Mã số thuế", "0401234567-001"), "0401234567-001");
   assert.equal(V.rowPeriod("psluong", { "Ngày hạch toán": "28/09/2026" }), "2026-09");
 });
 

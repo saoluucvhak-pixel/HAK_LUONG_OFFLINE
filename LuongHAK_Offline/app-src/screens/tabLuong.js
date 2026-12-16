@@ -8,8 +8,8 @@
     var links = h("div", { class: "bar" });
     [["chamcong", "Đầu vào chấm công"], ["sanluong", "Đầu vào sản lượng"], ["ktbl", "Kiểm tra"],
       ["rp_tonghop", "Báo cáo lương"], ["rp_thanhtoan", "Thanh toán"], ["rp_soct", "Sổ chứng từ"]].forEach(function (item) {
-      if (tabAllowed(item[0])) links.appendChild(btn(item[1], "ghost", function () {
-        if (!leaveOk()) return;
+      if (tabAllowed(item[0])) links.appendChild(btn(item[1], "ghost", function goLink() {
+        if (!leaveOk(goLink)) return;
         st.tab = item[0]; saveUi(); render();
       }));
     });
@@ -18,8 +18,8 @@
       var work = h("div", { class: "bar", "data-period-work": "1" });
       C.inputReview.pending(db, kyStr()).forEach(function (r) {
         if (!tabAllowed(r.table)) return;
-        work.appendChild(btn("Nháp: " + ALL[r.table].ten + " · " + kyLabel(r.period), "ghost", function () {
-          if (!leaveOk()) return;
+        work.appendChild(btn("Nháp: " + ALL[r.table].ten + " · " + kyLabel(r.period), "ghost", function goDraft() {
+          if (!leaveOk(goDraft)) return;
           st.tab = r.table; st.nam = +r.period.slice(0, 4); st.thang = +r.period.slice(5, 7);
           if (r.kind) st.pumpMode = r.kind;
           saveUi(); render();

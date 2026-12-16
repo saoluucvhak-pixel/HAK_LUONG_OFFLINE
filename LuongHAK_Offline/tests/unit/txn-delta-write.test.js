@@ -167,3 +167,32 @@ test("txn giữ nguyên trạng thái chưa có bảng khi thao tác thất bạ
   }), false);
   assert.equal(Object.hasOwn(c.db, "sanluong"), false);
 });
+
+// v2.1.59: hoàn tác giữ NGUYÊN object dòng — luồng hỏi hồi tố (commit trả null → txn hoàn tác → người dùng bấm
+// "Vẫn lưu thay đổi" → chạy lại với tham chiếu dòng cũ) không còn báo "Dòng này không còn trong dữ liệu".
+test("txn hoàn tác giữ nguyên object dòng và khôi phục đúng giá trị", () => {
+  const { c } = setupTxnEnv();
+  const row = c.db.nhanvien[0];
+  const ok = c.txn(["nhanvien"], () => {
+    row["Họ và tên"] = "Đã sửa";
+    row.moi = 1;
+    c.db.nhanvien.push({ _id: "nv-77", "Mã NV": "0077" });
+    return false; // như commit() hỏi xác nhận hồi tố rồi trả null
+  });
+  assert.equal(ok, false);
+  assert.equal(c.db.nhanvien.length, 1, "Dòng thêm trong giao dịch phải bị bỏ");
+  assert.equal(c.db.nhanvien[0], row, "Phải là đúng object dòng cũ (indexOf còn tìm thấy)");
+  assert.equal(c.db.nhanvien.indexOf(row), 0);
+  assert.equal(row["Họ và tên"], "Nguyễn Văn A");
+  assert.equal("moi" in row, false, "Trường thêm trong giao dịch phải bị xóa");
+});
+
+test("txn hoàn tác đưa lại đúng object dòng đã bị xóa", () => {
+  const { c } = setupTxnEnv();
+  const row = c.db.nhanvien[0];
+  const ok = c.txn(["nhanvien"], () => { c.db.nhanvien.splice(0, 1); return false; });
+  assert.equal(ok, false);
+  assert.equal(c.db.nhanvien.length, 1);
+  assert.equal(c.db.nhanvien[0], row);
+  assert.equal(row["Mã NV"], "0001");
+});
