@@ -24,7 +24,7 @@
       { k: "Họ tên nhân thân", req: 1 }, { k: "Quan hệ", t: "sel", o: ["Vợ/Chồng", "Con", "Cha", "Mẹ", "Khác"], req: 1 },
       { k: "Ngày sinh", t: "date" }, { k: "Giới tính", t: "sel", o: ["Nam", "Nữ", "Khác"] },
       { k: "Số CCCD nhân thân", hint: "lưu dạng chữ, giữ số 0 đầu; để trống nếu chưa được cấp" }, { k: "Ngày cấp CCCD", t: "date" },
-      { k: "Mã số thuế", hint: "MST của người phụ thuộc (10 hoặc 13 số); để trống nếu chưa có" }, { k: "Địa chỉ", t: "area" },
+      { k: "Mã số thuế", hint: "MST của người phụ thuộc (10, 12 hoặc 13 số); để trống nếu chưa có" }, { k: "Địa chỉ", t: "area" },
       { k: "Đăng ký phụ thuộc", t: "yesno", req: 1 }, { k: "Trạng thái đăng ký", t: "sel", o: ["Đã đăng ký", "Chờ đăng ký", "Ngừng giảm trừ"], hint: "để trống = Đã đăng ký" },
       { k: "Giảm trừ từ tháng", t: "month", hint: "tháng bắt đầu tính giảm trừ; để trống = theo Hiệu lực từ" }, { k: "Giảm trừ đến tháng", t: "month", hint: "tháng cuối tính giảm trừ; để trống = chưa kết thúc" },
       { k: "Hiệu lực từ", t: "date", req: 1 }, { k: "Hiệu lực đến", t: "date" }, { k: "Ghi chú", t: "area" }],

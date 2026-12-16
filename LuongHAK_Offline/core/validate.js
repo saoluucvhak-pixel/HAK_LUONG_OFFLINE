@@ -96,6 +96,8 @@
     var s = typeof v === "number" ? String(Math.round(v)) : String(v).trim();
     var len = ID_COLS[col];
     if (len && /^\d+$/.test(s) && s.length === len - 1) s = "0" + s;
+    // Mã số thuế 10 số hoặc 12 số (số CCCD, từ 01/07/2025): Excel lưu dạng số làm mất số 0 đầu → 9 / 11 số (không MST nào có độ dài này) → bù lại
+    if (col === "Mã số thuế" && /^\d+$/.test(s) && (s.length === 9 || s.length === 11)) s = "0" + s;
     return s;
   }
 

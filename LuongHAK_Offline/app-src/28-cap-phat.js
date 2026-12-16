@@ -415,7 +415,7 @@
     drawNorms();
     var normBox = h("div", { class: "card" }, [h("h4", { text: "Định mức theo chức vụ và chu kỳ" }),
       h("p", { class: "hint", text: "Ví dụ 2 đôi mỗi 12 tháng. Chu kỳ tính lùi từ ngày cấp; cấp vượt thì app cảnh báo nhưng vẫn cho lưu và xác nhận." }),
-      normHost, h("div", { class: "grid" }, [h("label", { class: "fld" }, ["Chức vụ", titleSel]), nQty.field, nMonths.field, nFrom.field]), addNorm]);
+      normHost, h("div", { class: "fgrid" }, [h("label", { class: "fld" }, ["Chức vụ", titleSel]), nQty.field, nMonths.field, nFrom.field]), addNorm]);
     modal(isNew ? "Thêm vật tư bảo hộ" : "Sửa vật tư " + item.code, h("div", {}, [code.field, name.field, h("label", { class: "fld" }, ["Nhóm hàng", group]), other.field, unit.field, spec.field, sizes.field, normBox, h("label", { class: "chk" }, [active, " Đang sử dụng"])]), function (close) {
       return [btn("Hủy", "", close), btn("Lưu vật tư", "pri", function () {
         var row = { code: code.input.value.trim(), name: name.input.value.trim(), group: group.value === "Nhóm khác" ? other.input.value.trim() : group.value, unit: unit.input.value.trim(), spec: spec.input.value.trim(),
