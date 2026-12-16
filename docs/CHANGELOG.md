@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.59] — 16/12/2026
+- **Sửa "Vẫn lưu thay đổi" ở kỳ hồi tố, "Bỏ thay đổi" khi rời màn, Mã số thuế mất số 0:** xác nhận lưu dữ liệu thuộc kỳ hồi tố nay lưu được (hoàn tác giữ nguyên object dòng, không còn báo "Dòng này không còn trong dữ liệu"); bấm "Bỏ thay đổi" ở tab Lương, Cài đặt, Danh mục, Nhân viên chuyển sang đúng mục đã chọn; Mã số thuế 9/11 số do Excel mất số 0 đầu được bù lại (`core/validate.js`). Form vật tư bảo hộ dùng đúng bố cục ô nhập định mức. Ghi bằng chứng phát hành 2.1.58 vào HAK_ACCEPTANCE. Chi tiết: `docs/releases/v2.1.59.md`.
+
 ## [2.1.58] — 15/12/2026
 - **Ngày "hôm nay" theo giờ Việt Nam; sửa bài E2E bộ đệm báo cáo con chập chờn:** hồ sơ nhân viên (mốc "Hợp đồng sắp hết hạn") và khóa bộ đệm màn hình báo cáo lấy ngày theo giờ Việt Nam qua tiện ích dùng chung `vnToday()`, không còn lùi về hôm trước từ 0h đến 7h sáng khi máy đặt giờ UTC. Bài `snapshot-cache.cjs` sửa ô như người dùng và chờ ghi nền xong (gốc: sự kiện "change" giả khiến app ghi lần hai). Không đổi engine, công thức, `core/`, `main/`. Chi tiết: `docs/releases/v2.1.58.md`.
 

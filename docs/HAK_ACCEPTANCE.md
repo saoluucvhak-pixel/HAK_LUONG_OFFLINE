@@ -203,16 +203,41 @@ Kiểm cục bộ trước PR: `npm test` 1867 PASS / 0 FAIL; lint, build:app (`
 
 **Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
 
-# Bản ứng viên 2.1.58 (chưa phát hành)
+# Bản 2.1.58 (đã phát hành; nay là Stable nội bộ)
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | 2.1.58 (gồm PR [#264](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/264), gộp `5bf29ae`) |
-| CI PR #264 (head `872e275`) | [#1036 — 49460993330](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49460993330): success (gồm dựng bộ cài Windows) |
-| Bằng chứng nghiệp vụ | `ngay-vn-utc.test.js` (NGAY-VN0..5, chạy `TZ=UTC` lúc 00:30 giờ Việt Nam: ngày hôm nay, mốc hợp đồng sắp hết hạn, khóa bộ đệm báo cáo); `snapshot-cache.cjs` chạy lặp 30 lần liên tiếp đều 21/21 |
-| Kiểm cục bộ | `npm test` 1919/1919, E2E 303/303 |
+| Phiên bản | 2.1.58 (PR [#265](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/265), gồm PR [#264](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/264)) |
+| Commit (tag `v2.1.58`) | `0f362a2bbf2310307bd8d64dfa6a37308dc0d8e5` |
+| CI PR #265 (head `a7c1dec`) | [#1038 — 49464214195](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49464214195): success |
+| CI push `luong-hak-v10-4-setup.yml` | [#1039 — 49467160063](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49467160063): success; `publish-release` bỏ qua đúng thiết kế |
+| Phát hành (`release_mode=publish`) | [#1040 — 49471354272](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49471354272): success; [v2.1.58](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.58). Ghi chú khai "thử nghiệm có kiểm soát"; nhãn hiện tại trên GitHub là bản phát hành thường (Stable nội bộ), đổi nhãn là việc của chủ sở hữu |
+| EXE `TinhLuongHAK-V10.4-Setup-2.1.58.exe` SHA-256 | `55c604c82e18b6fd504369825d7a060608db132e4ab926680215ec9c8f837b3e` (khớp `SHA256SUMS.txt`, `post-merge-check` tự băm lại) |
+
+| QA (khóa QA chỉ trong CI) | Run | Kết quả |
+|---|---|---|
+| `qa-2147-p0.yml` (trên EXE của run #1039, đối chiếu SHA-256 trên) | [49470209654](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49470209654) | success |
+| `qa-packaged-tc47.yml` (tự build trên `main` `0f362a2`) | [49470212267](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49470212267) | success |
+| `qa-tc68-restore.yml` (Windows + Ubuntu) | [49470214820](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49470214820) | success |
+| `qa-legacy-setup-probe.yml` | [49470217288](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49470217288) | success |
+| `luong-hak-setup-gui-probe.yml` | [49470220253](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49470220253) | success |
+
+- `node scripts/post-merge-check.cjs 2.1.58 --stable` (16/12/2026): **PASS** mục 1, 3 (15/15 job xanh ở commit tag), 4, 5, 6, 7 (nhãn Stable nội bộ).
+- Bằng chứng nghiệp vụ: `ngay-vn-utc.test.js` (NGAY-VN0..5, chạy `TZ=UTC` lúc 00:30 giờ Việt Nam: ngày hôm nay, mốc hợp đồng sắp hết hạn, khóa bộ đệm báo cáo); `snapshot-cache.cjs` chạy lặp 30 lần liên tiếp đều 21/21. Kiểm cục bộ: `npm test` 1919/1919, E2E 303/303.
+- Không đổi tệp nào trong `core/`, `main/`, năm tệp khóa SHA-256 và các tệp ngoại lệ; không thêm ngoại lệ CI.
+- Ma trận, `TC-50`/`LC-26`, `LU-D01..D08`, Product ID, App ID, khóa HAK V4, `HAKR1/HAKRA1` production `OFF`: không đổi.
+
+**Không chạy / chưa kiểm:** kiểm thử giấy phép production (NOT_RUN); chưa nghiệm thu thủ công trên máy Windows sạch; không ký số (SmartScreen có thể cảnh báo).
+
+# Bản ứng viên 2.1.59 (chưa phát hành)
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 2.1.59 (gồm PR [#266](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/pull/266), gộp `ea757f5`) |
+| CI PR #266 (head `2bfd45d`) | [#1042 — 49749391226](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/49749391226): success (lần chạy thứ 2) |
+| Bằng chứng nghiệp vụ | `txn-delta-write.test.js` (2 ca mới: hoàn tác `txn()` giữ nguyên object dòng, "Vẫn lưu thay đổi" ở kỳ hồi tố lưu được); `core.test.js` (Mã số thuế 9/11 số được bù số 0 đầu) |
 | CI push, bộ cài, QA | Cập nhật vào đây ở bản kế tiếp |
 | Phát hành | CHƯA |
 
-- Không đổi tệp nào trong `core/`, `main/`, năm tệp khóa SHA-256 và các tệp ngoại lệ; không thêm ngoại lệ CI.
+- Trong `core/` chỉ đổi `core/validate.js` (quy tắc chuẩn hóa Mã số thuế); không đổi `main/`, `hr.js`, năm tệp khóa SHA-256 và các tệp ngoại lệ; không thêm ngoại lệ CI.
 - Ma trận, `TC-50`/`LC-26`, `LU-D01..D08`, Product ID, App ID, khóa HAK V4, `HAKR1/HAKRA1` production `OFF`: không đổi.
