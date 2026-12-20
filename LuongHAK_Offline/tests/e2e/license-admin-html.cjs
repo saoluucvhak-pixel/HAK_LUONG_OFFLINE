@@ -8,7 +8,7 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
 const { _electron, chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 const HTML = path.resolve(__dirname, "../fixtures/hak-capphep/HAK-CapPhep.html");
-const PINNED_SHA256 = "c6137861d324f33d7cc4b610c54c9a33425e1809606ad4d01a90dd3649f94713";
+const PINNED_SHA256 = "1f5c6f34b7179a26f6c9b06aee999ec84f1b3cdc3db624ce445275cab34e209b";
 const appPath = path.resolve(__dirname, "../..");
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), "hak-admin-" + n + "-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
