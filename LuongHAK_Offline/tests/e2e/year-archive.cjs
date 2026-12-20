@@ -23,8 +23,11 @@ async function launch(){app=await _electron.launch({executablePath:require('elec
  const expected=JSON.stringify(db.kyluong);fs.writeFileSync(file,JSON.stringify(db));const before=fs.statSync(file).size;
  w=await launch();await w.click('#nav button[data-k=backup]');await w.click('[data-sl-tab="dl"]');await w.waitForSelector('[data-year-archive] select');
  await w.selectOption('[aria-label="Năm cần lưu trữ"]','2023');
+ // Lưu trữ xong app báo "Đã lưu trữ năm…" rồi tự tải lại (uiNoticeReload). Chờ đúng lần tải lại đó thay vì chờ cố định 1,5 giây:
+ // trên máy CI chậm, việc sao lưu + kiểm tra có thể lâu hơn, trang tải lại giữa chừng khi kịch bản đang bấm thẻ "Dữ liệu & Excel" → treo 30 giây.
+ let reloaded=w.waitForEvent('load',{timeout:120000});
  await w.locator('[data-year-archive] button:has-text("Kiểm tra trước khi chuyển")').click();
- await w.waitForTimeout(1500);await login(w);await w.click('#nav button[data-k=backup]');await w.click('[data-sl-tab="dl"]');
+ await reloaded.catch(e=>{console.log('Reload diagnostics: '+JSON.stringify(dialogs.slice(-4)));throw e;});await login(w);await w.click('#nav button[data-k=backup]');await w.click('[data-sl-tab="dl"]');
  await w.waitForSelector('[data-year-archive] button:has-text("Mở hồ sơ năm")');
  let live=JSON.parse(fs.readFileSync(file,'utf8'));
  const afterArchiveBytes=fs.statSync(file).size;
@@ -49,7 +52,7 @@ async function launch(){app=await _electron.launch({executablePath:require('elec
  check('next page loads requested archived rows',await w.locator('[data-year-view] tbody tr').count()===50);
  const stale={...live,chamcong:db.chamcong};const blocked=await w.evaluate(text=>window.hakStore.save(text),JSON.stringify(stale));check('main blocks attempts to reintroduce archived rows through ordinary save',blocked!==true);
  if(process.env.E2E_SHOTS){fs.mkdirSync(process.env.E2E_SHOTS,{recursive:true});await w.locator('[data-year-view]').scrollIntoViewIfNeeded();await w.screenshot({path:path.join(process.env.E2E_SHOTS,'year-archive-readonly.png')});}
- await w.locator('[data-year-archive] button:has-text("Đưa về vùng đang làm")').click();await w.locator('.dlg textarea, .dlg input').fill('Review archived year');await w.locator('.dlg footer button.pri').click();await w.waitForTimeout(1500);await login(w);
+ await w.locator('[data-year-archive] button:has-text("Đưa về vùng đang làm")').click();await w.locator('.dlg textarea, .dlg input').fill('Review archived year');reloaded=w.waitForEvent('load',{timeout:120000});await w.locator('.dlg footer button.pri').click();await reloaded.catch(e=>{console.log('Reload diagnostics: '+JSON.stringify(dialogs.slice(-4)));throw e;});await login(w);
  live=JSON.parse(fs.readFileSync(file,'utf8'));
  if(live._yearArchives[0].active)console.log('Restore diagnostics: '+JSON.stringify(dialogs.slice(-4)));
  check('controlled restore returns historical rows and original locked payroll snapshot',live.psluong.length===1000&&JSON.stringify(live.kyluong)===expected&&live._yearArchives[0].active===false);
