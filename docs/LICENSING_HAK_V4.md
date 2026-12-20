@@ -90,7 +90,7 @@ So khớp MST bỏ dấu cách/chấm/gạch, không phân biệt hoa thường;
 
 ### HTML quản trị dùng chung
 
-App này dùng nguyên **HTML hiện hành của HAK** (bản `HAK-CapPhep-MoiApp_1`, nguyên văn ở `tests/fixtures/hak-capphep/`, SHA-256 `c6137861…f94713`); **không cần sửa HTML** và repo này không sửa HTML dùng chung. Đã liên thông bằng `tests/e2e/license-admin-html*.cjs`. Hai điểm HAK nên biết:
+App này dùng nguyên **HTML hiện hành của HAK** (bản gốc `desktop-app/licensing/HAK-CapPhep-MoiApp.html` trong HAK_BAOCAONGAY, bản sao ghim nguyên văn ở `tests/fixtures/hak-capphep/`, nguồn và SHA-256 trong `capphep-nguon.json`); **không cần sửa HTML** và repo này không sửa HTML dùng chung. Đã liên thông bằng `tests/e2e/license-admin-html*.cjs`. Hai điểm HAK nên biết:
 1. HTML không có ô *Mã công ty*: app tự suy ra `C` + 10 số MST (ổn định giữa các lần cấp lại). Muốn mã thân thiện (ví dụ `HAKQN`) thì thêm ô `MaCty` và `NguoiDaiDien` vào `companyFields` của HTML; app tự nhận.
 2. Cặp mã app → tên hiển thị `com.hakgroup.luongoffline` → `Tinh Luong HAK` (HTML hiện chưa có bảng tên, không bắt buộc).
 
