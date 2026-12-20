@@ -184,8 +184,11 @@ test("V2153-10 giao diện: ô số nhận số thập phân, Xuất PDF định
   assert.match(read("app-src/28-cap-phat.js"), /function cpNotice\(message\)/);
 });
 
-test("V2153-11 giữ App ID và đã gồm phần nâng Electron 45.7.0 của PR #251", () => {
+test("V2153-11 giữ App ID; Electron ghim cố định, không thấp hơn 45.7.0 của PR #251", () => {
   const pkg = JSON.parse(read("package.json"));
   assert.equal(pkg.build.appId, "vn.hak.luong");
-  assert.equal(pkg.devDependencies.electron, "45.7.0", "đã gồm phần nâng Electron của PR #251");
+  const v = pkg.devDependencies.electron;
+  assert.match(v, /^\d+\.\d+\.\d+$/, "Electron phải ghim đúng một số phiên bản (không ^ hay ~)");
+  const [major, minor] = v.split(".").map(Number);
+  assert.ok(major > 45 || (major === 45 && minor >= 7), "đã gồm phần nâng Electron 45.7.0 của PR #251");
 });
