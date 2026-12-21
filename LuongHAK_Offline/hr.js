@@ -129,7 +129,12 @@
 
   // ---------- tiện ích ngày ----------
   function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
-  function today() { return iso(new Date()); }
+  var vnDateFormat = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" });
+  function today() {
+    var parts = {};
+    vnDateFormat.formatToParts(new Date()).forEach(function (part) { parts[part.type] = part.value; });
+    return parts.year + "-" + parts.month + "-" + parts.day;
+  }
   function d10(s) { return String(s || "").slice(0, 10); }
   function kyBounds(nam, thang) { return { dau: iso(new Date(nam, thang - 1, 1)), cuoi: iso(new Date(nam, thang, 0)) }; }
   function split(v) { return String(v || "").split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean); }

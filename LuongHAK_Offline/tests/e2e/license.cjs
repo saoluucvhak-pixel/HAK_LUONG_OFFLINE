@@ -148,8 +148,14 @@ async function mainWindowOpens(h) {
   const installWire = await wireOf(h.page);
   assert.notEqual(installWire, wire2);
   assert.equal(h.app.windows().filter((w) => /index\.html$/.test(w.url())).length, 0);
-  await h.page.click("#cancel");
-  assert.equal(await h.exited, 1);
+  // Electron can exit before Playwright receives the acknowledgement of the click.
+  const [exitCode] = await Promise.all([
+    h.exited,
+    h.page.click("#cancel").catch((error) => {
+      if (!error.message.includes("Target page, context or browser has been closed")) throw error;
+    }),
+  ]);
+  assert.equal(exitCode, 1);
   assert.equal(fs.readFileSync(licFile).equals(backup), true, "hủy Setup không đụng giấy phép cũ");
   ok("Setup (--hak-enroll-install): luôn tạo yêu cầu mới, hủy → mã thoát 1 và giữ nguyên giấy phép cũ");
 

@@ -1,6 +1,6 @@
 {
   "name": "luong-hak",
-  "version": "2.1.59",
+  "version": "2.1.60",
   "description": "Tính lương HAK - chạy offline",
   "main": "main.js",
   "author": "HAK",
@@ -90,6 +90,7 @@
     "glob": "^14.0.8",
     "minimatch": "^11.0.12",
     "rimraf": "^6.1.4",
-    "tar": "^8.1.5"
+    "tar": "^8.1.5",
+    "semver@^7": "7.8.6"
   }
 }
