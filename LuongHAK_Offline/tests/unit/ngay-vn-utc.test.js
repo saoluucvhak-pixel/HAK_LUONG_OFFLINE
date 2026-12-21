@@ -102,3 +102,20 @@ test("NGAY-VN5 app-src không còn lấy ngày hôm nay theo giờ UTC", () => {
   });
   assert.deepEqual(bad, []);
 });
+
+test("NGAY-VN6 HRM dùng ngày Việt Nam cho dữ liệu hiện hành và báo cáo hết hạn hợp đồng", ({ mock }) => {
+  const HRM = require("../../hr.js");
+  mock.timers.enable({ apis: ["Date"], now: T0030 });
+  const db = {
+    nhanvien: [{ "Mã NV": "NV01", "Họ và tên": "Nhân viên thử nghiệm" }],
+    canhan: [
+      { "Mã NV": "NV01", "Hiệu lực từ": "2026-12-14", "Địa chỉ": "Địa chỉ cũ" },
+      { "Mã NV": "NV01", "Hiệu lực từ": "2026-12-15", "Địa chỉ": "Địa chỉ mới" }
+    ],
+    hopdong: [{ "Mã NV": "NV01", "Số HĐLĐ": "HD01", "Ngày vào làm": "2026-12-01", "Ngày hết hạn": "2027-01-14" }]
+  };
+  assert.equal(HRM.today(), "2026-12-15");
+  assert.equal(HRM.hienHanh(db, "NV01").cn["Địa chỉ"], "Địa chỉ mới");
+  assert.equal(HRM.hienHanh(db, "NV01", "2026-12-14").cn["Địa chỉ"], "Địa chỉ cũ");
+  assert.equal(HRM.reports(db).hethan(30)[0]["Còn (ngày)"], 30);
+});

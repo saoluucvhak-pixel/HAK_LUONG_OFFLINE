@@ -38,7 +38,8 @@ const hashFile = file => require('node:crypto').createHash('sha256').update(norm
 // (trước: 0đ). Mã băm trước: f54dcc1720c0b53749be7fb1eff26e4f7b178d09a10486facdd72f24c0e769a5.
 assert.equal(hashFile('engine.js'), '664ecadb0440e0cb53699c89b754d1d7cadb735deecce46c51a9228ecf6a9d9f', 'Unapproved engine changes after v2.1.54');
 // v2.0.7 (chủ sở hữu duyệt): đối chiếu chấm công báo cả ô công TRỐNG như ô ghi 0 (kể cả không có dòng chấm công hoặc chỉ có PN/CL/CC).
-assert.equal(hashFile('hr.js'), '04e2c48954c4cb457759135414c0652087cb0b2acfc63c154dbbc3404c960201', 'Unapproved HR changes after v2.0.7');
+// v2.1.60: chủ sở hữu duyệt xác định ngày nghiệp vụ theo giờ Việt Nam.
+assert.equal(hashFile('hr.js'), '33f0780b83e5385f905706ac11ed2e70acaa5d5b41437ee288f9f99c49ff600a', 'Unapproved HR changes after v2.1.60');
 // alpha.58 (chủ sở hữu duyệt): chỉ đổi cách lấy 'hôm nay' của kiểm tra người phụ thuộc sang giờ máy (trước là UTC).
 assert.equal(hashFile('core/integrity.js'), 'f40d5706a4957bfded548bb534b976bb9d1a3eac5bdb7e47ff098e45adc539ce', 'Unapproved integrity changes after alpha.58');
 assert.equal(hashFile('core/production-alloc.js'), '23d85bc7884a5f3091dfb3b658a2ea56ddf843f29ed10e2f3507e91700d838dd', 'Production allocation diagnostics changed');
