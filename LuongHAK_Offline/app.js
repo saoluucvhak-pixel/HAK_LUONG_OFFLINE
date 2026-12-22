@@ -2878,7 +2878,7 @@
     tools.appendChild(btn("⬇ Xuất PDF", "", function () {
       if (!rows.length) { toast("Không có dữ liệu"); return; }
       var vm = opsRowsVm(title, rows, "BaoCaoNhanSu_" + slug(title));
-      exportSheetsPdf({ title: vm.title, ky: vm.kyText, loc: [], sheets: OPS.toSheets(vm) }, vm.file + "_" + vm.kyKey + ".pdf", { chuKy: vm.chuKy });
+      exportSheetsPdf({ title: vm.title, ky: vm.kyText, ngayLap: vm.ngayLap, loc: [], sheets: OPS.toSheets(vm) }, vm.file + "_" + vm.kyKey + ".pdf", { chuKy: vm.chuKy });
     }));
     tools.appendChild(h("span", { class: "hint", style: "margin:0", text: rows.length + " dòng" }));
     w.appendChild(card); return w;
@@ -6053,9 +6053,9 @@
   function opsF(type) { st.opsF = st.opsF || {}; return st.opsF[type] = st.opsF[type] || { q: "", pb: [], tt: "dang" }; }
   function opsFReset(type) { st.opsF = st.opsF || {}; st.opsF[type] = { q: "", pb: [], tt: "dang" }; }
   function opsVm(type) {
-    var of = opsF(type);
-    var opt = { nam: st.nam, thang: st.thang, tenCongTy: congTy()["Tên công ty"] || "", ngay: new Date().toLocaleDateString("vi-VN"), nguoiLap: session ? session.hoTen : "", chot: !!kyChot(kyKey(st.nam, st.thang)),
-      hr: HRM, num: E.num, money: E.money, phongBan: of.pb.slice(), tuKhoa: of.q || "", trangThaiNV: of.tt || "dang", homNay: HRM.today() };
+    var of = opsF(type), today = vnToday();
+    var opt = { nam: st.nam, thang: st.thang, tenCongTy: congTy()["Tên công ty"] || "", ngay: fmtDate(today), nguoiLap: session ? session.hoTen : "", chot: !!kyChot(kyKey(st.nam, st.thang)),
+      hr: HRM, num: E.num, money: E.money, phongBan: of.pb.slice(), tuKhoa: of.q || "", trangThaiNV: of.tt || "dang", homNay: today };
     var snapshot = OPS.closedTables[type] && kyChot(kyKey(st.nam, st.thang));
     if ((type === "THUONG" || type === "TAM_UNG") && can("payroll.view")) {
       if (snapshot) opt.bangluong = snapshot.kq.bangluong;
@@ -6085,11 +6085,12 @@
   }
   function opsPdf(vm) {
     if (!opsExportOk(vm)) return;
-    exportSheetsPdf({ title: vm.title, ky: vm.kyText, trangThai: vm.trangThai, loc: vm.loc, ghiChu: vm.ghiChu, sheets: OPS.toSheets(vm) }, vm.file + "_" + vm.kyKey + ".pdf", { chuKy: vm.chuKy });
+    exportSheetsPdf({ title: vm.title, ky: vm.kyText, ngayLap: vm.ngayLap, trangThai: vm.trangThai, loc: vm.loc, ghiChu: vm.ghiChu, sheets: OPS.toSheets(vm) }, vm.file + "_" + vm.kyKey + ".pdf", { chuKy: vm.chuKy });
   }
   /** Xuất bảng dạng mảng đối tượng (báo cáo nhân sự có sẵn) theo mẫu chung: tiêu đề công ty / TÊN IN HOA / chữ ký / A4 ngang. */
   function opsRowsVm(title, rows, file) {
-    return OPS.fromRows(title, rows, { tenCongTy: congTy()["Tên công ty"] || "", ngay: new Date().toLocaleDateString("vi-VN"), nguoiLap: session ? session.hoTen : "", file: file, kyKey: HRM.today(), kyText: "Tính đến ngày " + new Date().toLocaleDateString("vi-VN") });
+    var today = vnToday(), dateLabel = fmtDate(today);
+    return OPS.fromRows(title, rows, { tenCongTy: congTy()["Tên công ty"] || "", ngay: dateLabel, nguoiLap: session ? session.hoTen : "", file: file, kyKey: today, kyText: "Tính đến ngày " + dateLabel });
   }
   function opsTable(attr, type, cols, groups, rows, tong, tongNhan, tw) {
     var t = h("table", { "data-ops-report": attr }), hr = h("tr");
