@@ -119,3 +119,36 @@ test("NGAY-VN6 HRM dùng ngày Việt Nam cho dữ liệu hiện hành và báo 
   assert.equal(HRM.hienHanh(db, "NV01", "2026-12-14").cn["Địa chỉ"], "Địa chỉ cũ");
   assert.equal(HRM.reports(db).hethan(30)[0]["Còn (ngày)"], 30);
 });
+
+test("NGAY-VN7 ngày lập, nội dung và hậu tố tên file báo cáo nhân sự đổi cùng lúc qua 0h Việt Nam", () => {
+  const OPS = require("../../core/reporting/ops-reports.js");
+  const RH = require("../../core/reporting/report-html.js");
+  const RX = require("../../ui/report-xlsx.js");
+  const ExcelJS = require("../../exceljs.min.js");
+  const appFunction = (name) => {
+    const start = APP.indexOf("  function " + name + "(");
+    const end = APP.indexOf("\n  }", start);
+    assert.ok(start >= 0 && end > start, "thiếu " + name);
+    return APP.slice(start, end + 4);
+  };
+  for (const [time, iso, label] of [
+    [Date.UTC(2026, 11, 14, 16, 59, 59), "2026-12-14", "14/12/2026"],
+    [Date.UTC(2026, 11, 14, 17, 0), "2026-12-15", "15/12/2026"],
+  ]) {
+    const c = { Date: fakeDate(time), OPS, congTy: () => ({}), session: null };
+    const report = vm.runInNewContext(
+      [block(), appFunction("dispVal"), 'function fmtDate(v) { return dispVal({ t: "date" }, v); }', appFunction("opsRowsVm"),
+        'opsRowsVm("Báo cáo nhân sự", [{ "Mã NV": "NV01" }], "NhanSu")'].join("\n"),
+      c
+    );
+    assert.equal(report.file + "_" + report.kyKey, "NhanSu_" + iso);
+    const book = RX.build(ExcelJS, report);
+    const headings = [];
+    book.worksheets[0].eachRow((row) => row.eachCell((cell) => headings.push(cell.text)));
+    assert.ok(headings.some((line) => line.includes("Tính đến ngày " + label)));
+    assert.ok(headings.some((line) => line.includes("Ngày lập: " + label)));
+    const html = RH.sheets({ title: report.title, ky: report.kyText, ngayLap: report.ngayLap, sheets: OPS.toSheets(report) });
+    assert.ok(html.includes("Tính đến ngày " + label));
+    assert.ok(html.includes("Ngày lập " + label));
+  }
+});

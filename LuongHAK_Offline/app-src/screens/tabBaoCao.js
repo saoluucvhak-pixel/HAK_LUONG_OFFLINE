@@ -71,7 +71,7 @@
     tools.appendChild(btn("⬇ Xuất PDF", "", function () {
       if (!rows.length) { toast("Không có dữ liệu"); return; }
       var vm = opsRowsVm(title, rows, "BaoCaoNhanSu_" + slug(title));
-      exportSheetsPdf({ title: vm.title, ky: vm.kyText, loc: [], sheets: OPS.toSheets(vm) }, vm.file + "_" + vm.kyKey + ".pdf", { chuKy: vm.chuKy });
+      exportSheetsPdf({ title: vm.title, ky: vm.kyText, ngayLap: vm.ngayLap, loc: [], sheets: OPS.toSheets(vm) }, vm.file + "_" + vm.kyKey + ".pdf", { chuKy: vm.chuKy });
     }));
     tools.appendChild(h("span", { class: "hint", style: "margin:0", text: rows.length + " dòng" }));
     w.appendChild(card); return w;
