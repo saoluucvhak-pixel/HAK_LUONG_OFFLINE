@@ -893,7 +893,7 @@ async function checkOwnerApprovedRoles(seed, crypto) {
 
   // dữ liệu đã nằm trong file
   const file = path.join(DATA, "data.json"), saved = JSON.parse(fs.readFileSync(file, "utf8"));
-  ok("α21: bản chốt ghi quy chế tính lương đã dùng (mặc định Quy chế lương HAK Group 2026, engine 1.8.0)", saved.kyluong[0].quyChe === "2026" && saved.kyluong[0].engineVersion === "1.8.0", saved.kyluong[0].quyChe + " / " + saved.kyluong[0].engineVersion);
+  ok("α21: bản chốt ghi quy chế tính lương đã dùng (mặc định Quy chế lương HAK Group 2026, engine 1.9.0)", saved.kyluong[0].quyChe === "2026" && saved.kyluong[0].engineVersion === "1.9.0", saved.kyluong[0].quyChe + " / " + saved.kyluong[0].engineVersion);
   ok("data.json có nhân viên + kỳ đã chốt v2 + lịch sử v1", saved.nhanvien.length === 1 && saved.kyluong.length === 1 && saved.kyluong[0].checksum && saved.kyluong[0].version === 2 && saved.kyluong_lichsu.length === 1 && saved.kyluong_lichsu[0].moChot.lyDo === "Kiểm thử mở chốt");
   ok("Lương thỏa thuận lưu đúng 12000000", saved.chitiethd[0]["Lương thỏa thuận"] === "12000000", saved.chitiethd[0]["Lương thỏa thuận"]);
   const bks = fs.readdirSync(path.join(DATA, "backups"));
