@@ -3,6 +3,7 @@
 (function (root) {
   "use strict";
   var PP = ["LUY_TIEN", "LUY_TIEN_TRU_NHANH", "VANG_LAI", "MIEN"], TT = ["Nháp", "Hiệu lực", "Ngừng"];
+  var COT_MUC = ["Miễn thuế tăng ca", "Giờ tăng ca miễn thuế tối đa", "Tiền cơm miễn thuế tối đa", "Thu nhập tối thiểu bị khấu trừ"];
   function s(v) { return v == null ? "" : String(v).trim(); }
   function n(v) { if (v === "" || v == null) return NaN; var x = Number(String(v).replace(/[.\s]/g, "").replace(",", ".")); return x; }
   function pctv(v) { var x = Number(String(v).replace("%", "").replace(",", ".")); if (!isFinite(x)) return NaN; return String(v).indexOf("%") >= 0 ? x / 100 : x; }
@@ -24,6 +25,8 @@
       if (pp && PP.indexOf(pp) < 0) add("High", "Mã thuế " + ma + ": Phương pháp '" + r["Phương pháp"] + "' không hợp lệ (" + PP.join("/") + ")");
       if (tt && TT.indexOf(tt) < 0) add("Low", "Mã thuế " + ma + ": Trạng thái '" + tt + "' không thuộc " + TT.join("/"));
       if (s(r["Hiệu lực từ"]) && s(r["Hiệu lực đến"]) && s(r["Hiệu lực đến"]) < s(r["Hiệu lực từ"])) add("High", "Mã thuế " + ma + ": Hiệu lực đến trước Hiệu lực từ");
+      var VAL = (typeof module !== "undefined" && module.exports) ? require("./validate.js") : root.HAKCore.validate;
+      COT_MUC.forEach(function (cot) { var c = VAL.normCell(cot, r[cot]); if (c.error) add("High", "Mã thuế " + ma + ": '" + cot + "' = " + r[cot] + " — " + c.error); });
     });
     // 2 phiên bản cùng mã chồng khoảng hiệu lực → kết quả mơ hồ
     Object.keys(codes).forEach(function (ma) {

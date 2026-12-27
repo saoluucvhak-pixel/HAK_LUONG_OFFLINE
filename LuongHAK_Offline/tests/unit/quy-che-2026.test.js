@@ -1,4 +1,4 @@
-// Quy chế lương HAK Group 2026 (R-68, chủ sở hữu duyệt 11/10/2026: HAK, CNHAK, HAKQN như nhau) — engine 1.8.0, opts.quyChe = "2026".
+// Quy chế lương HAK Group 2026 (R-68, chủ sở hữu duyệt 11/10/2026: HAK, CNHAK, HAKQN như nhau) — engine 1.9.0, opts.quyChe = "2026".
 // Kỳ vọng TÍNH TAY; tháng 9/2026 có 30 ngày, 4 Chủ nhật (6, 13, 20, 27). Không bật quy chế = số như engine 1.7 (test cũ giữ nguyên).
 "use strict";
 const test = require("node:test");
@@ -113,7 +113,7 @@ test("U-QC-08 danh mục chuẩn có Số ngày giảm trừ (TG3 4, TG4 2, CN2 
   const db = baseDb(); db.nhansu = [staff({ "Mã tiền lương 1": "TG1", "Lương thỏa thuận": "9000000" })]; db.chamcong = [ccRow("NV", 2026, 9)];
   const kq = E.tinhBangLuong(db, 2026, 9, false, Q);
   const snap = CLS.buildSnapshot(db, "2026-09", kq, db.nhansu, { quyChe: "2026", engineVersion: E.ENGINE_VERSION });
-  assert.equal(snap.quyChe, "2026"); assert.equal(snap.engineVersion, "1.8.0");
+  assert.equal(snap.quyChe, "2026"); assert.equal(snap.engineVersion, "1.9.0");
   assert.equal(CLS.buildSnapshot(db, "2026-09", kq, db.nhansu, {}).quyChe, "");
 });
 

@@ -36,7 +36,9 @@ const hashFile = file => require('node:crypto').createHash('sha256').update(norm
 // V10.4 (chủ sở hữu duyệt): công thức Đại Hiệp / Tổ tính bù ngày lễ (CL) và ngày không phát sinh sản lượng (0 tấn); SP chỉ tính công phép PN trừ khi có TG_LE_TANGCA.
 // v2.1.54 (chủ sở hữu đồng ý mở khóa 13/12/2026): phụ cấp có "Loại công thức" ALLOWANCE không dùng CONG_CHUAN vẫn tính khi Công chuẩn = 0
 // (trước: 0đ). Mã băm trước: f54dcc1720c0b53749be7fb1eff26e4f7b178d09a10486facdd72f24c0e769a5.
-assert.equal(hashFile('engine.js'), '664ecadb0440e0cb53699c89b754d1d7cadb735deecce46c51a9228ecf6a9d9f', 'Unapproved engine changes after v2.1.54');
+// Engine 1.9.0 (chủ sở hữu yêu cầu 27/12/2026): mức miễn thuế tăng ca, tiền cơm, ngưỡng vãng lai và KPCĐ theo trần đọc từ danh mục theo ngày hiệu lực, ô trống giữ số cũ.
+// Mã băm trước: 664ecadb0440e0cb53699c89b754d1d7cadb735deecce46c51a9228ecf6a9d9f.
+assert.equal(hashFile('engine.js'), '16e857495d80dedcab61fde4d914fb3c86d1d436f9df08c3bb50d126c3e037a8', 'Unapproved engine changes after engine 1.9.0');
 // v2.0.7 (chủ sở hữu duyệt): đối chiếu chấm công báo cả ô công TRỐNG như ô ghi 0 (kể cả không có dòng chấm công hoặc chỉ có PN/CL/CC).
 // v2.1.60: chủ sở hữu duyệt xác định ngày nghiệp vụ theo giờ Việt Nam.
 assert.equal(hashFile('hr.js'), '33f0780b83e5385f905706ac11ed2e70acaa5d5b41437ee288f9f99c49ff600a', 'Unapproved HR changes after v2.1.60');

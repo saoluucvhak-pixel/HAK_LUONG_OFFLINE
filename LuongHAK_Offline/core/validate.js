@@ -5,10 +5,11 @@
 
   // ---------- Kiểu cột ----------
   // Cột TIỀN: nhập kiểu Việt Nam "1.500.000" hoặc "500.000" phải hiểu là hàng nghìn.
-  var MONEY_COLS = /^(Lương thỏa thuận|Lương cơ bản|Lương phụ|Số tiền|Số tiền khoán|Đơn giá bù lương|Đơn giá bơm dăm|Tiền tăng ca \(nếu tính cố định\)|Thưởng|Thu nhập khác|Trừ khác|Tạm ứng|Thanh toán TM|Giá trị tiền thưởng|Thu nhập từ|Thu nhập đến|Trừ nhanh|Số tiền cố định|Thu nhập tháng \(Min\)|Thu nhập tháng \(Max\)|Trần lương đóng BHXH, BHYT|Trần lương đóng BHTN)$/;
+  var MONEY_COLS = /^(Lương thỏa thuận|Lương cơ bản|Lương phụ|Số tiền|Số tiền khoán|Đơn giá bù lương|Đơn giá bơm dăm|Tiền tăng ca \(nếu tính cố định\)|Thưởng|Thu nhập khác|Trừ khác|Tạm ứng|Thanh toán TM|Giá trị tiền thưởng|Thu nhập từ|Thu nhập đến|Trừ nhanh|Số tiền cố định|Thu nhập tháng \(Min\)|Thu nhập tháng \(Max\)|Trần lương đóng BHXH, BHYT|Trần lương đóng BHTN|Tiền cơm miễn thuế tối đa|Thu nhập tối thiểu bị khấu trừ)$/;
   // Cột TỶ LỆ bảo hiểm: 0.08 hoặc 8% — không nhận số trần lớn hơn 1 (gõ "8" sẽ thành 800%)
   var RATE_COLS = /^(DN|NLD)\.(BHXH|BHYT|BHTN|KPCD)$/;
-  var CAP_COLS = /^(Trần lương đóng BHXH, BHYT|Trần lương đóng BHTN)$/;
+  var CAP_COLS = /^(Trần lương đóng BHXH, BHYT|Trần lương đóng BHTN|Tiền cơm miễn thuế tối đa|Thu nhập tối thiểu bị khấu trừ)$/;
+  var YESNO_COLS = /^(Miễn thuế tăng ca|KPCĐ công ty tính theo trần)$/;
   var DATE_COLS = /^(Ngày|Hiệu lực|Từ ngày|Đến ngày)/;
   // Mã định danh: luôn là CHỮ, giữ số 0 ở đầu
   var ID_COLS = { "Số CCCD": 12, "Số CCCD nhân thân": 12, "Số điện thoại": 10, "Mã số thuế": 0, "Số tài khoản": 0, "Số sổ BHXH": 10, "Mã NV": 0, "Số HĐLĐ": 0, "Phiếu cân": 0 };
@@ -109,8 +110,21 @@
     if (CAP_COLS.test(col)) {
       if (v == null || String(v).trim() === "") return { value: "" };
       var cap = parseMoney(v);
-      if (!isFinite(cap) || cap < 0 || !/\d/.test(String(v))) return { value: String(v), error: "Trần lương đóng phải là số tiền không âm" };
+      if (!isFinite(cap) || cap < 0 || !/\d/.test(String(v))) return { value: String(v), error: (/^Trần/.test(col) ? "Trần lương đóng" : col) + " phải là số tiền không âm" };
       return { value: String(cap) };
+    }
+    if (YESNO_COLS.test(col)) {
+      var yn = v == null ? "" : String(v).trim().toLowerCase();
+      if (yn === "") return { value: "" };
+      if (yn === "có" || yn === "co") return { value: "Có" };
+      if (yn === "không" || yn === "khong") return { value: "Không" };
+      return { value: String(v), error: "chỉ nhập Có hoặc Không (để trống = Không)" };
+    }
+    if (col === "Giờ tăng ca miễn thuế tối đa") {
+      if (v == null || String(v).trim() === "") return { value: "" };
+      var gio = String(v).trim().replace(",", ".");
+      if (!/^\d+(\.\d+)?$/.test(gio)) return { value: String(v), error: "phải là số giờ không âm" };
+      return { value: String(Number(gio)) };
     }
     if (isMoneyCol(col)) {
       if (v === "" || v == null) return { value: "" };
