@@ -113,7 +113,7 @@ test("U-QC-08 danh mục chuẩn có Số ngày giảm trừ (TG3 4, TG4 2, CN2 
   const db = baseDb(); db.nhansu = [staff({ "Mã tiền lương 1": "TG1", "Lương thỏa thuận": "9000000" })]; db.chamcong = [ccRow("NV", 2026, 9)];
   const kq = E.tinhBangLuong(db, 2026, 9, false, Q);
   const snap = CLS.buildSnapshot(db, "2026-09", kq, db.nhansu, { quyChe: "2026", engineVersion: E.ENGINE_VERSION });
-  assert.equal(snap.quyChe, "2026"); assert.equal(snap.engineVersion, "1.8.0");
+  assert.equal(snap.quyChe, "2026"); assert.equal(snap.engineVersion, "1.9.0");
   assert.equal(CLS.buildSnapshot(db, "2026-09", kq, db.nhansu, {}).quyChe, "");
 });
 

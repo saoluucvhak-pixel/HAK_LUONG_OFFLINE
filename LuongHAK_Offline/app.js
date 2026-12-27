@@ -4563,7 +4563,7 @@
       var c = r._ct || {}, old = oldTax.get(r["Mã NV"]) || {};
       return { "Mã NV": r["Mã NV"], "Họ và tên": r["Họ và tên"], "Phòng ban": r["Phòng ban"],
         "Mã số thuế": details && details.taxIds && details.taxIds[r["Mã NV"]] || "", "Mã TNCN": c.maThueTNCN,
-        "Phương pháp thuế": c.phuongPhapThue, "Tổng thu nhập": r["Tổng thu nhập"], "Tiền cơm": r["Tiền cơm"],
+        "Phương pháp thuế": c.phuongPhapThue, "Tổng thu nhập": r["Tổng thu nhập"], "Tiền cơm": r["Tiền cơm"], "Tăng ca miễn thuế": c.mienThueTangCa || 0,
         "BH trừ NLĐ": r["BH trừ NLĐ"], "KPCĐ trừ NLĐ": r["KPCĐ trừ NLĐ"], "Thu nhập chịu thuế": c.thuNhapChiuThue ?? old["Thu nhập chịu thuế"],
         "Giảm trừ bản thân": c.giamTruBanThan ?? old["Giảm trừ bản thân"], "Số người phụ thuộc": c.soNPT ?? old["Số người phụ thuộc"],
         "Giảm trừ người phụ thuộc": c.giamTruPhuThuoc ?? old["Giảm trừ người phụ thuộc"],
@@ -4580,7 +4580,7 @@
       sheet("DoiSoatPhieuCan", "Đối soát chi tiết phiếu cân", "Loại|Phiếu|Ngày|Mã phòng ban|KL / số xe|Số người nhận|Mỗi người|Người nhận|Ghi chú", audit,
         production ? (snapshot ? "Chi tiết phiếu lưu lúc chốt" : "Chi tiết phiếu hiện tại") : "Bản chốt cũ chưa lưu chi tiết theo phiếu"),
       sheet("BuSanLuong", "Bù sản lượng theo nhân viên", "Mã NV|Họ và tên|Phòng ban|Phương pháp bù|Công BT|Sản lượng (tấn)|Đơn giá khoán|Mức sàn bù|Đơn giá bình quân tổ|Lương sản lượng|Lương bù SL|Bù SL kỳ trước", topup, "Kết quả bù trong bảng lương của kỳ"),
-      sheet("ThueTNCN", "Chi tiết khấu trừ thuế thu nhập cá nhân", "Mã NV|Họ và tên|Phòng ban|Mã số thuế|Mã TNCN|Phương pháp thuế|Tổng thu nhập|Tiền cơm|BH trừ NLĐ|KPCĐ trừ NLĐ|Thu nhập chịu thuế|Giảm trừ bản thân|Số người phụ thuộc|Giảm trừ người phụ thuộc|Thu nhập tính thuế|Thuế TNCN khấu trừ", taxRows,
+      sheet("ThueTNCN", "Chi tiết khấu trừ thuế thu nhập cá nhân", "Mã NV|Họ và tên|Phòng ban|Mã số thuế|Mã TNCN|Phương pháp thuế|Tổng thu nhập|Tiền cơm|Tăng ca miễn thuế|BH trừ NLĐ|KPCĐ trừ NLĐ|Thu nhập chịu thuế|Giảm trừ bản thân|Số người phụ thuộc|Giảm trừ người phụ thuộc|Thu nhập tính thuế|Thuế TNCN khấu trừ", taxRows,
         snapshot && !details ? "Bảng lương đã chốt. Mã số thuế trống nếu bản chốt cũ chưa lưu." : "Kết quả thuế và mã số thuế của kỳ")
     ];
   }
@@ -6347,7 +6347,7 @@
     t.appendChild(ctSection("5. Thuế & bảo hiểm"));
     if (c.maThueTNCN) {
       t.appendChild(ctRow("Mã thuế TNCN", "", c.maThueTNCN + " — " + (PP_THUE[c.phuongPhapThue] || c.phuongPhapThue)));
-      t.appendChild(ctRow("Thu nhập chịu thuế", "Tổng thu nhập − BH NLĐ − KPCĐ NLĐ − Tiền cơm (vãng lai: = tổng thu nhập)", "", c.thuNhapChiuThue));
+      t.appendChild(ctRow("Thu nhập chịu thuế", "Tổng thu nhập − BH NLĐ − KPCĐ NLĐ − Tiền cơm" + (c.mienThueTangCa ? " − Tiền tăng ca miễn thuế " + fmt(c.mienThueTangCa) : "") + " (vãng lai: = tổng thu nhập)", "", c.thuNhapChiuThue));
       t.appendChild(ctRow("Thu nhập tính thuế", "Thu nhập chịu thuế − giảm trừ bản thân − giảm trừ người phụ thuộc (không âm)", "", c.thuNhapTinhThue));
       t.appendChild(ctRow("Thuế khấu trừ", "áp biểu thuế / tỷ lệ của mã " + c.maThueTNCN, "", b["Thuế TNCN"], true));
     }
@@ -6375,7 +6375,7 @@
     row("Mã giảm trừ bản thân / phụ thuộc", (c.maGTBT || "—") + " / " + (c.maGTPT || "—"), "tra theo hiệu lực trong kỳ");
     row("Số người phụ thuộc (kỳ này)", String(c.soNPT || 0), nv["Người phụ thuộc"] != null ? "hồ sơ ghi " + nv["Người phụ thuộc"] : "");
     sec("2. Ba chỉ tiêu thuế (tách riêng)");
-    row("Thu nhập chịu thuế", fmt(c.thuNhapChiuThue) + " đ", "= Tổng thu nhập " + fmt(b["Tổng thu nhập"]) + " − BH NLĐ " + fmt(b["BH trừ NLĐ"]) + " − KPCĐ NLĐ " + fmt(b["KPCĐ trừ NLĐ"]) + (c.phuongPhapThue === "VL" ? " (vãng lai: không trừ)" : " − Tiền cơm " + fmt(b["Tiền cơm"])));
+    row("Thu nhập chịu thuế", fmt(c.thuNhapChiuThue) + " đ", "= Tổng thu nhập " + fmt(b["Tổng thu nhập"]) + " − BH NLĐ " + fmt(b["BH trừ NLĐ"]) + " − KPCĐ NLĐ " + fmt(b["KPCĐ trừ NLĐ"]) + (c.phuongPhapThue === "VL" ? " (vãng lai: không trừ)" : " − Tiền cơm " + fmt(b["Tiền cơm"]) + (c.mienThueTangCa ? " − Tiền tăng ca miễn thuế " + fmt(c.mienThueTangCa) : "")));
     row("Giảm trừ bản thân", fmt(c.giamTruBanThan) + " đ", "");
     row("Giảm trừ người phụ thuộc", fmt(c.giamTruPhuThuoc) + " đ", c.soNPT + " người");
     row("Thu nhập tính thuế", fmt(c.thuNhapTinhThue) + " đ", "= max(0, chịu thuế − giảm trừ)");

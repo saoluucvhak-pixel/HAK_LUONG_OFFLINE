@@ -94,8 +94,14 @@ Khi đó:
 | Phương thức | Thu nhập chịu thuế | Thuế |
 |---|---|---|
 | Vãng lai (VL01, TNCN1) | Tổng thu nhập | Tổng thu nhập × Mức thuế (mặc định 10%) **[Q-10]** |
-| Lũy tiến (LT01, TNCN2, mã lạ) | Tổng TN − BH NLĐ − Tiền cơm **[Q-03]** | Lũy tiến từng phần trên max(0, chịu thuế − GT bản thân − NPT × GT phụ thuộc) |
+| Lũy tiến (LT01, TNCN2, mã lạ) | Tổng TN − BH NLĐ − Tiền cơm **[Q-03]** − Tiền tăng ca (kỳ từ 07/2026, engine 1.9.0) | Lũy tiến từng phần trên max(0, chịu thuế − GT bản thân − NPT × GT phụ thuộc) |
 | Miễn (MT00, TNCN0, trống) | Tổng TN − BH NLĐ | 0 |
+
+### 6a. Kỳ lương từ 07/2026 (engine 1.9.0)
+Căn cứ: Luật Thuế TNCN 109/2025/QH15, NĐ 253/2026/NĐ-CP, NĐ 105/2026/NĐ-CP. **Kế toán phải đối chiếu văn bản gốc trước khi phát hành.** Kỳ trước 07/2026 và kỳ đã chốt giữ nguyên số.
+- Tiền tăng ca không tính vào thu nhập chịu thuế lũy tiến. App miễn toàn bộ và cảnh báo khi tăng ca trên 40 giờ/tháng (1 công = 8 giờ), vì phần vượt mức luật định vẫn phải chịu thuế.
+- KPCĐ công ty đóng = mức lương đóng BHXH **đã áp trần** × tỷ lệ.
+- Khấu trừ vãng lai: tiền tăng ca không được trừ riêng.
 
 Biểu thuế và mức giảm trừ lấy theo hiệu lực của kỳ (12/2025: 7 bậc, GT 11tr/4,4tr; từ 01/2026: 5 bậc, GT 15,5tr/6,2tr — **số liệu khởi tạo, kế toán phải đối chiếu văn bản pháp luật hiện hành**).
 

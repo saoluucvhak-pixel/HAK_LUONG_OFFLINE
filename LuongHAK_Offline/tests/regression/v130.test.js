@@ -14,14 +14,34 @@ function runBoth(db, nam, thang) {
   return { a, b, sp0, sp };
 }
 
+// Khác biệt CÓ CHỦ ĐÍCH (engine 1.9.0): kỳ từ 07/2026 tiền tăng ca được miễn thuế với thuế lũy tiến (NĐ 253/2026).
+// Tính lại số mong đợi từ chính kết quả v1.3.0, chỉ bớt tiền tăng ca khỏi thu nhập, để mọi thay đổi khác vẫn bị bắt.
+function mienThueTangCa(a, db, nam, thang) {
+  const bieuCho = E.taxResolver(db, nam, thang);
+  let soNguoi = 0;
+  a.bangluong.forEach((r) => {
+    const t = a.tncn.find((x) => x["Mã NV"] === r["Mã NV"]), maT = (db.nhansu.find((x) => x["Mã nhân viên"] === r["Mã NV"]) || {})["Mã TNCN"];
+    if (!t || !(r["Tiền tăng ca"] > 0) || !["LT", "LT_TN"].includes(bieuCho.phuongPhap(maT).kieu)) return;
+    t["Thu nhập chịu thuế"] -= r["Tiền tăng ca"];
+    t["Thu nhập tính thuế"] = Math.max(0, t["Thu nhập chịu thuế"] - t["Giảm trừ bản thân"] - t["Giảm trừ người phụ thuộc"]);
+    t["Thuế TNCN phải nộp"] = r["Thuế TNCN"] = E.tinhThueLuyTien(t["Thu nhập tính thuế"], bieuCho.bieu(maT));
+    const cl = r["Tổng thu nhập"] - r["BH trừ NLĐ"] - r["Truy thu BH"] - r["Thuế TNCN"] - r["Trừ khác"] - r["Tạm ứng"];
+    r["Thực lĩnh"] = cl >= 0 ? Math.round(cl / 1000) * 1000 : 0;
+    soNguoi++;
+  });
+  a.tncn = a.tncn.filter((t) => t["Thuế TNCN phải nộp"] > 0);
+  return soNguoi;
+}
+
 function stripKpcd(rows, key) { return rows.map((r) => { const o = Object.assign({}, r); delete o[key]; return o; }); }
 
 test("bộ dữ liệu chuẩn (80 NV × 3 kỳ, số liệu dạng số thuần): kết quả tiền lương TRÙNG KHỚP 100% với v1.3.0", () => {
   const db = regressionDataset(80);
   db.dm_luong.forEach(r => { r["Ngưỡng truy thu BH (công)"] = 0; });
-  let people = 0;
+  let people = 0, mienTC = 0;
   [[2026, 8], [2026, 9], [2026, 10]].forEach(([y, m]) => {
     const { a, b, sp0, sp } = runBoth(JSON.parse(JSON.stringify(db)), y, m);
+    mienTC += mienThueTangCa(a, Object.assign({}, db, { nhansu: sp0.list }), y, m);
     // Khác biệt CÓ CHỦ ĐÍCH: cột mới "Số sổ BHXH" (PV-7a, truyền từ canhan sang nhansu để báo cáo BHXH
     // không thiếu cột này) — dữ liệu mẫu không có canhan."Số sổ BHXH" nên luôn rỗng, không đổi số liệu
     sp.list.forEach((r) => assert.equal(r["Số sổ BHXH"], "", "Số sổ BHXH " + m + "/" + y));
@@ -56,6 +76,7 @@ test("bộ dữ liệu chuẩn (80 NV × 3 kỳ, số liệu dạng số thuần
     people += b.bangluong.length;
   });
   assert.ok(people > 200, "bộ dữ liệu đủ lớn: " + people);
+  assert.ok(mienTC >= 10, "bộ dữ liệu phải có người được miễn thuế tăng ca: " + mienTC);
 });
 
 test("khác biệt CÓ CHỦ ĐÍCH: số tiền nhập dạng VN '500.000' (BUG-002)", () => {

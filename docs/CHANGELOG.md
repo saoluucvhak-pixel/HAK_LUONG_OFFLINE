@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## Chưa phát hành
+- Engine 1.9.0, áp dụng cho kỳ lương từ 07/2026: tiền tăng ca không chịu thuế lũy tiến (cảnh báo khi vượt 40 giờ/tháng); KPCĐ công ty đóng tính trên mức lương đóng BHXH đã áp trần. Kỳ trước 07/2026 và kỳ đã chốt giữ nguyên số. Báo cáo thuế thêm cột “Tăng ca miễn thuế”. Kế toán cần đối chiếu văn bản gốc trước khi phát hành.
+
 ## [2.1.61] — 22/12/2026
 - Đồng bộ ngày lập, dòng “Tính đến ngày” và tên file Excel/PDF của báo cáo nhân sự theo giờ Việt Nam. Chi tiết trong `docs/releases/v2.1.61.md`.
 
