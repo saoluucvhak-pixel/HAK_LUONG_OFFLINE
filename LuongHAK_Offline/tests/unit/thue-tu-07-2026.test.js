@@ -46,3 +46,20 @@ test("KPCĐ công ty đóng: từ 07/2026 theo mức đã áp trần 50,6 triệ
   const b = tinh(2026, 7, nv(60000000)).bh;
   assert.equal(b["Cộng BH công ty đóng"], b["CTY.BHXH"] + b["CTY.BHYT"] + b["CTY.BHTN"] + b["CTY.KPCĐ"]);
 });
+
+test("Tiền cơm: từ 07/2026 chỉ miễn 1,2 triệu/tháng, phần vượt chịu thuế; 06/2026 miễn toàn bộ như cũ", () => {
+  const chiu = (thang, com) => { const { row, ct } = tinh(2026, thang, { "Mã hỗ trợ": "COM" }, { com, ngayCom: 20 }); assert.equal(row["Tiền cơm"], com * 20); return row["Tổng thu nhập"] - ct.thuNhapChiuThue; };
+  assert.equal(chiu(7, 80000), 1200000);  // 1.600.000
+  assert.equal(chiu(7, 60000), 1200000);  // đúng mức
+  assert.equal(chiu(7, 40000), 800000);
+  assert.equal(chiu(6, 80000), 1600000);
+});
+
+test("Vãng lai: từ 07/2026 dưới 5 triệu không khấu trừ, từ đúng 5 triệu khấu trừ 10%; 06/2026 khấu trừ mọi khoản", () => {
+  const nv = (l) => ({ "Mã TNCN": "TNCN1", "Mã tiền lương 1": "CĐ", "Lương thỏa thuận": l });
+  assert.equal(tinh(2026, 7, nv(4999999)).row["Thuế TNCN"], 0);
+  assert.equal(tinh(2026, 7, nv(5000000)).row["Thuế TNCN"], 500000);
+  assert.equal(tinh(2026, 6, nv(4999999)).row["Thuế TNCN"], 500000);
+  assert.equal(E.thuThuTNCN(baseDb(), "TNCN1", 2026, 7, 4000000).thue, 0);
+  assert.equal(E.thuThuTNCN(baseDb(), "TNCN1", 2026, 6, 4000000).thue, 400000);
+});

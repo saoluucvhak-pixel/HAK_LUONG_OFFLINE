@@ -100,6 +100,8 @@ Khi đó:
 ### 6a. Kỳ lương từ 07/2026 (engine 1.9.0)
 Căn cứ: Luật Thuế TNCN 109/2025/QH15, NĐ 253/2026/NĐ-CP, NĐ 105/2026/NĐ-CP. **Kế toán phải đối chiếu văn bản gốc trước khi phát hành.** Kỳ trước 07/2026 và kỳ đã chốt giữ nguyên số.
 - Tiền tăng ca không tính vào thu nhập chịu thuế lũy tiến. App miễn toàn bộ và cảnh báo khi tăng ca trên 40 giờ/tháng (1 công = 8 giờ), vì phần vượt mức luật định vẫn phải chịu thuế.
+- Tiền cơm được loại trừ tối đa **1.200.000 đ/tháng**; phần vượt chịu thuế. Quy định này thay câu trả lời Q-03 cho kỳ từ 07/2026.
+- Khấu trừ vãng lai chỉ khi tổng thu nhập của kỳ từ **5.000.000 đ**. App coi mỗi kỳ là một lần chi trả; trả nhiều lần trong tháng thì kế toán tự xét từng lần. Quy định này thay câu trả lời Q-10 cho kỳ từ 07/2026.
 - KPCĐ công ty đóng = mức lương đóng BHXH **đã áp trần** × tỷ lệ.
 - Khấu trừ vãng lai: tiền tăng ca không được trừ riêng.
 

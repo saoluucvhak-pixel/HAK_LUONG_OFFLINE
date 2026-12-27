@@ -4,7 +4,7 @@
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
 ## Chưa phát hành
-- Engine 1.9.0, áp dụng cho kỳ lương từ 07/2026: tiền tăng ca không chịu thuế lũy tiến (cảnh báo khi vượt 40 giờ/tháng); KPCĐ công ty đóng tính trên mức lương đóng BHXH đã áp trần. Kỳ trước 07/2026 và kỳ đã chốt giữ nguyên số. Báo cáo thuế thêm cột “Tăng ca miễn thuế”. Kế toán cần đối chiếu văn bản gốc trước khi phát hành.
+- Engine 1.9.0, áp dụng cho kỳ lương từ 07/2026: tiền tăng ca không chịu thuế lũy tiến (cảnh báo khi vượt 40 giờ/tháng); KPCĐ công ty đóng tính trên mức lương đóng BHXH đã áp trần; tiền cơm miễn thuế tối đa 1.200.000 đ/tháng; khấu trừ vãng lai chỉ khi thu nhập kỳ từ 5.000.000 đ. Hai điểm sau thay câu trả lời Q-03 và Q-10 ngày 17/11/2026. Kỳ trước 07/2026 và kỳ đã chốt giữ nguyên số. Báo cáo thuế thêm cột “Tăng ca miễn thuế”. Kế toán cần đối chiếu văn bản gốc trước khi phát hành.
 
 ## [2.1.61] — 22/12/2026
 - Đồng bộ ngày lập, dòng “Tính đến ngày” và tên file Excel/PDF của báo cáo nhân sự theo giờ Việt Nam. Chi tiết trong `docs/releases/v2.1.61.md`.

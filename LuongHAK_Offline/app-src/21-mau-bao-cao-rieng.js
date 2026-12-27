@@ -216,7 +216,7 @@
     t.appendChild(ctSection("5. Thuế & bảo hiểm"));
     if (c.maThueTNCN) {
       t.appendChild(ctRow("Mã thuế TNCN", "", c.maThueTNCN + " — " + (PP_THUE[c.phuongPhapThue] || c.phuongPhapThue)));
-      t.appendChild(ctRow("Thu nhập chịu thuế", "Tổng thu nhập − BH NLĐ − KPCĐ NLĐ − Tiền cơm" + (c.mienThueTangCa ? " − Tiền tăng ca miễn thuế " + fmt(c.mienThueTangCa) : "") + " (vãng lai: = tổng thu nhập)", "", c.thuNhapChiuThue));
+      t.appendChild(ctRow("Thu nhập chịu thuế", "Tổng thu nhập − BH NLĐ − KPCĐ NLĐ − Tiền cơm" + (c.mienThueTienCom != null && c.mienThueTienCom < b["Tiền cơm"] ? " (miễn thuế tối đa " + fmt(c.mienThueTienCom) + ")" : "") + (c.mienThueTangCa ? " − Tiền tăng ca miễn thuế " + fmt(c.mienThueTangCa) : "") + " (vãng lai: = tổng thu nhập)", "", c.thuNhapChiuThue));
       t.appendChild(ctRow("Thu nhập tính thuế", "Thu nhập chịu thuế − giảm trừ bản thân − giảm trừ người phụ thuộc (không âm)", "", c.thuNhapTinhThue));
       t.appendChild(ctRow("Thuế khấu trừ", "áp biểu thuế / tỷ lệ của mã " + c.maThueTNCN, "", b["Thuế TNCN"], true));
     }
@@ -244,11 +244,11 @@
     row("Mã giảm trừ bản thân / phụ thuộc", (c.maGTBT || "—") + " / " + (c.maGTPT || "—"), "tra theo hiệu lực trong kỳ");
     row("Số người phụ thuộc (kỳ này)", String(c.soNPT || 0), nv["Người phụ thuộc"] != null ? "hồ sơ ghi " + nv["Người phụ thuộc"] : "");
     sec("2. Ba chỉ tiêu thuế (tách riêng)");
-    row("Thu nhập chịu thuế", fmt(c.thuNhapChiuThue) + " đ", "= Tổng thu nhập " + fmt(b["Tổng thu nhập"]) + " − BH NLĐ " + fmt(b["BH trừ NLĐ"]) + " − KPCĐ NLĐ " + fmt(b["KPCĐ trừ NLĐ"]) + (c.phuongPhapThue === "VL" ? " (vãng lai: không trừ)" : " − Tiền cơm " + fmt(b["Tiền cơm"]) + (c.mienThueTangCa ? " − Tiền tăng ca miễn thuế " + fmt(c.mienThueTangCa) : "")));
+    row("Thu nhập chịu thuế", fmt(c.thuNhapChiuThue) + " đ", "= Tổng thu nhập " + fmt(b["Tổng thu nhập"]) + " − BH NLĐ " + fmt(b["BH trừ NLĐ"]) + " − KPCĐ NLĐ " + fmt(b["KPCĐ trừ NLĐ"]) + (c.phuongPhapThue === "VL" ? " (vãng lai: không trừ)" : " − Tiền cơm " + fmt(c.mienThueTienCom ?? b["Tiền cơm"]) + (c.mienThueTangCa ? " − Tiền tăng ca miễn thuế " + fmt(c.mienThueTangCa) : "")));
     row("Giảm trừ bản thân", fmt(c.giamTruBanThan) + " đ", "");
     row("Giảm trừ người phụ thuộc", fmt(c.giamTruPhuThuoc) + " đ", c.soNPT + " người");
     row("Thu nhập tính thuế", fmt(c.thuNhapTinhThue) + " đ", "= max(0, chịu thuế − giảm trừ)");
-    row("Thuế khấu trừ", fmt(b["Thuế TNCN"]) + " đ", c.phuongPhapThue === "VL" ? "tỷ lệ " + Math.round((c.tyLeVangLai || 0) * 1000) / 10 + "% × tổng thu nhập" : "");
+    row("Thuế khấu trừ", fmt(b["Thuế TNCN"]) + " đ", c.phuongPhapThue === "VL" ? "tỷ lệ " + Math.round((c.tyLeVangLai || 0) * 1000) / 10 + "% × tổng thu nhập" + (b["Thuế TNCN"] === 0 && b["Tổng thu nhập"] > 0 ? " (dưới 5.000.000 đ: không khấu trừ)" : "") : "");
     if (c.phuongPhapThue && c.phuongPhapThue !== "VL" && c.phuongPhapThue !== "MIEN" && c.maThueTNCN) {
       sec("3. Biểu thuế & bậc áp dụng");
       var config = snapshot ? snapshot.input && snapshot.input.danhmuc : db;
