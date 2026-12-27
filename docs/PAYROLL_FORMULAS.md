@@ -94,16 +94,24 @@ Khi đó:
 | Phương thức | Thu nhập chịu thuế | Thuế |
 |---|---|---|
 | Vãng lai (VL01, TNCN1) | Tổng thu nhập | Tổng thu nhập × Mức thuế (mặc định 10%) **[Q-10]** |
-| Lũy tiến (LT01, TNCN2, mã lạ) | Tổng TN − BH NLĐ − Tiền cơm **[Q-03]** − Tiền tăng ca (kỳ từ 07/2026, engine 1.9.0) | Lũy tiến từng phần trên max(0, chịu thuế − GT bản thân − NPT × GT phụ thuộc) |
+| Lũy tiến (LT01, TNCN2, mã lạ) | Tổng TN − BH NLĐ − Tiền cơm **[Q-03]** − Tiền tăng ca miễn thuế (theo danh mục, xem 6a) | Lũy tiến từng phần trên max(0, chịu thuế − GT bản thân − NPT × GT phụ thuộc) |
 | Miễn (MT00, TNCN0, trống) | Tổng TN − BH NLĐ | 0 |
 
-### 6a. Kỳ lương từ 07/2026 (engine 1.9.0)
-Căn cứ: Luật Thuế TNCN 109/2025/QH15, NĐ 253/2026/NĐ-CP, NĐ 105/2026/NĐ-CP. **Kế toán phải đối chiếu văn bản gốc trước khi phát hành.** Kỳ trước 07/2026 và kỳ đã chốt giữ nguyên số.
-- Tiền tăng ca không tính vào thu nhập chịu thuế lũy tiến. App miễn toàn bộ và cảnh báo khi tăng ca trên 40 giờ/tháng (1 công = 8 giờ), vì phần vượt mức luật định vẫn phải chịu thuế.
-- Tiền cơm được loại trừ tối đa **1.200.000 đ/tháng**; phần vượt chịu thuế. Quy định này thay câu trả lời Q-03 cho kỳ từ 07/2026.
-- Khấu trừ vãng lai chỉ khi tổng thu nhập của kỳ từ **5.000.000 đ**. App coi mỗi kỳ là một lần chi trả; trả nhiều lần trong tháng thì kế toán tự xét từng lần. Quy định này thay câu trả lời Q-10 cho kỳ từ 07/2026.
-- KPCĐ công ty đóng = mức lương đóng BHXH **đã áp trần** × tỷ lệ.
-- Khấu trừ vãng lai: tiền tăng ca không được trừ riêng.
+### 6a. Mức miễn thuế và ngưỡng khai ở danh mục (engine 1.9.0)
+Các mức này không nằm trong mã. Bảng lương lấy theo phiên bản danh mục có hiệu lực trong kỳ. Ô trống = không áp dụng, số giống engine 1.8.0. Luật thay đổi thì thêm phiên bản mới có "Hiệu lực từ" mới, giữ nguyên phiên bản cũ.
+
+| Danh mục | Cột | Ô trống | Đề xuất từ 01/07/2026 (**chờ kế toán xác nhận**) |
+|---|---|---|---|
+| Thuế TNCN, mã lũy tiến | Miễn thuế tăng ca | Tăng ca chịu thuế | Có |
+| Thuế TNCN, mã lũy tiến | Giờ tăng ca miễn thuế tối đa (giờ/tháng) | Không cảnh báo | 40 |
+| Thuế TNCN, mã lũy tiến | Tiền cơm miễn thuế tối đa (đ/tháng) | Miễn toàn bộ | 1.200.000 |
+| Thuế TNCN, mã vãng lai | Thu nhập tối thiểu bị khấu trừ (đ) | Khấu trừ mọi khoản | 5.000.000 |
+| Bảo hiểm | KPCĐ công ty tính theo trần | Tính trên toàn bộ lương đóng | Có |
+
+- Căn cứ đề xuất: Luật Thuế TNCN 109/2025/QH15, NĐ 253/2026/NĐ-CP, NĐ 105/2026/NĐ-CP. Kế toán phải đối chiếu văn bản gốc trước khi nhập.
+- Vượt số giờ tăng ca: app vẫn miễn toàn bộ và cảnh báo (1 công = 8 giờ); kế toán tự xét phần vượt.
+- Ngưỡng khấu trừ so với tổng thu nhập của cả kỳ. Trả nhiều lần trong tháng thì kế toán tự xét từng lần.
+- Mã cũ TNCN1/TNCN2 cũng dùng các mức này nếu có dòng trong Danh mục Thuế TNCN.
 
 Biểu thuế và mức giảm trừ lấy theo hiệu lực của kỳ (12/2025: 7 bậc, GT 11tr/4,4tr; từ 01/2026: 5 bậc, GT 15,5tr/6,2tr — **số liệu khởi tạo, kế toán phải đối chiếu văn bản pháp luật hiện hành**).
 

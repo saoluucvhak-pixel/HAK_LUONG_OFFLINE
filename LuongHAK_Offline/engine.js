@@ -175,10 +175,18 @@
     }
     return null;
   }
-  /** Kỳ lương từ 07/2026: áp Luật Thuế TNCN 109/2025/QH15, NĐ 253/2026/NĐ-CP, NĐ 105/2026/NĐ-CP. Kỳ trước đó giữ nguyên cách tính cũ. */
-  function quyDinhTu072026(nam, thang) { return nam > 2026 || (nam === 2026 && thang >= 7); }
-  var TRAN_MIEN_TIEN_COM = 1200000;      // NĐ 253/2026 Điều 8: tiền ăn giữa ca bằng tiền, phần vượt mức này/tháng phải chịu thuế
-  var NGUONG_KHAU_TRU_VANG_LAI = 5000000; // NĐ 253/2026 Điều 50: chi trả từ mức này/lần mới khấu trừ 10%
+  /** Mức miễn thuế và ngưỡng khấu trừ đọc từ đúng phiên bản Danh mục Thuế TNCN hiệu lực trong kỳ. Không có số luật định nào trong mã; ô trống = không áp dụng (cách tính trước 1.9.0). */
+  function thamSoThue(pt) {
+    var o = { mienTangCa: false, gioTangCaToiDa: null, mienComToiDa: null, nguongKhauTru: 0, loi: "" };
+    if (!pt) return o;
+    var doc = function (cot) { var c = INPUT.normCell(cot, pt[cot]); if (c.error && !o.loi) o.loi = "cột '" + cot + "' = \"" + pt[cot] + "\" (" + c.error + ")"; return c.value; };
+    var so = function (cot, trong) { var v = doc(cot); return v === "" ? trong : Number(v); };
+    o.mienTangCa = doc("Miễn thuế tăng ca") === "Có";
+    o.gioTangCaToiDa = so("Giờ tăng ca miễn thuế tối đa", null);
+    o.mienComToiDa = so("Tiền cơm miễn thuế tối đa", null);
+    o.nguongKhauTru = so("Thu nhập tối thiểu bị khấu trừ", 0);
+    return o;
+  }
   function taxResolver(db, nam, thang) {
     var chaAll = (db.dm_tncn || []).filter(function (r) { return r["Mã thuế TNCN"] && (r["Bậc"] === "" || r["Bậc"] == null) && !trangThaiLa(r, RE_NHAP); });
     var cha = hieuLuc(chaAll, "Mã thuế TNCN", nam, thang);
@@ -218,6 +226,9 @@
           }
         }
       }
+      // Mã cũ TNCN1/TNCN2 không bắt buộc khai ở danh mục; có khai (và chưa ngừng) thì vẫn lấy mức miễn, ngưỡng ở đó.
+      r.thamSo = thamSoThue(cha[maT] && !trangThaiLa(cha[maT], RE_NGUNG) ? cha[maT] : null);
+      if (r.kieu !== "LOI" && r.kieu !== "MIEN" && r.thamSo.loi) r = { kieu: "LOI", loi: "mã thuế TNCN '" + maT + "': " + r.thamSo.loi, thamSo: thamSoThue(null) };
       ppCache[maT] = r; return r;
     }
     return { bieu: bieu, phuongPhap: phuongPhap };
@@ -227,7 +238,7 @@
     var res = taxResolver(db, nam, thang), pp = res.phuongPhap(maT), bieu = res.bieu(maT);
     if (pp.kieu === "LOI") return { ok: false, loi: pp.loi, thue: 0 };
     if (pp.kieu === "MIEN") return { ok: true, thue: 0, phuongPhap: "MIEN" };
-    if (pp.kieu === "VL") return { ok: true, thue: quyDinhTu072026(+nam, +thang) && tntt < NGUONG_KHAU_TRU_VANG_LAI ? 0 : Math.round(tntt * pp.tyLeVL), phuongPhap: "VANG_LAI", tyLe: pp.tyLeVL };
+    if (pp.kieu === "VL") return { ok: true, thue: tntt < pp.thamSo.nguongKhauTru ? 0 : Math.round(tntt * pp.tyLeVL), phuongPhap: "VANG_LAI", tyLe: pp.tyLeVL };
     if (!bieu.length) return { ok: false, loi: "mã '" + maT + "' chưa có biểu thuế hiệu lực trong kỳ", thue: 0 };
     return { ok: true, thue: pp.kieu === "LT_TN" ? tinhThueTruNhanh(tntt, bieu) : tinhThueLuyTien(tntt, bieu), phuongPhap: pp.kieu === "LT_TN" ? "LUY_TIEN_TRU_NHANH" : "LUY_TIEN", bieu: bieu };
   }
@@ -828,8 +839,10 @@
           bhNLD += nldParts[part];
         });
         kpcdNLD = Math.round(luongBH * INPUT.parseRate(bh["NLD.KPCD"]));
-        // NĐ 105/2026: KPCĐ công ty đóng tính trên tiền lương làm căn cứ đóng BHXH, tức mức đã áp trần (kỳ từ 07/2026).
-        var kpcdDN = Math.round((quyDinhTu072026(nam, thang) ? coSo.BHXH : luongBH) * INPUT.parseRate(bh["DN.KPCD"]));
+        // KPCĐ công ty: Danh mục Bảo hiểm quyết định tính trên mức đã áp trần BHXH ("Có") hay toàn bộ lương đóng (trống / "Không").
+        var kpcdTran = INPUT.normCell("KPCĐ công ty tính theo trần", bh["KPCĐ công ty tính theo trần"]);
+        if (kpcdTran.error) loiDauVao.push(ma + ": Danh mục bảo hiểm '" + ns["Mã BHXH"] + "', cột 'KPCĐ công ty tính theo trần': " + kpcdTran.error);
+        var kpcdDN = Math.round((kpcdTran.value === "Có" ? coSo.BHXH : luongBH) * INPUT.parseRate(bh["DN.KPCD"]));
         var ctyDong = dnParts.BHXH + dnParts.BHYT + dnParts.BHTN + kpcdDN;
         if (!du2 && bhNLD > 0 && ctyDong > 0) truyThu = ctyDong;
         var bhRow = {
@@ -851,23 +864,22 @@
       var gtBT = dmGT[ns["Mã GT_TNCN_BT"]], gtPT = dmGT[ns["Mã GT_TNCN_PT"]];
       var tienGTBT = gtBT ? money(gtBT["Số tiền"]) : 0, tongGTPT = npt * (gtPT ? money(gtPT["Số tiền"]) : 0);
       var chiuThue = 0, tinhThue = 0, thue = 0;
-      // NĐ 253/2026 Điều 26: tiền tăng ca đúng quy định của pháp luật lao động được miễn thuế (kỳ từ 07/2026, thuế lũy tiến).
-      // App không tự tách phần vượt giờ luật định: tăng ca trên 40 giờ/tháng (1 công = 8 giờ) thì cảnh báo để kế toán xem lại.
-      var mienTC = quyDinhTu072026(nam, thang) ? Math.max(0, tienTC) : 0;
-      var mienCom = quyDinhTu072026(nam, thang) ? Math.min(tienCom, TRAN_MIEN_TIEN_COM) : tienCom;
       // Phương thức thuế: mã cũ TNCN0/1/2, hoặc mã trong danh mục Thuế TNCN (Nội dung "Khấu trừ vãng lai" / "Lũy tiến")
       var ppT = tax.phuongPhap(maT), kieu = ppT.kieu, tyLeVL = ppT.tyLeVL || 0.10;
+      // Mức miễn theo Danh mục Thuế TNCN. App không tự tách phần tăng ca vượt giờ: vượt số giờ khai ở danh mục (1 công = 8 giờ) thì cảnh báo để kế toán xem lại.
+      var ts = ppT.thamSo, mienTC = ts.mienTangCa ? Math.max(0, tienTC) : 0;
+      var mienCom = ts.mienComToiDa == null ? tienCom : Math.min(tienCom, ts.mienComToiDa);
       var loiT = function (loai, msg) { out.loiThue.push({ maNV: ma, maThue: maT, loai: loai, message: msg }); out.canhbao.push("TAX_CONFIG_ERROR — " + ma + ": " + msg + " — KHÔNG tự chọn mã khác, chặn chốt/xuất bảng lương chính thức của kỳ cho đến khi sửa cấu hình."); };
       if (kieu === "LOI") { loiT(ppT.loai || "MA_THUE", ppT.loi); chiuThue = tongTN - bhNLD - kpcdNLD - mienCom - mienTC; }
-      else if (kieu === "VL") { chiuThue = tongTN; tinhThue = tongTN; thue = quyDinhTu072026(nam, thang) && tongTN < NGUONG_KHAU_TRU_VANG_LAI ? 0 : Math.round(tongTN * tyLeVL); }
+      else if (kieu === "VL") { chiuThue = tongTN; tinhThue = tongTN; thue = tongTN < ts.nguongKhauTru ? 0 : Math.round(tongTN * tyLeVL); }
       else if (kieu === "MIEN") { chiuThue = tongTN - bhNLD - kpcdNLD; }
       else {
         if (!gtBT) loiT("GIAM_TRU", "thuế lũy tiến nhưng không tìm thấy mức giảm trừ bản thân hiệu lực trong kỳ (mã '" + (ns["Mã GT_TNCN_BT"] || "") + "')");
         if (npt > 0 && !gtPT) loiT("GIAM_TRU", "có " + npt + " người phụ thuộc nhưng không tìm thấy mức giảm trừ người phụ thuộc hiệu lực trong kỳ");
         var bieu = bieuCho(maT); // biểu thuế (bảng con DM_TNCN_BIEUTHUE) tra theo đúng Mã thuế TNCN của người này
-        if (mienTC > 0) {
+        if (mienTC > 0 && ts.gioTangCaToiDa != null) {
           var gioTC = 8 * Math.max(c.congTangCa || 0, congTCQuyDoi / Math.max(1, dmT ? pct(dmT["Hệ số tăng ca"]) : 1));
-          if (gioTC > 40) out.canhbao.push(ma + ": tăng ca khoảng " + Math.round(gioTC * 10) / 10 + " giờ, vượt 40 giờ/tháng — app miễn thuế toàn bộ tiền tăng ca, kế toán kiểm tra phần vượt mức luật định phải chịu thuế");
+          if (gioTC > ts.gioTangCaToiDa) out.canhbao.push(ma + ": tăng ca khoảng " + Math.round(gioTC * 10) / 10 + " giờ, vượt mức " + ts.gioTangCaToiDa + " giờ/tháng khai ở Danh mục Thuế TNCN — app miễn thuế toàn bộ tiền tăng ca, kế toán kiểm tra phần vượt mức luật định phải chịu thuế");
         }
         chiuThue = tongTN - bhNLD - kpcdNLD - mienCom - mienTC; tinhThue = Math.max(0, chiuThue - tienGTBT - tongGTPT);
         if (!bieu.length) loiT("BIEU_THUE", "không có biểu thuế hiệu lực trong kỳ cho mã '" + maT + "' (DM_TNCN_BIEUTHUE)");
@@ -912,7 +924,7 @@
           maPhuCap: ns["Mã phụ cấp"] || "", loaiCongThucPhuCap: pc ? (loaiPC || (trongCT ? "TYLE_TRU_PHEP_TANGCA" : "TYLE_KHONG_TRU")) : "",
           maThueTNCN: maT, phuongPhapThue: kieu, thuNhapTinhThue: Math.round(tinhThue), nguonThue: ppT.nguon || null,
           mienThueTienCom: kieu === "LT" || kieu === "LT_TN" ? mienCom : 0, mienThueTangCa: kieu === "LT" || kieu === "LT_TN" ? mienTC : 0, thuNhapChiuThue: Math.round(chiuThue), giamTruBanThan: kieu === "VL" ? 0 : tienGTBT, giamTruPhuThuoc: kieu === "VL" ? 0 : tongGTPT, soNPT: npt,
-          maGTBT: ns["Mã GT_TNCN_BT"] || "", maGTPT: ns["Mã GT_TNCN_PT"] || "", tyLeVangLai: kieu === "VL" ? tyLeVL : null, loiThueNV: out.loiThue.filter(function (e) { return e.maNV === ma; }).map(function (e) { return e.loai + ": " + e.message; })
+          maGTBT: ns["Mã GT_TNCN_BT"] || "", maGTPT: ns["Mã GT_TNCN_PT"] || "", tyLeVangLai: kieu === "VL" ? tyLeVL : null, nguongKhauTru: kieu === "VL" ? ts.nguongKhauTru : 0, loiThueNV: out.loiThue.filter(function (e) { return e.maNV === ma; }).map(function (e) { return e.loai + ": " + e.message; })
         }
       });
       if (cl < 0) out.bangluong[out.bangluong.length - 1]["Còn thiếu (thực lĩnh âm)"] = -cl;
@@ -982,7 +994,7 @@
     return out;
   }
 
-  var ENGINE_VERSION = "1.9.0"; // 1.9.0: kỳ từ 07/2026 miễn thuế tiền tăng ca, tiền cơm miễn thuế tối đa 1,2 triệu, vãng lai dưới 5 triệu không khấu trừ, KPCĐ công ty đóng theo mức đã áp trần; kỳ trước = số như 1.8.0 · 1.8.0: quy chế lương HAK Group 2026 (opts.quyChe "2026", R-68 — C1…C10); không bật = số như 1.7.0 · 1.5.0: Q-22 áp dụng phụ lục từ ngày hiệu lực · 1.6.0: Q-19 "Phân bổ PB" khi điều chuyển (không dùng = số tiền giống 1.4.0) · 1.7.0: thêm cách bù "daihiep" / "to" (công cụ HAK; 2 cách cũ giữ nguyên số)
+  var ENGINE_VERSION = "1.9.0"; // 1.9.0: mức miễn thuế tăng ca, tiền cơm, ngưỡng khấu trừ vãng lai, KPCĐ theo trần đọc từ Danh mục Thuế TNCN / Bảo hiểm; ô trống = số như 1.8.0 · 1.8.0: quy chế lương HAK Group 2026 (opts.quyChe "2026", R-68 — C1…C10); không bật = số như 1.7.0 · 1.5.0: Q-22 áp dụng phụ lục từ ngày hiệu lực · 1.6.0: Q-19 "Phân bổ PB" khi điều chuyển (không dùng = số tiền giống 1.4.0) · 1.7.0: thêm cách bù "daihiep" / "to" (công cụ HAK; 2 cách cũ giữ nguyên số)
   var api = { ENGINE_VERSION: ENGINE_VERSION, money: money, tinhBangLuong: tinhBangLuong, tinhThueLuyTien: tinhThueLuyTien, tinhThueTruNhanh: tinhThueTruNhanh, taxResolver: taxResolver, thuThuTNCN: thuThuTNCN, congChuan: congChuan, congChuanTheoMa: congChuanTheoMa, ngayGiamTru: ngayGiamTru, tachCong: tachCong, tongHopChamCong: tongHopChamCong, mealKind: mealKind, hieuLuc: hieuLuc, num: num, pct: pct, bacThang: bacThang, chiTietBuNgayDaiHiep: chiTietBuNgayDaiHiep, quyCheBuChinhThuc: quyCheBuChinhThuc };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.LuongEngine = api;
 })(typeof window !== "undefined" ? window : this);

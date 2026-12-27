@@ -248,7 +248,7 @@
     row("Giảm trừ bản thân", fmt(c.giamTruBanThan) + " đ", "");
     row("Giảm trừ người phụ thuộc", fmt(c.giamTruPhuThuoc) + " đ", c.soNPT + " người");
     row("Thu nhập tính thuế", fmt(c.thuNhapTinhThue) + " đ", "= max(0, chịu thuế − giảm trừ)");
-    row("Thuế khấu trừ", fmt(b["Thuế TNCN"]) + " đ", c.phuongPhapThue === "VL" ? "tỷ lệ " + Math.round((c.tyLeVangLai || 0) * 1000) / 10 + "% × tổng thu nhập" + (b["Thuế TNCN"] === 0 && b["Tổng thu nhập"] > 0 ? " (dưới 5.000.000 đ: không khấu trừ)" : "") : "");
+    row("Thuế khấu trừ", fmt(b["Thuế TNCN"]) + " đ", c.phuongPhapThue === "VL" ? "tỷ lệ " + Math.round((c.tyLeVangLai || 0) * 1000) / 10 + "% × tổng thu nhập" + (c.nguongKhauTru && b["Tổng thu nhập"] < c.nguongKhauTru ? " (dưới " + fmt(c.nguongKhauTru) + " đ: không khấu trừ)" : "") : "");
     if (c.phuongPhapThue && c.phuongPhapThue !== "VL" && c.phuongPhapThue !== "MIEN" && c.maThueTNCN) {
       sec("3. Biểu thuế & bậc áp dụng");
       var config = snapshot ? snapshot.input && snapshot.input.danhmuc : db;
