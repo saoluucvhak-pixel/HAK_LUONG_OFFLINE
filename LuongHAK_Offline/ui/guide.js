@@ -9,8 +9,30 @@
   "use strict";
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function n(v) { var x = parseFloat(String(v == null ? "" : v).replace(/,/g, ".")); return isNaN(x) ? 0 : x; }
-  function money(v) { var x = Math.round(n(v)); return x.toLocaleString("vi-VN"); }
+  // Đọc số theo đúng quy tắc engine.js: n() như engine.num (tỷ lệ, hệ số, số ngày), nm() như engine.money (số tiền).
+  // Trước đây n() đổi mọi dấu phẩy thành dấu chấm nên "1.500.000" và "1,500,000" thành 1,5 và quy chế in "2 đ".
+  function n(v) {
+    if (v === "" || v == null) return 0;
+    if (typeof v === "number") return isFinite(v) ? v : 0;
+    var s = String(v).trim().replace(/\s/g, "");
+    var dots = (s.match(/\./g) || []).length, commas = (s.match(/,/g) || []).length;
+    if (dots && commas) { var dec = s.lastIndexOf(".") > s.lastIndexOf(",") ? "." : ","; s = dec === "." ? s.replace(/,/g, "") : s.replace(/\./g, "").replace(",", "."); }
+    else if (dots > 1) s = s.replace(/\./g, "");
+    else if (commas > 1) s = s.replace(/,/g, "");
+    else s = s.replace(",", ".");
+    var x = parseFloat(s); return isNaN(x) ? 0 : x;
+  }
+  function nm(v) {
+    if (v === "" || v == null) return 0;
+    if (typeof v === "number") return isFinite(v) ? v : 0;
+    var s = String(v).trim().replace(/\s|đ|VNĐ|VND/gi, ""), neg = /^-/.test(s); if (neg) s = s.slice(1);
+    var x;
+    if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) x = parseFloat(s.replace(/\./g, "").replace(",", "."));
+    else if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) x = parseFloat(s.replace(/,/g, ""));
+    else x = n(s);
+    x = isNaN(x) ? 0 : x; return neg ? -x : x;
+  }
+  function money(v) { var x = Math.round(nm(v)); return x.toLocaleString("vi-VN"); }
   function pct(v) { var x = n(v); if (x > 1) x = x / 100; return (Math.round(x * 10000) / 100).toLocaleString("vi-VN") + "%"; }
   function dmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : (s || ""); }
   function table(cols, rows) {
@@ -120,7 +142,7 @@
     var db = ctx.db, E = ctx.E, nam = ctx.nam, thang = ctx.thang, ct = ctx.congTy || {}, ten = ct["Tên công ty"] || "[TÊN CÔNG TY]";
     var L = active(E, db.dm_luong, "Mã lương", nam, thang), PC = active(E, db.dm_phucap, "Mã phụ cấp", nam, thang), TC = active(E, db.dm_tangca, "Mã tăng ca", nam, thang);
     var HT = active(E, db.dm_hotro, "Mã hỗ trợ", nam, thang), BH = active(E, db.dm_baohiem, "Mã bảo hiểm", nam, thang), TN = active(E, db.dm_tncn, "Mã thuế TNCN", nam, thang);
-    var BT = active(E, db.dm_bacthue, "Bậc", nam, thang).sort(function (a, b) { return n(a["Thu nhập từ"]) - n(b["Thu nhập từ"]); }), GT = active(E, db.dm_giamtru, "Mã giảm trừ", nam, thang);
+    var BT = active(E, db.dm_bacthue, "Bậc", nam, thang).sort(function (a, b) { return nm(a["Thu nhập từ"]) - nm(b["Thu nhập từ"]); }), GT = active(E, db.dm_giamtru, "Mã giảm trừ", nam, thang);
     var CC = (db.dm_cc || []).filter(function (r) { return r["Hình thức công"]; });
     // Nhãn công tác đang dùng trong chấm công (VD "1QC" → QC)
     var lab = {}; (db.chamcong || []).forEach(function (r) { for (var d = 1; d <= 31; d++) { var m0 = /^\s*\d+(?:[.,]\d+)?\s*([A-Za-zĐđ][\wĐđ.]*)\s*$/.exec(String(r[("0" + d).slice(-2)] == null ? "" : r[("0" + d).slice(-2)])); if (m0) lab[m0[1].toUpperCase()] = 1; } });
@@ -137,7 +159,7 @@
     h += D("Nguyên tắc trả lương") + "<ul><li>Trả lương theo vị trí công việc, hình thức lương và kết quả thực hiện công việc thỏa thuận trong <b>hợp đồng lao động và phụ lục hợp đồng</b>; không thấp hơn mức lương tối thiểu vùng đối với công việc giản đơn, thời giờ làm việc bình thường.</li><li>Mức lương của từng người áp dụng theo <b>phụ lục hợp đồng có hiệu lực mới nhất tính đến cuối kỳ lương</b>. Điều chỉnh lương, chức vụ, phòng ban được lập bằng <b>phụ lục mới</b>; không sửa phụ lục đã dùng cho kỳ lương đã chốt.</li><li>Công khai, minh bạch: người lao động được nhận phiếu lương ghi rõ từng khoản.</li></ul>";
 
     h += "<h3>Chương II. HÌNH THỨC TRẢ LƯƠNG VÀ CÁCH TÍNH</h3>";
-    h += D("Các hình thức trả lương đang áp dụng") + table([["Mã", function (r) { return r["Mã lương"]; }], ["Hình thức", function (r) { return r["Hình thức lương"]; }], ["Cách tính", function (r) { return luongText(r); }], ["Lương phụ", function (r) { return n(r["Lương phụ"]) ? money(r["Lương phụ"]) : ""; }], ["Hiệu lực từ", function (r) { return dmy(r["Hiệu lực từ"]); }]], L);
+    h += D("Các hình thức trả lương đang áp dụng") + table([["Mã", function (r) { return r["Mã lương"]; }], ["Hình thức", function (r) { return r["Hình thức lương"]; }], ["Cách tính", function (r) { return luongText(r); }], ["Lương phụ", function (r) { return nm(r["Lương phụ"]) ? money(r["Lương phụ"]) : ""; }], ["Hiệu lực từ", function (r) { return dmy(r["Hiệu lực từ"]); }]], L);
     h += "<p>Đơn giá ngày (lương thời gian) = Lương thỏa thuận ÷ Công chuẩn. Quy chế 2026: công tính lương thời gian không bị chặn ở công chuẩn; mã TC5 loại công tăng ca khỏi công tính thời gian. Chế độ cũ giới hạn công ở công chuẩn. Xem bảng phân biệt các loại công bên dưới. Lương bơm dăm = số xe × đơn giá bơm dăm của mã lương.</p>" +
       "<p><b>Thay đổi lương giữa tháng:</b> phụ lục có hiệu lực giữa tháng được áp dụng theo lựa chọn ghi trên phụ lục: <i>Cả tháng</i> — cả tháng theo mức mới; hoặc <i>Từ ngày hiệu lực</i> — công trước ngày hiệu lực tính theo lương thỏa thuận cũ, công từ ngày hiệu lực tính theo mức mới (cùng mã lương). Bảo hiểm tính theo phụ lục đang hiệu lực.</p>";
     h += D("Thời gian làm việc và chấm công") + "<p>Công được chấm hằng ngày theo các hình thức sau (mỗi người mỗi hình thức 1 dòng/tháng; cùng ngày, cùng hình thức nhập trùng chỉ tính 1 lần):</p>" + table([["Hình thức", function (r) { return r["Hình thức công"]; }], ["Nội dung", function (r) { return r["Diễn giải"] || r["Nội dung"]; }], ["Nhóm", function (r) { return r["Nội dung"]; }]], CC) +
@@ -161,7 +183,7 @@
       "<li><b>[cần quyết định — Q-06]</b> Mức trần BHXH/BHYT, BHTN và cách tính kinh phí công đoàn theo trần khai trong Danh mục Bảo hiểm, theo ngày hiệu lực.</li>" +
       "<li>Tháng có số công dưới <i>Ngưỡng truy thu BH</i> của mã lương: người lao động không bị trừ phần BH thường mà bị <b>truy thu phần công ty đóng</b>. Ngưỡng công do công ty quy định cho từng mã lương trong Danh mục Mã lương; để trống = không áp dụng ngưỡng (đóng đủ).</li></ul>";
     h += D("Thuế thu nhập cá nhân") + table([["Mã", function (r) { return r["Mã thuế TNCN"]; }], ["Phương thức", function (r) { return r["Nội dung"]; }], ["Mức", function (r) { return n(r["Mức thuế"]) ? pct(r["Mức thuế"]) : ""; }], ["Ghi chú", function (r) { return r["Ghi chú"]; }]], TN) +
-      "<p><b>Biểu thuế lũy tiến từng phần</b> áp dụng kỳ " + ky + ":</p>" + table([["Bậc", function (r) { return r["Bậc"]; }], ["Thu nhập tính thuế/tháng", function (r) { return "từ " + money(r["Thu nhập từ"]) + (n(r["Thu nhập đến"]) ? " đến " + money(r["Thu nhập đến"]) : " trở lên"); }], ["Thuế suất", function (r) { return pct(r["Tỷ lệ"]); }]], BT) +
+      "<p><b>Biểu thuế lũy tiến từng phần</b> áp dụng kỳ " + ky + ":</p>" + table([["Bậc", function (r) { return r["Bậc"]; }], ["Thu nhập tính thuế/tháng", function (r) { return "từ " + money(r["Thu nhập từ"]) + (nm(r["Thu nhập đến"]) ? " đến " + money(r["Thu nhập đến"]) : " trở lên"); }], ["Thuế suất", function (r) { return pct(r["Tỷ lệ"]); }]], BT) +
       "<p><b>Giảm trừ gia cảnh</b>:</p>" + table([["Mã", function (r) { return r["Mã giảm trừ"]; }], ["Đối tượng", function (r) { return /NPT/i.test(r["Mã giảm trừ"]) ? "Mỗi người phụ thuộc" : "Bản thân người nộp thuế"; }], ["Mức/tháng", function (r) { return money(r["Số tiền"]) + " đ"; }]], GT) +
       "<ul><li>Lũy tiến: thu nhập chịu thuế = Tổng thu nhập − BH người lao động đóng − tiền cơm − tiền tăng ca miễn thuế; thu nhập tính thuế = thu nhập chịu thuế − giảm trừ bản thân − số người phụ thuộc × giảm trừ người phụ thuộc. <b>[cần quyết định — Q-03]</b> Mức miễn tiền cơm và tăng ca khai trong Danh mục Thuế TNCN, theo ngày hiệu lực; để trống thì loại trừ <b>toàn bộ</b> tiền cơm và không miễn tăng ca.</li>" +
       "<li>Người phụ thuộc: chỉ tính người đã đăng ký và còn hiệu lực trong kỳ.</li>" +

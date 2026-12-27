@@ -55,3 +55,13 @@ test('Guide distinguishes payroll days and reproduces mechanics example in engin
  assert.match(G.tangCaText({'Mã tăng ca':'TC5','Hệ số tăng ca':.5}),/Công TC × hệ số/);
  assert.match(G.tangCaText({'Mã tăng ca':'CUSTOM','Loại công thức':'TC1','Hệ số tăng ca':.5}),/MAX\(0/);
 });
+
+test("U-GUIDE-QC-SO quy chế đọc số tiền dạng chữ theo đúng quy tắc engine (\"1.500.000\", \"1,500,000\", \"2.000.000 đ\")", () => {
+  for (const [nhap, mau] of [["1.500.000", "1.500.000"], ["1,500,000", "1.500.000"], ["2.000.000 đ", "2.000.000"], [1750000, "1.750.000"]]) {
+    const db = F.baseDb();
+    db.dm_phucap.push({ "Mã phụ cấp": "TN.09", "Tên phụ cấp": "Phụ cấp thử", "Số tiền": nhap, "Cách tính": "Cố định hàng tháng", "Hiệu lực từ": "2026-01-01" });
+    assert.equal(E.money(nhap), Number(mau.replace(/\./g, "")), "engine đọc " + nhap);
+    const html = G.section("rules", { db, E, nam: 2026, thang: 9, congTy: {} });
+    assert.ok(html.includes("Cố định " + mau + " đ/tháng"), "quy chế phải in " + mau + " cho " + JSON.stringify(nhap));
+  }
+});
