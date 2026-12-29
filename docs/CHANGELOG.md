@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.64] — 29/12/2026
+- **Hai mã hỗ trợ xếp ô theo loại mã (rà mã 29/12/2026):** khi phụ lục HĐ chọn 2 mã hỗ trợ, app xếp ô Tiền cơm / Lương hỗ trợ theo "Loại công thức" của Danh mục hỗ trợ (trống thì theo chữ trong tên như cũ), không theo thứ tự chọn. Mã cơm thứ hai không còn bị tính kiểu thiếu công chuẩn; thêm cảnh báo khi ô Tiền cơm giữ mã không phải tiền cơm. Engine không đổi; mẫu HAK (HT.01 + HT.02) không đổi số. Chi tiết: `docs/releases/v2.1.64.md`.
+
 ## [2.1.63] — 27/12/2026
 - **Dự thảo Quy chế đọc đúng số tiền dạng chữ (PR #275):** trang Hướng dẫn in đúng "1.500.000 đ" khi danh mục ghi số tiền dạng chữ ("1.500.000", "1,500,000", "2.000.000 đ"); trước đây in "2 đ". Bảng lương không đổi. Chi tiết: `docs/releases/v2.1.63.md`.
 
