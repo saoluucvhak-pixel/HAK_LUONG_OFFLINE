@@ -49,14 +49,14 @@ test('HT-XEP-03 hai mã tiền cơm: mã thứ hai KHÔNG bị tính kiểu thi�
   assert.equal(r['Lương hỗ trợ'], 0);
 });
 
-test('HT-XEP-04 mã "Hỗ trợ điện thoại" rơi vào ô Tiền cơm thì có cảnh báo miễn thuế như tiền cơm; mã không rõ loại ở ô 2 cũng được cảnh báo', () => {
+test('HT-XEP-04 mã "Hỗ trợ điện thoại" rơi vào ô Tiền cơm thì có cảnh báo tính thuế TNCN (không miễn như tiền cơm); mã không rõ loại ở ô 2 cũng được cảnh báo', () => {
   const dm = [
     { 'Mã hỗ trợ': 'HT.02', 'Tên hỗ trợ': 'Hỗ trợ lương cơ giới', 'Số tiền': 150000 },
     { 'Mã hỗ trợ': 'HT.DT', 'Tên hỗ trợ': 'Hỗ trợ điện thoại', 'Số tiền': 200000 }
   ];
   const s = slots(dbWith('HT.02, HT.DT', dm));
   assert.equal(s.ht1, 'HT.DT'); assert.equal(s.ht2, 'HT.02');
-  assert.ok(s.warn.some((m) => m.includes("'HT.DT'") && /MIỄN THUẾ TNCN/.test(m)), s.warn.join(' | '));
+  assert.ok(s.warn.some((m) => m.includes("'HT.DT'") && /CHỊU THUẾ TNCN/.test(m)), s.warn.join(' | '));
   const s2 = slots(dbWith('HT.01, HT.DT', [{ 'Mã hỗ trợ': 'HT.01', 'Tên hỗ trợ': 'Tiền cơm', 'Số tiền': 20000 }, dm[1]]));
   assert.equal(s2.ht1, 'HT.01'); assert.equal(s2.ht2, 'HT.DT');
   assert.ok(s2.warn.some((m) => m.includes("'HT.DT'") && /bù thiếu công chuẩn/.test(m)), s2.warn.join(' | '));
