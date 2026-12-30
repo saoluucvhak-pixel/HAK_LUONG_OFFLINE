@@ -386,13 +386,24 @@
         if (prev && (split(prev["Mã lương"])[0] || "") === (ml[0] || "")) { tuNgay = String(+hl.slice(8, 10)); lttTruoc = prev["Lương thỏa thuận"] || ""; }
         else if (prev) warn.push(ma + " (" + (nv["Họ và tên"] || "") + "): phụ lục từ " + hl + " chọn 'Từ ngày hiệu lực' nhưng mã lương khác phụ lục trước (" + (split(prev["Mã lương"])[0] || "trống") + " → " + (ml[0] || "trống") + ") — không chia được, tính CẢ THÁNG theo phụ lục mới");
       }
-      var ht1 = "", ht2 = "";
-      ht.forEach(function (c) {
-        var inf = hotroInfo[c] || {}, txt = String((inf["Cách tính"] || "") + " " + (inf["Tên hỗ trợ"] || ""));
-        if (/công chuẩn|cơ giới|thiếu/i.test(txt) && !/cơm/i.test(txt)) { if (!ht2) ht2 = c; } else if (!ht1) ht1 = c; else if (!ht2) ht2 = c;
-      });
+      // Rà mã 29/12/2026: xếp 2 ô hỗ trợ theo LOẠI của mã, không theo thứ tự chọn. Ô 1 "Mã hỗ trợ" = tiền cơm (engine tính theo số ngày cơm,
+      // miễn thuế TNCN như tiền cơm); ô 2 "Mã hỗ trợ 2" = bù thiếu công chuẩn. Loại lấy từ "Loại công thức" của Danh mục hỗ trợ
+      // (HT_THEO_NGAY → ô 1, HT_THIEU_CHUAN → ô 2); trống / mã công thức riêng → đoán theo chữ như cũ ("cơm", "ăn" → ô 1; "công chuẩn", "cơ giới", "thiếu" → ô 2).
+      // Mã đã rõ loại KHÔNG bị đẩy sang ô kia (ô kia luôn ra số sai: ô 2 tính thiếu công chuẩn hoặc 0đ, ô 1 miễn thuế như tiền cơm) — chỉ cảnh báo.
+      var htInfo = function (c) { var inf = hotroInfo[c] || {}; return { co: !!hotroInfo[c], loai: String(inf["Loại công thức"] || "").trim(), txt: String((inf["Cách tính"] || "") + " " + (inf["Tên hỗ trợ"] || "")) }; };
+      var laCom = function (txt) { return /cơm|(^|\s)ăn(\s|$)/i.test(txt); };
+      var viTriHT = function (c) {
+        var x = htInfo(c); if (x.loai === "HT_THEO_NGAY") return 1; if (x.loai === "HT_THIEU_CHUAN") return 2;
+        return laCom(x.txt) ? 1 : /công chuẩn|cơ giới|thiếu/i.test(x.txt) ? 2 : 0;
+      };
+      var ht1 = "", ht2 = "", htTrung = [];
+      ht.forEach(function (c) { var v = viTriHT(c); if (v === 1 && !ht1) ht1 = c; else if (v === 2 && !ht2) ht2 = c; else if (v) htTrung.push(c); });
+      ht.forEach(function (c) { if (viTriHT(c) || c === ht1 || c === ht2) return; if (!ht1) ht1 = c; else if (!ht2) ht2 = c; }); // mã chưa rõ loại: ô còn trống theo thứ tự chọn (như cũ)
       var ignoredSupport = ht.filter(function (code) { return code !== ht1 && code !== ht2; });
-      if (ignoredSupport.length) warn.push(ma + ": mã hỗ trợ chưa được tính vì vượt hai vị trí trên bảng lương hoặc trùng loại hỗ trợ: " + ignoredSupport.join(", "));
+      htTrung = htTrung.filter(function (code) { return code !== ht1 && code !== ht2; });
+      if (ignoredSupport.length) warn.push(ma + ": mã hỗ trợ chưa được tính vì vượt hai vị trí trên bảng lương hoặc trùng loại hỗ trợ: " + ignoredSupport.join(", ") + (htTrung.length ? " (" + htTrung.join(", ") + " cùng loại với mã đã xếp — bảng lương chỉ có 1 ô tiền cơm và 1 ô bù thiếu công chuẩn)" : ""));
+      if (ht1 && htInfo(ht1).co && !laCom(htInfo(ht1).txt)) warn.push(ma + ": mã hỗ trợ '" + ht1 + "' nằm ở ô Tiền cơm nhưng tên / cách tính không phải tiền cơm — app tính theo số ngày cơm (trừ khi 'Loại công thức' khai khác) và MIỄN THUẾ TNCN như tiền cơm; kiểm tra lại Danh mục hỗ trợ");
+      if (ht2 && htInfo(ht2).co && !viTriHT(ht2) && !htInfo(ht2).loai) warn.push(ma + ": mã hỗ trợ '" + ht2 + "' chưa khai 'Loại công thức' và tên không rõ loại — app xếp vào ô 2 và tính theo bù thiếu công chuẩn; khai 'Loại công thức' trong Danh mục hỗ trợ cho đúng");
       if (ml.length > 2) warn.push(ma + ": có " + ml.length + " mã lương, app chỉ dùng 2 mã đầu (" + ml.slice(0, 2).join(", ") + ")");
       if (tc.length > 1) warn.push(ma + ": có nhiều mã tăng ca, app dùng mã đầu " + tc[0]);
       var tk = latestBy(rowsOf(db, "thanhtoan", ma, ix), "Hiệu lực từ", b.cuoi);
