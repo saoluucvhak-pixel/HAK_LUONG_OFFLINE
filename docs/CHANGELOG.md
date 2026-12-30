@@ -3,6 +3,9 @@
 > Lịch sử liên tục từ 2.0.0-alpha.25 đến 2.0.33 (cập nhật 18/11/2026). Các bản từ **2.0.0-alpha.37** trở đi được gộp từ `docs/releases/vX.md` (nguồn gốc, vẫn giữ nguyên trong thư mục đó). Ghi chú của các bản **alpha.26 đến alpha.36** không còn lưu trong repo nên không có mục ở đây; các bản đó nằm giữa alpha.25 (bên dưới) và alpha.37.
 > Từ nay mỗi bản mới thêm một file `docs/releases/vX.Y.Z.md` (bắt buộc: CI kiểm tra) và thêm mục tương ứng ở đầu file này.
 
+## [2.1.65] — 30/12/2026
+- **Chỉ mã tiền cơm được miễn thuế TNCN như tiền cơm (rà mã 29/12/2026, chủ repo quyết 30/12/2026):** mã hỗ trợ ở ô Tiền cơm chỉ được trừ khỏi thu nhập chịu thuế khi 'Loại công thức' là HT_THEO_NGAY (trống ở ô này cũng vậy) và tên có chữ cơm / ăn. Mã khác ở ô này (điện thoại, cơ giới...) vẫn trả như cũ nhưng TÍNH VÀO thu nhập chịu thuế TNCN. Đổi `engine.js` (cách tính thuế) và câu cảnh báo trong `hr.js`; mẫu HAK (HT.01 + HT.02) không đổi số. Chi tiết: `docs/releases/v2.1.65.md`.
+
 ## [2.1.64] — 29/12/2026
 - **Hai mã hỗ trợ xếp ô theo loại mã (rà mã 29/12/2026):** khi phụ lục HĐ chọn 2 mã hỗ trợ, app xếp ô Tiền cơm / Lương hỗ trợ theo "Loại công thức" của Danh mục hỗ trợ (trống thì theo chữ trong tên như cũ), không theo thứ tự chọn. Mã cơm thứ hai không còn bị tính kiểu thiếu công chuẩn; thêm cảnh báo khi ô Tiền cơm giữ mã không phải tiền cơm. Engine không đổi; mẫu HAK (HT.01 + HT.02) không đổi số. Chi tiết: `docs/releases/v2.1.64.md`.
 
