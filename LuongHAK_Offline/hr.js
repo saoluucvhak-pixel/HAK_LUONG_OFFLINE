@@ -402,7 +402,8 @@
       var ignoredSupport = ht.filter(function (code) { return code !== ht1 && code !== ht2; });
       htTrung = htTrung.filter(function (code) { return code !== ht1 && code !== ht2; });
       if (ignoredSupport.length) warn.push(ma + ": mã hỗ trợ chưa được tính vì vượt hai vị trí trên bảng lương hoặc trùng loại hỗ trợ: " + ignoredSupport.join(", ") + (htTrung.length ? " (" + htTrung.join(", ") + " cùng loại với mã đã xếp — bảng lương chỉ có 1 ô tiền cơm và 1 ô bù thiếu công chuẩn)" : ""));
-      if (ht1 && htInfo(ht1).co && !laCom(htInfo(ht1).txt)) warn.push(ma + ": mã hỗ trợ '" + ht1 + "' nằm ở ô Tiền cơm nhưng tên / cách tính không phải tiền cơm — app tính theo số ngày cơm (trừ khi 'Loại công thức' khai khác) và MIỄN THUẾ TNCN như tiền cơm; kiểm tra lại Danh mục hỗ trợ");
+      // Chủ repo quyết 30/12/2026: chỉ mã tiền cơm (E.laMaTienCom: HT_THEO_NGAY + tên "cơm"/"ăn") được miễn thuế TNCN; mã khác ở ô 1 tính thuế bình thường.
+      if (ht1 && htInfo(ht1).co && !E.laMaTienCom(hotroInfo[ht1], "HT_THEO_NGAY")) warn.push(ma + ": mã hỗ trợ '" + ht1 + "' nằm ở ô Tiền cơm nhưng không phải tiền cơm ('Loại công thức' HT_THEO_NGAY và tên có chữ cơm / ăn) — app vẫn trả theo ô này (số ngày cơm, trừ khi 'Loại công thức' khai khác) nhưng TÍNH VÀO THU NHẬP CHỊU THUẾ TNCN, không miễn như tiền cơm; kiểm tra lại Danh mục hỗ trợ");
       if (ht2 && htInfo(ht2).co && !viTriHT(ht2) && !htInfo(ht2).loai) warn.push(ma + ": mã hỗ trợ '" + ht2 + "' chưa khai 'Loại công thức' và tên không rõ loại — app xếp vào ô 2 và tính theo bù thiếu công chuẩn; khai 'Loại công thức' trong Danh mục hỗ trợ cho đúng");
       if (ml.length > 2) warn.push(ma + ": có " + ml.length + " mã lương, app chỉ dùng 2 mã đầu (" + ml.slice(0, 2).join(", ") + ")");
       if (tc.length > 1) warn.push(ma + ": có nhiều mã tăng ca, app dùng mã đầu " + tc[0]);

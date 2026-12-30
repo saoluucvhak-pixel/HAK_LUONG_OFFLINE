@@ -104,6 +104,17 @@
     return map;
   }
 
+  // Rà mã 29/12/2026 (chủ repo quyết 30/12/2026): chỉ mã hỗ trợ là TIỀN CƠM mới được miễn thuế TNCN như tiền cơm. Tiền cơm =
+  // "Loại công thức" HT_THEO_NGAY (để trống thì lấy loại mặc định của ô, ô "Mã hỗ trợ" = HT_THEO_NGAY) VÀ "Tên hỗ trợ" có chữ "cơm" / "ăn"
+  // (không phân biệt hoa thường; tên viết có dấu chỉ nhận đúng "cơm", "ăn"; tên không dấu nhận "com", "an" là một từ, trừ "an toan", "an ninh").
+  function laMaTienCom(dm, loaiMacDinh) {
+    if (!dm || (String(dm["Loại công thức"] || "").trim() || loaiMacDinh || "") !== "HT_THEO_NGAY") return false;
+    var ten = String(dm["Tên hỗ trợ"] || "").normalize("NFC").toLowerCase();
+    var khongDau = ten.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+    if (khongDau !== ten) return /cơm|(^|[^\p{L}\p{N}])ăn([^\p{L}\p{N}]|$)/u.test(ten);
+    return /(^|[^a-z0-9])(com|an)([^a-z0-9]|$)/.test(khongDau) && !/(^|[^a-z0-9])an (toan|ninh)([^a-z0-9]|$)/.test(khongDau);
+  }
+
   /**
    * Quy chế bù sản lượng CHÍNH THỨC (mục VIII — "CompanyID → PolicyVersion → PayrollMethod"): chỉ
    * bản ghi "Trạng thái" = "Hiệu lực" và hiệu lực trong kỳ mới được dùng để QUYẾT ĐỊNH phương pháp
@@ -868,7 +879,9 @@
       var ppT = tax.phuongPhap(maT), kieu = ppT.kieu, tyLeVL = ppT.tyLeVL || 0.10;
       // Mức miễn theo Danh mục Thuế TNCN. App không tự tách phần tăng ca vượt giờ: vượt số giờ khai ở danh mục (1 công = 8 giờ) thì cảnh báo để kế toán xem lại.
       var ts = ppT.thamSo, mienTC = ts.mienTangCa ? Math.max(0, tienTC) : 0;
-      var mienCom = ts.mienComToiDa == null ? tienCom : Math.min(tienCom, ts.mienComToiDa);
+      // Chỉ phần ô "Mã hỗ trợ" là tiền cơm (laMaTienCom) được miễn; mã khác ở ô này (điện thoại, cơ giới...) vẫn trả như cũ nhưng tính vào thu nhập chịu thuế.
+      var comMienThue = laMaTienCom(ht1, "HT_THEO_NGAY") ? tienCom : 0;
+      var mienCom = ts.mienComToiDa == null ? comMienThue : Math.min(comMienThue, ts.mienComToiDa);
       var loiT = function (loai, msg) { out.loiThue.push({ maNV: ma, maThue: maT, loai: loai, message: msg }); out.canhbao.push("TAX_CONFIG_ERROR — " + ma + ": " + msg + " — KHÔNG tự chọn mã khác, chặn chốt/xuất bảng lương chính thức của kỳ cho đến khi sửa cấu hình."); };
       if (kieu === "LOI") { loiT(ppT.loai || "MA_THUE", ppT.loi); chiuThue = tongTN - bhNLD - kpcdNLD - mienCom - mienTC; }
       else if (kieu === "VL") { chiuThue = tongTN; tinhThue = tongTN; thue = tongTN < ts.nguongKhauTru ? 0 : Math.round(tongTN * tyLeVL); }
@@ -995,6 +1008,6 @@
   }
 
   var ENGINE_VERSION = "1.9.0"; // 1.9.0: mức miễn thuế tăng ca, tiền cơm, ngưỡng khấu trừ vãng lai, KPCĐ theo trần đọc từ Danh mục Thuế TNCN / Bảo hiểm; ô trống = số như 1.8.0 · 1.8.0: quy chế lương HAK Group 2026 (opts.quyChe "2026", R-68 — C1…C10); không bật = số như 1.7.0 · 1.5.0: Q-22 áp dụng phụ lục từ ngày hiệu lực · 1.6.0: Q-19 "Phân bổ PB" khi điều chuyển (không dùng = số tiền giống 1.4.0) · 1.7.0: thêm cách bù "daihiep" / "to" (công cụ HAK; 2 cách cũ giữ nguyên số)
-  var api = { ENGINE_VERSION: ENGINE_VERSION, money: money, tinhBangLuong: tinhBangLuong, tinhThueLuyTien: tinhThueLuyTien, tinhThueTruNhanh: tinhThueTruNhanh, taxResolver: taxResolver, thuThuTNCN: thuThuTNCN, congChuan: congChuan, congChuanTheoMa: congChuanTheoMa, ngayGiamTru: ngayGiamTru, tachCong: tachCong, tongHopChamCong: tongHopChamCong, mealKind: mealKind, hieuLuc: hieuLuc, num: num, pct: pct, bacThang: bacThang, chiTietBuNgayDaiHiep: chiTietBuNgayDaiHiep, quyCheBuChinhThuc: quyCheBuChinhThuc };
+  var api = { ENGINE_VERSION: ENGINE_VERSION, money: money, tinhBangLuong: tinhBangLuong, tinhThueLuyTien: tinhThueLuyTien, tinhThueTruNhanh: tinhThueTruNhanh, taxResolver: taxResolver, thuThuTNCN: thuThuTNCN, congChuan: congChuan, congChuanTheoMa: congChuanTheoMa, ngayGiamTru: ngayGiamTru, tachCong: tachCong, tongHopChamCong: tongHopChamCong, mealKind: mealKind, hieuLuc: hieuLuc, laMaTienCom: laMaTienCom, num: num, pct: pct, bacThang: bacThang, chiTietBuNgayDaiHiep: chiTietBuNgayDaiHiep, quyCheBuChinhThuc: quyCheBuChinhThuc };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.LuongEngine = api;
 })(typeof window !== "undefined" ? window : this);

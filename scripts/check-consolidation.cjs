@@ -38,12 +38,16 @@ const hashFile = file => require('node:crypto').createHash('sha256').update(norm
 // (trước: 0đ). Mã băm trước: f54dcc1720c0b53749be7fb1eff26e4f7b178d09a10486facdd72f24c0e769a5.
 // Engine 1.9.0 (chủ sở hữu yêu cầu 27/12/2026): mức miễn thuế tăng ca, tiền cơm, ngưỡng vãng lai và KPCĐ theo trần đọc từ danh mục theo ngày hiệu lực, ô trống giữ số cũ.
 // Mã băm trước: 664ecadb0440e0cb53699c89b754d1d7cadb735deecce46c51a9228ecf6a9d9f.
-assert.equal(hashFile('engine.js'), '16e857495d80dedcab61fde4d914fb3c86d1d436f9df08c3bb50d126c3e037a8', 'Unapproved engine changes after engine 1.9.0');
+// v2.1.65 (rà mã 29/12/2026, chủ repo quyết 30/12/2026 'chỉ mã tiền cơm được miễn', CHỜ chủ sở hữu duyệt mã ở PR): chỉ mã hỗ trợ là tiền cơm
+// (HT_THEO_NGAY + tên 'cơm'/'ăn') được miễn thuế TNCN như tiền cơm; mã khác ở ô 'Mã hỗ trợ' tính vào thu nhập chịu thuế. Mã băm trước: 16e857495d80dedcab61fde4d914fb3c86d1d436f9df08c3bb50d126c3e037a8.
+assert.equal(hashFile('engine.js'), 'f3c08f92f0cabefc71c214a1b7f4244f459d8a42bc909dcf2378159cdb008faf', 'Unapproved engine changes after v2.1.65');
 // v2.0.7 (chủ sở hữu duyệt): đối chiếu chấm công báo cả ô công TRỐNG như ô ghi 0 (kể cả không có dòng chấm công hoặc chỉ có PN/CL/CC).
 // v2.1.60: chủ sở hữu duyệt xác định ngày nghiệp vụ theo giờ Việt Nam.
 // v2.1.64 (rà mã 29/12/2026, CHỜ chủ sở hữu duyệt ở PR): 2 mã hỗ trợ xếp ô theo 'Loại công thức' / loại mã, không theo thứ tự chọn; engine không đổi.
 // Mã băm trước: 33f0780b83e5385f905706ac11ed2e70acaa5d5b41437ee288f9f99c49ff600a.
-assert.equal(hashFile('hr.js'), '3102344f593751e984a64fad19f57a95a381fdac6883dd1489dc2124febc8d83', 'Unapproved HR changes after v2.1.64');
+// v2.1.65 (CHỜ chủ sở hữu duyệt ở PR): cảnh báo ô Tiền cơm giữ mã không phải tiền cơm nay nói mã đó chịu thuế TNCN (dùng E.laMaTienCom).
+// Mã băm trước: 3102344f593751e984a64fad19f57a95a381fdac6883dd1489dc2124febc8d83.
+assert.equal(hashFile('hr.js'), 'f01a64b34369cdc174422e08c7facf37ceeb9e97403e1bb7e8091b363c070bc4', 'Unapproved HR changes after v2.1.65');
 // alpha.58 (chủ sở hữu duyệt): chỉ đổi cách lấy 'hôm nay' của kiểm tra người phụ thuộc sang giờ máy (trước là UTC).
 assert.equal(hashFile('core/integrity.js'), 'f40d5706a4957bfded548bb534b976bb9d1a3eac5bdb7e47ff098e45adc539ce', 'Unapproved integrity changes after alpha.58');
 assert.equal(hashFile('core/production-alloc.js'), '23d85bc7884a5f3091dfb3b658a2ea56ddf843f29ed10e2f3507e91700d838dd', 'Production allocation diagnostics changed');
